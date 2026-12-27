@@ -1,3 +1,4 @@
+import { orderProgress, type ShipOrder } from "@/lib/shipProduction";
 import WikiLink from "@/wiki/WikiLink";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useGame } from "@/context/GameContext";
@@ -10,7 +11,7 @@ export default function Shipyard() {
 
   const [availableShips, setAvailableShips] = useState<Record<string, any>>({});
   const [currentShips, setCurrentShips] = useState<any[]>([]);
-  const [queue, setQueue] = useState<any[]>([]);
+  const [queue, setQueue] = useState<ShipOrder[]>([]);
 
   const [isLoading, setIsLoading] = useState(true);
   const [isQueueing, setIsQueueing] = useState(false);
@@ -21,12 +22,11 @@ export default function Shipyard() {
   const fetchShips = useCallback(async () => {
     if (!selectedPlanet?.id) return;
     try {
-      const { data } = await api.get(
-        `/ships/ships?planetId=${selectedPlanet.id}`,
-      );
+      const { data } = await api.get(`/ships/ships?planetId=${selectedPlanet.id}`);
       setAvailableShips(data.data.available);
       setCurrentShips(data.data.current);
       setQueue(data.data.queue);
+      setNow(Date.now());
     } catch (err) {
       console.error("Failed to fetch ships", err);
     }
@@ -66,26 +66,12 @@ export default function Shipyard() {
   }, [queue]);
 
   useEffect(() => {
-    if (queue.length > 0 && queue[0].startedAt) {
-      const q = queue[0];
-      const start = new Date(q.startedAt).getTime();
-      const elapsedSec = Math.floor((now - start) / 1000);
-
-      const totalRemSec =
-        (q.quantity - q.completedCount) * q.durationSec -
-        (elapsedSec % q.durationSec);
-
-      if (
-        (elapsedSec > 0 && elapsedSec % q.durationSec === 0) ||
-        (totalRemSec <= 0 && elapsedSec % 5 === 0)
-      ) {
-        if (lastFetchTriggerRef.current !== elapsedSec) {
-          lastFetchTriggerRef.current = elapsedSec;
-          fetchShips();
-          refreshUser();
-        }
-      }
-    }
+    const active = queue[0];
+    if (!active?.startedAt || now < orderProgress(active, now).nextFinish) return;
+    if (now - lastFetchTriggerRef.current < 2500) return;
+    lastFetchTriggerRef.current = now;
+    fetchShips();
+    refreshUser();
   }, [now, queue, fetchShips, refreshUser]);
 
   const handleQueueShips = async (type: string, quantity: number) => {
@@ -107,11 +93,7 @@ export default function Shipyard() {
   };
 
   if (!selectedPlanet) {
-    return (
-      <div className="p-4 text-foreground">
-        Select a planet to view the shipyard.
-      </div>
-    );
+    return <div className="p-4 text-foreground">Select a planet to view the shipyard.</div>;
   }
 
   if (isLoading) {
@@ -120,7 +102,10 @@ export default function Shipyard() {
 
   return (
     <div className="orders space-y-4">
-      <h1>Shipyard<WikiLink topic="ships"/></h1>
+      <h1>
+        Shipyard
+        <WikiLink topic="ships" />
+      </h1>
       <ShipQueueList queue={queue} availableShips={availableShips} now={now} />
       <ShipList
         selectedPlanet={selectedPlanet}

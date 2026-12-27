@@ -1,7 +1,9 @@
+import { orderProgress } from "@/lib/shipProduction";
+import { useProduction } from "./useProduction";
 import { duration } from "./Mining";
 import { type ActiveConquest, conquestRole, outcome, timeLeft } from "./conquest";
 import "./conquest.css";
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { lazy, Suspense, useState, useEffect, useCallback, useMemo } from "react";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { useGame } from "@/context/GameContext";
@@ -62,7 +64,19 @@ const resources = [
   ["isotope", IsotopeIcon, "text-chart-4"],
 ] as const;
 
+const Colony = lazy(() => import("./colony/Colony"));
+function useDesktop() {
+  const [desktop, setDesktop] = useState(() => matchMedia("(min-width: 1001px)").matches);
+  useEffect(() => {
+    const media = matchMedia("(min-width: 1001px)");
+    const update = () => setDesktop(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  return desktop;
+}
 export default function Dashboard() {
+  const desktop = useDesktop();
   const { user, selectedPlanet } = useGame();
   const [movements, setMovements] = useState<FleetMovement[]>([]);
   const [activeConquests, setActiveConquests] = useState<ActiveConquest[]>([]);
@@ -77,10 +91,9 @@ export default function Dashboard() {
   // Activity feed state
   const [buildingQueue, setBuildingQueue] = useState<any[]>([]);
   const [techQueue, setTechQueue] = useState<any[]>([]);
-  const [shipQueue, setShipQueue] = useState<any[]>([]);
+  const { queue: shipQueue, departures } = useProduction(selectedPlanet?.id);
   const [buildingConfigs, setBuildingConfigs] = useState<Record<string, any>>({});
   const [techNodes, setTechNodes] = useState<Record<string, any>>({});
-  const [shipConfigs, setShipConfigs] = useState<Record<string, any>>({});
   const [now, setNow] = useState(Date.now());
 
   const fetchDashboardData = useCallback(async () => {
@@ -99,17 +112,14 @@ export default function Dashboard() {
   const fetchActivityData = useCallback(async () => {
     if (!selectedPlanet?.id) return;
     try {
-      const [buildingsRes, techRes, shipsRes] = await Promise.all([
+      const [buildingsRes, techRes] = await Promise.all([
         api.get(`/buildings/buildings?planetId=${selectedPlanet.id}`),
         api.get("/techtree"),
-        api.get(`/ships/ships?planetId=${selectedPlanet.id}`),
       ]);
       setBuildingQueue(buildingsRes.data.data.queue || []);
       setBuildingConfigs(buildingsRes.data.data.available || {});
       setTechQueue(techRes.data.queue || []);
       setTechNodes(techRes.data.nodes || {});
-      setShipQueue(shipsRes.data.data.queue || []);
-      setShipConfigs(shipsRes.data.data.available || {});
     } catch (err) {
       console.error("Failed to fetch activity data", err);
     }
@@ -194,20 +204,33 @@ export default function Dashboard() {
   const operationCount = movements.length + activeConquests.length;
   const coords = planet ? `?x=${planet.x}&y=${planet.y}` : "";
 
+  const banner = (
+    <section className="vista">
+      <span>
+        {user?.displayName || user?.username} · {user?.planets.length}{" "}
+        {user?.planets.length === 1 ? "planet" : "planets"}
+      </span>
+      <h1>{planet?.name || "Overview"}</h1>
+      <Link to={"/map" + coords}>
+        <Crosshair size={16} /> {planet && `[${planet.x}, ${planet.y}]`} View map{" "}
+        <ArrowRight size={16} />
+      </Link>
+    </section>
+  );
   return (
     <div className="overview">
-      <section className="vista">
-        <span>
-          {user?.displayName || user?.username} · {user?.planets.length}{" "}
-          {user?.planets.length === 1 ? "planet" : "planets"}
-        </span>
-        <h1>{planet?.name || "Overview"}</h1>
-        <Link to={"/map" + coords}>
-          <Crosshair size={16} /> {planet && `[${planet.x}, ${planet.y}]`} View map{" "}
-          <ArrowRight size={16} />
-        </Link>
-      </section>
-
+      {desktop && planet && Object.keys(buildingConfigs).length ? (
+        <Suspense fallback={banner}>
+          <Colony
+            planet={planet}
+            buildings={buildingConfigs}
+            queue={buildingQueue}
+            departures={departures}
+          />
+        </Suspense>
+      ) : (
+        banner
+      )}
       <RiftAlerts />
       <div className="overview-columns">
         <div className="space-y-4 min-w-0">
@@ -235,7 +258,6 @@ export default function Dashboard() {
               icon={Rocket}
               label="Shipyard"
               queue={shipQueue}
-              configs={shipConfigs}
               now={now}
               linkTo="/shipyard"
               type="ship"
@@ -369,7 +391,7 @@ function ActivityRow({
   icon: Icon,
   label,
   queue,
-  configs,
+  configs = {},
   now,
   linkTo,
   type,
@@ -377,7 +399,7 @@ function ActivityRow({
   icon: any;
   label: string;
   queue: any[];
-  configs: Record<string, any>;
+  configs?: Record<string, any>;
   now: number;
   linkTo: string;
   type: "building" | "tech" | "ship";
@@ -395,32 +417,24 @@ function ActivityRow({
     );
   }
 
-  const start = new Date(activeItem.startedAt).getTime();
-  let totalSec: number;
   let itemName: string;
-
-  if (type === "building") {
-    totalSec = activeItem.durationSec;
-    const config = configs[activeItem.buildingType];
-    itemName = config?.name || activeItem.buildingType;
-  } else if (type === "tech") {
-    totalSec = activeItem.durationSec;
-    const config = configs[activeItem.nodeId];
-    itemName = config?.name || activeItem.nodeId;
-  } else {
-    totalSec = activeItem.durationSec * (activeItem.quantity - (activeItem.completedCount || 0));
-    const config = configs[activeItem.shipType];
-    itemName = config?.name || activeItem.shipType;
+  let progress: number;
+  let remSec: number;
+  if (type === "ship") {
+    const batch = orderProgress(activeItem, now);
+    progress = batch.percent;
+    remSec = batch.secondsLeft;
+    itemName = activeItem.name ?? activeItem.shipType;
     if (activeItem.quantity > 1) {
-      itemName += ` ×${activeItem.quantity - (activeItem.completedCount || 0)}`;
+      itemName += ` · ${activeItem.completedCount}/${activeItem.quantity}`;
     }
+  } else {
+    const key = type === "building" ? activeItem.buildingType : activeItem.nodeId;
+    itemName = configs[key]?.name || key;
+    const elapsed = Math.max(0, Math.floor((now - Date.parse(activeItem.startedAt)) / 1000));
+    progress = Math.min(100, (elapsed / Math.max(1, activeItem.durationSec)) * 100);
+    remSec = Math.max(0, activeItem.durationSec - elapsed);
   }
-
-  const elapsed = Math.max(0, Math.floor((now - start) / 1000));
-  const elapsedSec =
-    type === "ship" && activeItem.durationSec > 0 ? elapsed % activeItem.durationSec : elapsed;
-  const progress = Math.min(100, Math.max(0, (elapsedSec / Math.max(1, totalSec)) * 100));
-  const remSec = Math.max(0, totalSec - elapsedSec);
 
   return (
     <Link to={linkTo} className="activity">
@@ -430,11 +444,18 @@ function ActivityRow({
         <div className="text-sm text-muted-foreground">
           {label} {queue.length > 1 && `· +${queue.length - 1} queued`}
         </div>
-        <div className="h-1 bg-border mt-1">
+        <div
+          className="h-1 bg-border mt-1"
+          role="progressbar"
+          aria-label={label + " progress"}
+          aria-valuenow={Math.floor(progress)}
+        >
           <div className="h-full bg-primary" style={{ width: progress + "%" }} />
         </div>
       </div>
-      <span className="text-primary">{formatTime(remSec)}</span>
+      <span className="text-primary tabular-nums">
+        {type === "ship" && !remSec ? "Finishing" : formatTime(remSec)}
+      </span>
       <ChevronRight size={18} />
     </Link>
   );

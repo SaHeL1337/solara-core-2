@@ -3,6 +3,37 @@ import { prisma } from "../../lib/prisma";
 import { getCalcAvailableShips, getShipConfig } from "./ships.config.service";
 import { ResourceService } from "../resources/resourc.service";
 import { QueueStatus } from "../../generated/prisma";
+import shipTypes from "../../config/ships.json";
+
+// Keep dashboard polling read-only. An order can disappear either on completion
+// or when a siege destroys it. Return final counts for the orders being watched
+// in the same snapshot as the live queue, without sending the planet's history.
+export async function getProduction(userId: string, planetId: string, watch: string[]) {
+  const rows = await prisma.shipQueue.findMany({
+    where: {
+      planetId,
+      planet: { ownerId: userId },
+      OR: [
+        { status: { in: [QueueStatus.PENDING, QueueStatus.BUILDING] } },
+        { status: QueueStatus.COMPLETED, id: { in: watch.slice(0, 12) } },
+      ],
+    },
+    select: {
+      id: true,
+      shipType: true,
+      status: true,
+      startedAt: true,
+      quantity: true,
+      completedCount: true,
+      durationSec: true,
+    },
+    orderBy: { position: "asc" },
+  });
+  return rows.map((row) => ({
+    ...row,
+    name: shipTypes[row.shipType as keyof typeof shipTypes]?.name ?? row.shipType,
+  }));
+}
 
 export const getShips = async (userId: string, planetId: string) => {
   const planet = await prisma.planet.findUnique({

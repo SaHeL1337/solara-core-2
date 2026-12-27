@@ -1,0 +1,84 @@
+/* Transforms are in colony coordinates, relative to the dry dock. */
+.launch-ascent,
+.launch-shadow {
+  animation: lift-off 6.4s linear both;
+  animation-delay: inherit;
+}
+.launch-shadow {
+  animation-name: flight-shadow;
+}
+.launch-jets {
+  animation: ignition 6.4s linear both;
+  animation-delay: inherit;
+}
+.launch-ascent g {
+  animation-delay: inherit;
+}
+@keyframes lift-off {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.43);
+  }
+  9% {
+    opacity: 1;
+    transform: translate(-1px, -3px) scale(0.52);
+  }
+  29% {
+    transform: translate(-6px, -41px) rotate(5deg) scale(0.84);
+  }
+  39% {
+    transform: translate(-11px, -49px) rotate(15deg) scale(0.92);
+  }
+  51% {
+    transform: translate(-32px, -55px) rotate(34deg) scale(1);
+  }
+  66% {
+    transform: translate(-121px, -68px) rotate(48deg) scale(0.98);
+  }
+  82% {
+    transform: translate(-301px, -115px) rotate(51deg) scale(0.82);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-770px, -197px) rotate(46deg) scale(0.52);
+  }
+}
+@keyframes flight-shadow {
+  0% {
+    opacity: 0;
+    transform: translate(1px, 4px) scale(0.46, 0.22);
+  }
+  15% {
+    opacity: 0.72;
+    transform: translate(3px, 10px) scale(0.52, 0.3);
+  }
+  50% {
+    opacity: 0.44;
+    transform: translate(-14px, 20px) scale(0.76, 0.38) rotate(33deg);
+  }
+  66% {
+    opacity: 0.15;
+    transform: translate(-89px, 14px) scale(0.76, 0.38) rotate(48deg);
+  }
+  82%,
+  100% {
+    opacity: 0;
+    transform: translate(-270px, -14px) scale(0.61, 0.32) rotate(51deg);
+  }
+}
+@keyframes ignition {
+  0%,
+  32% {
+    opacity: 0;
+  }
+  40% {
+    opacity: 0.64;
+  }
+  46% {
+    opacity: 0.43;
+  }
+  51%,
+  100% {
+    opacity: 1;
+  }
+}

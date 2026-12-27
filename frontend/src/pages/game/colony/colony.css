@@ -1,0 +1,251 @@
+.colony {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 8px;
+  container-type: inline-size;
+  background: var(--panel);
+  color: #fff;
+}
+.colony-stage {
+  position: relative;
+  aspect-ratio: 800/300;
+  background-size: 100% 100%;
+}
+.colony-stage .colony-land,
+.colony-stage:after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.colony-stage:after {
+  content: "";
+  background:
+    radial-gradient(ellipse 32% 54% at 1% 100%, #04161afb 1%, #07191aa1 51%, transparent 84%),
+    linear-gradient(0deg, #0214195c, transparent 23%);
+  box-shadow: inset 0 0 44px #0015215e;
+}
+.colony-title {
+  position: absolute;
+  bottom: 5%;
+  left: 2.4%;
+  max-width: 21%;
+  text-shadow: 0 1px 5px #021319;
+  pointer-events: none;
+}
+.colony-title > span {
+  text-transform: capitalize;
+  color: #e3e5de;
+  font-size: 14px;
+}
+.game-space .colony h1 {
+  font-size: clamp(23px, 3cqw, 40px);
+  margin: 2px 0 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.13;
+}
+.colony-title a,
+.colony button,
+.colony-site span,
+.colony-site b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.colony-title a,
+.colony button,
+.colony-site span {
+  background: #07171de8;
+  border: 1px solid #bbd0d44d;
+  border-radius: 5px;
+  font-size: 14px;
+  color: #fff;
+  pointer-events: auto;
+}
+.colony-title a {
+  padding: 6px 10px;
+}
+.colony-tools,
+.colony-fold {
+  position: absolute;
+  z-index: 3;
+  top: 14px;
+  right: 58px;
+  display: flex;
+  gap: 6px;
+}
+.colony button {
+  width: 36px;
+  height: 36px;
+}
+.colony .colony-fold {
+  right: 16px;
+}
+.colony a:hover span,
+.colony a:focus-visible span,
+.colony button:hover,
+.colony-title a:hover {
+  color: var(--primary);
+  border-color: var(--primary);
+}
+.colony-site {
+  position: absolute;
+  z-index: 1;
+  transform: translate(-50%, -100%);
+
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.colony-site span {
+  padding: 1px;
+  gap: 4px;
+  transform: translateY(50%);
+  line-height: 1.4;
+  font-size: clamp(12px, 1.07cqw, 14px);
+  white-space: nowrap;
+  box-shadow: 0 2px 7px #03161d66;
+}
+.colony-site b {
+  min-width: 22px;
+  border-radius: 3px;
+  background: #423226;
+  color: #ffb36b;
+  padding: 1px 3px;
+  gap: 3px;
+}
+.colony-site:hover,
+.colony-site:focus-visible {
+  z-index: 2;
+  filter: drop-shadow(0 0 6px #ff993854);
+}
+.colony-stage[data-labels="off"] .colony-site:not(:hover, :focus-visible) span {
+  visibility: hidden;
+}
+.colony[data-compact="true"] .colony-title {
+  position: static;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  max-width: none;
+  padding: 14px 70px 14px 20px;
+}
+.colony[data-compact="true"] h1 {
+  font-size: 23px;
+  margin: 0;
+}
+.colony[data-compact="true"] a {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.colony-site em {
+  font-style: normal;
+  padding-left: 6px;
+}
+.colony-stage[data-labels="levels"] .colony-site:not(:hover, :focus-visible) span > em {
+  display: none;
+}
+.colony-title {
+  z-index: 2;
+}
+@container (max-width:940px) {
+  .colony-title a {
+    font-size: 12px;
+    padding: 4px 6px;
+  }
+  .colony-site span {
+    font-size: 12px;
+  }
+  .game-space .colony h1 {
+    margin-bottom: 4px;
+  }
+}
+.colony .world-switch {
+  display: flex;
+  align-items: center;
+}
+.colony .world-switch button.preview-world {
+  font-size: 13px;
+  font-weight: 550;
+  gap: 6px;
+  padding: 0 9px;
+  width: auto;
+}
+.world-switch[data-preview="true"] button {
+  color: #ffbf7c;
+  border-color: #ffc17d88;
+}
+.world-switch[data-preview="true"] .preview-world {
+  border-radius: 5px 0 0 5px;
+}
+.world-switch[data-preview="true"] button + button {
+  border-radius: 0 5px 5px 0;
+  border-left: 0;
+  width: 30px;
+}
+.colony-structures {
+  filter: saturate(0.91) contrast(0.96);
+}
+.colony-stage[data-world="ICE"] .colony-structures {
+  filter: saturate(0.72) contrast(0.92) brightness(1.09);
+}
+.colony-stage[data-world="VOLCANIC"] .colony-structures {
+  filter: sepia(0.14) brightness(0.93);
+}
+.colony-stage[data-world="BANDED"] .colony-structures {
+  filter: sepia(0.18) contrast(0.96);
+}
+.colony-stage {
+  background-repeat: no-repeat;
+}
+@container (max-width:940px) {
+  .colony-tools,
+  .colony-fold {
+    top: 8px;
+  }
+  .colony-tools {
+    right: 50px;
+  }
+  .colony .colony-fold {
+    right: 8px;
+  }
+}
+.colony-stage[data-labels="levels"] .colony-site:not(:hover, :focus-visible) span {
+  border-radius: 6px;
+  padding: 0;
+  background: #100e0cd9;
+  border-color: #ecce9766;
+}
+.colony-stage[data-labels="levels"] .colony-site:not(:hover, :focus-visible) b {
+  min-width: 20px;
+  color: #ffcb86;
+  background: transparent;
+  font-variant-numeric: tabular-nums;
+}
+@container (max-width: 1230px) {
+  .colony-stage[data-labels="on"] .colony-site:not(:hover, :focus-visible) span > em {
+    font-size: 0;
+    padding-left: 3px;
+  }
+  .colony-stage[data-labels="on"] .colony-site:not(:hover, :focus-visible) span > em::before {
+    content: attr(data-short);
+    font-size: clamp(12px, 1.07cqw, 14px);
+  }
+  .colony-stage[data-labels="on"] .colony-site span {
+    gap: 3px;
+    padding: 1px;
+  }
+  .colony-stage[data-labels="on"] .colony-site b {
+    min-width: 16px;
+    padding: 0 2px;
+  }
+}
+/* Keep the illuminated banks visible even with full building names on. */
+.colony-site[data-site="SHIELD_GENERATOR"] span {
+  transform: translateY(calc(100% + 4px));
+}

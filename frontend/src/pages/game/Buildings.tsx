@@ -6,6 +6,8 @@ import api from "@/lib/api";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { OrderRow, stock } from "@/components/game/Orders";
+import { buildingArt } from "@/lib/buildingArt";
+import { BuildingProgression } from "./BuildingProgression";
 
 type BuildingConfig = {
   name: string;
@@ -177,7 +179,7 @@ export default function Buildings() {
           })}
         </ol>
       )}
-      <section className="order-list" aria-label="Buildings">
+      <section className="order-list buildings" aria-label="Buildings">
         {Object.entries(availableBuildings).map(([type, config]) => {
           const { level, targetLevel, maxLevel, productionIncrease, missingTech = [] } = config;
           const queued = targetLevel - level - 1;
@@ -218,8 +220,12 @@ export default function Buildings() {
           return (
             <OrderRow
               key={type}
+              anchor={type}
               name={config.name}
-              image={`/buildings/${type.toLowerCase()}.webp`}
+              image={buildingArt(type, level)}
+              detailArt={
+                <BuildingProgression type={type} name={config.name} level={level} maxLevel={maxLevel} />
+              }
               cost={config.cost}
               balance={balance}
               duration={config.buildTimeInSeconds}
@@ -248,7 +254,11 @@ export default function Buildings() {
               details={
                 <>
                   <p>
-                    {config.description} · Level {level} of {maxLevel}
+                    {type === "SHIELD_GENERATOR" ? (
+                      <>The lights show generator level {level} of {maxLevel}. The generator currently has no combat effect.</>
+                    ) : (
+                      <>{config.description} · Level {level} of {maxLevel}</>
+                    )}
                   </p>
                   {missingTech.length > 0 && (
                     <span className="text-primary">

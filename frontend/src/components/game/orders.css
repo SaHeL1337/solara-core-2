@@ -216,3 +216,4 @@
     flex-wrap: wrap;
   }
 }
+.order:target {box-shadow: inset 3px 0 var(--primary);}
