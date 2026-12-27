@@ -10,6 +10,9 @@ import {
   minute,
   Ore,
   recoveryMs,
+  nearlyEmpty,
+  idleExpiry,
+  recoverDebris,
   take,
   total,
 } from "./rules";
@@ -62,7 +65,7 @@ export async function miningOrder(tx: Tx, id: string, userId: string, ships: Rec
     cargoLimit,
     miningGrade: field.rarity,
     discoveryWeight: (tech.includes("ANALYSIS") ? 3 : 2) * (field.rarity === 5 ? 2 : 1),
-    expiresAt: field.expiresAt,
+    expiresAt: field.rarity === 5 ? field.expiresAt : null,
   };
 }
 type Cargo = { type: string; amount: number };
@@ -118,7 +121,7 @@ export function fieldInfo(field: Asteroid, stock: Ore, flights: Summary[], now =
     rate,
     commanders: new Set(working.map((f) => f.userId)).size,
     depletedAt: field.depletedAt,
-    expiresAt: field.expiresAt,
+    expiresAt: field.rarity === 5 ? field.expiresAt : null,
     depletion,
     demand: field.depletedAt ? [] : demand,
   };
@@ -151,7 +154,10 @@ export async function settle(
   if (!field) return false;
   const { object: o } = field;
   const stock = { titanium: o.titanium, silicate: o.silicate, isotope: o.isotope };
-  const until = Math.min(+at, field.expiresAt ? +field.expiresAt : Infinity);
+  // Only belts have a hard deadline. A flight to a normal field protects it from idle rotation.
+  const belt = field.rarity === 5;
+  const expired = !!field.expiresAt && +field.expiresAt <= +at;
+  const until = belt && expired ? +field.expiresAt! : +at;
   const fleets = await tx.fleetMovement.findMany({
     where: { targetId: id, status: { in: [...active] }, missionType: "MINE" },
     include: { ships: true, resources: true },
@@ -172,12 +178,31 @@ export async function settle(
   let depleted = field.depletedAt;
   if (!depleted) {
     const exhausted = extract(stock, field.reserve, rigs, until);
-    if (exhausted !== null || (field.expiresAt && +field.expiresAt <= +at)) {
+    const mining = rigs.some(
+      (r) => +r.arrivalTime <= until && r.id !== selected?.id && total(r.load) < r.cargoLimit,
+    );
+    const collapse = exhausted === null && !mining && nearlyEmpty(field, stock);
+    const rotate = !belt && expired && !rigs.length && total(stock) === field.initial;
+    if (collapse) {
+      recoverDebris(
+        stock,
+        rigs.filter((r) => +r.arrivalTime > until),
+        field.reserve,
+      );
+    }
+    if (exhausted !== null || collapse || rotate || (belt && expired)) {
       depleted = new Date(exhausted ?? until);
       await tx.asteroid.update({
         where: { id },
-        data: { depletedAt: depleted, respawnAt: new Date(+depleted + delay(field.rarity)) },
+        data: {
+          depletedAt: depleted,
+          respawnAt: rotate ? depleted : new Date(+depleted + delay(field.rarity)),
+        },
       });
+    } else if (!belt && field.expiresAt && (expired || total(stock) < field.initial)) {
+      // Postpone rotation while miners travel. If recalled in transit the field still rotates.
+      const expiresAt = total(stock) === field.initial ? idleExpiry(at) : null;
+      await tx.asteroid.update({ where: { id }, data: { expiresAt } });
     }
     await tx.spaceObject.update({ where: { id }, data: depleted ? empty() : stock });
   }
@@ -227,6 +252,24 @@ export async function recallMining(userId: string, fleetId: string) {
     timeout: 30000,
   });
 }
+export async function initializeFieldTimers() {
+  // Existing deposits predate idle rotation. Schedule them independently to avoid a mass reset.
+  await prisma.$executeRaw`
+    UPDATE "Asteroid" a SET "expiresAt" = CURRENT_TIMESTAMP + (30 + random() * 30) * INTERVAL '1 minute'
+    FROM "SpaceObject" o WHERE o.id = a.id AND a.rarity < 5
+      AND a."depletedAt" IS NULL AND a."expiresAt" IS NULL
+      AND o.titanium + o.silicate + o.isotope = a.initial`;
+  const partial = await prisma.asteroid.findMany({
+    where: { rarity: { lt: 5 }, depletedAt: null, expiresAt: null },
+    include: { object: true },
+  });
+  for (const field of partial) {
+    if (nearlyEmpty(field, field.object)) {
+      await prisma.$transaction((tx) => settle(tx, field.id, new Date()));
+    }
+  }
+}
+
 export async function advanceMining(now = new Date()) {
   const [working, expired] = await Promise.all([
     prisma.fleetMovement.findMany({

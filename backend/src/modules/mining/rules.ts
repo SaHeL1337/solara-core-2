@@ -29,6 +29,15 @@ export function deposit(random = Math.random, belt = false) {
     reserve: Math.floor(size / 10),
   };
 }
+export function idleExpiry(now: Date, random = Math.random) {
+  return new Date(+now + (30 + random() * 30) * minute);
+}
+export function nearlyEmpty(field: { rarity: number; initial: number; reserve: number }, stock: Ore) {
+  return (
+    field.rarity < 5 &&
+    total(stock) - field.reserve < Math.min(2500, (field.initial - field.reserve) * 0.05)
+  );
+}
 export function delay(grade: number, random = Math.random) {
   const [min, max] = [
     [5, 10],
@@ -138,16 +147,20 @@ export function extract(stock: Ore, reserve: number, rigs: Rig[], now: number) {
     available,
   );
   const late = rigs.filter((r) => +r.arrivalTime >= hi && !total(r.load));
+  recoverDebris(stock, late, total(stock));
+  return hi;
+}
+export function recoverDebris(stock: Ore, late: Rig[], reserve: number) {
   const limits = late.map((r) => Math.floor(r.cargoLimit * 0.15));
   distribute(
     stock,
     late,
     limits,
     Math.min(
+      reserve,
       total(stock),
       limits.reduce((a, b) => a + b, 0),
     ),
   );
   for (const r of late) r.recovery = true;
-  return hi;
 }

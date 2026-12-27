@@ -1,3 +1,4 @@
+import { initializeFieldTimers } from "./modules/mining/mining.service";
 import { fastRespawn, maintainFields } from "./modules/mining/spawn";
 import { advanceRifts, spawnRifts } from "./modules/rifts/events";
 import { jobService } from "./modules/jobs/job.service";
@@ -7,6 +8,7 @@ const POLL_INTERVAL_MS = 5000;
 async function startWorker() {
   console.log("Starting background worker...");
 
+  await initializeFieldTimers().catch(error => console.error("Asteroid timer initialization failed", error));
   let nextFieldCheck = 0;
   let nextSpawnCheck = 0;
   let running = false;

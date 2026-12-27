@@ -6,13 +6,17 @@ Select an asteroid on the [map](map.md) and choose Mine to send the suggested fl
 
 Metallic fields favor titanium, Crystalline fields favor silicate and Radioactive fields favor isotope. Mixed fields carry all three. Ancient deposits are especially rich. Use the pickaxe filter on the map to find a material, set a minimum rarity or avoid crowded fields.
 
+Galaxy zoom shows Legendary asteroids and massive regional belts. Zoom in for lower rarities. Every replacement rolls its own rarity, so a Legendary can be replaced by a Common field.
+
 New fields roll Common (60%), Uncommon (25%), Rare (10%), Epic (4%) or Legendary (1%). Richer grades hold more ore. After depletion a replacement appears nearby, usually in 5–10 minutes for Common, 10–20 for Uncommon, 20–40 for Rare, 60–120 for Epic and 90–150 for Legendary. An inbound recovery fleet can delay replacement.
+
+Untouched asteroids rotate to a new location after 30–60 minutes. Sending miners protects the target from this rotation. Partially mined fields stay until depleted or until less than 5% of the original mineable ore remains, capped at 2,500 units. These remnants collapse once the last active miner leaves. Incoming fleets can still recover debris. Regional belts follow their own schedule.
 
 ## Cargo
 
 Each Miner extracts 250 units per minute and carries 1,000. Three Miners can bring back 3,000 in four minutes on site. They collect the materials in the proportions present. A Harvester extracts 20% faster.
 
-Auto estimates a useful fleet size from travel time, other fleets, capacity and free storage. Select a percentage of idle ships or enter a number to override it. Use Plan fleet to mix Miners and Excavators. A forecast can change as new fleets arrive or storage fills up.
+Auto estimates a useful fleet size from travel time, other fleets, capacity and free storage. Auto includes a ship for the last partial load when the haul fits in storage. Select a percentage of idle ships or enter a number to override it. Use Plan fleet to mix Miners and Excavators. A forecast can change as new fleets arrive or storage fills up.
 
 ## Sharing and recall
 

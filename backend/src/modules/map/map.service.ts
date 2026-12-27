@@ -20,7 +20,7 @@ export const getObjectsInBounds = async (
                   in: [SpaceObjectType.STAR, SpaceObjectType.WORMHOLE, SpaceObjectType.BLACK_HOLE],
                 },
               },
-              { asteroid: { rarity: 5 } },
+              { asteroid: { rarity: { gte: 4 } } },
             ],
           }
         : {}),

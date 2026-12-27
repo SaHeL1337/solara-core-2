@@ -70,10 +70,10 @@ function forecast(
       ),
     ),
   );
-  const recommended = Math.min(
-    maximum,
-    Math.max(1, Math.floor(Math.min(room, available(end) || available(arrival) / 2) / model.capacity)),
-  );
+  // A partial last hold is useful when the entire forecast haul fits at home.
+  const haul = available(end) || available(arrival) / 2;
+  const ships = haul <= room ? Math.ceil(haul / model.capacity) : Math.floor(room / model.capacity);
+  const recommended = Math.min(maximum, Math.max(1, ships));
   const count = Math.min(manual ?? recommended, maximum);
   const load = (t: number) => Math.max(0, (count * model.rate * (t - arrival)) / 60000);
   let lo = arrival,

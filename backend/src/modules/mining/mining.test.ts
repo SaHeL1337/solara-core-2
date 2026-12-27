@@ -5,9 +5,19 @@ import { prisma } from "../../lib/prisma";
 import { fleetService } from "../fleet/fleet.service";
 import { jobService } from "../jobs/job.service";
 import { statisticsService } from "../statistics/statistics.service";
-import { advanceMining, loadOre, recallMining } from "./mining.service";
+import { advanceMining, initializeFieldTimers, loadOre, recallMining } from "./mining.service";
 import { maintainFields } from "./spawn";
-import { empty, extract, minute, total, equipment, discovery, deposit, split } from "./rules";
+import {
+  empty,
+  extract,
+  minute,
+  total,
+  equipment,
+  discovery,
+  deposit,
+  split,
+  nearlyEmpty,
+} from "./rules";
 
 const user = "test-user-buildings";
 async function world(size = 10000) {
@@ -221,4 +231,63 @@ it("shows only on-site commanders, groups their ships and keeps cargo private", 
   await advanceMining(new Date(now + 5 * minute));
   expect((await read()).players).toEqual([]);
   await request(app).get("/api/map/objects/rival/mining").expect(404);
+});
+
+it("collapses below five percent of usable ore, capped at 2500, excluding belts", () => {
+  const small = { rarity: 1, initial: 20000, reserve: 2000 };
+  const large = { rarity: 4, initial: 100000, reserve: 10000 };
+  expect(nearlyEmpty(small, { ...empty(), titanium: 2900 })).toBe(false);
+  expect(nearlyEmpty(small, { ...empty(), titanium: 2899 })).toBe(true);
+  expect(nearlyEmpty(large, { ...empty(), titanium: 12500 })).toBe(false);
+  expect(nearlyEmpty(large, { ...empty(), titanium: 12499 })).toBe(true);
+  expect(nearlyEmpty({ ...large, rarity: 5 }, { ...empty(), titanium: 10001 })).toBe(false);
+});
+
+it("waits for the final miner, then collapses with finite debris for inbound fleets", async () => {
+  await world(10400); // 9360 available, 360 left after 9 full holds
+  const now = Date.now();
+  const first = await send(user, 9, now);
+  const late = await send("rival", 12, now + 5 * minute);
+  await advanceMining(new Date(now + 4 * minute - 1000));
+  expect((await get(first.id)).status).toBe("OPERATING");
+  expect(await prisma.asteroid.count({ where: { depletedAt: null } })).toBe(1);
+  await advanceMining(new Date(now + 4 * minute));
+  expect(await amount(first.id)).toBe(9000);
+  expect((await get(first.id)).status).toBe("RETURNING");
+  expect((await get(late.id)).recovery).toBe(true);
+  expect(await amount(late.id)).toBe(1040);
+  await advanceMining(new Date(now + 6 * minute));
+  expect((await get(late.id)).status).toBe("RETURNING");
+  expect(await amount(late.id)).toBe(1040);
+  expect(await prisma.asteroid.count({ where: { respawnAt: { not: null } } })).toBe(1);
+});
+
+it("rotates untouched fields after 30–60 minutes without waiting for a mining cooldown", async () => {
+  await world();
+  const now = Date.now();
+  await initializeFieldTimers();
+  const field = await prisma.asteroid.findUniqueOrThrow({ where: { id: "field" } });
+  expect(+field.expiresAt!).toBeGreaterThanOrEqual(now + 30 * minute);
+  expect(+field.expiresAt!).toBeLessThanOrEqual(Date.now() + 60 * minute);
+  await advanceMining(field.expiresAt!);
+  await maintainFields(field.expiresAt!);
+  const replacement = await prisma.asteroid.findFirstOrThrow();
+  expect(replacement.id).not.toBe("field");
+  expect(replacement.expiresAt).not.toBeNull();
+});
+
+it("keeps a Legendary field with inbound miners and substantial leftovers", async () => {
+  await world(100000);
+  const now = Date.now();
+  await prisma.asteroid.update({
+    where: { id: "field" },
+    data: { rarity: 4, expiresAt: new Date(now + 1) },
+  });
+  const rig = await send(user, 1, now + minute);
+  await advanceMining(new Date(now + 5000));
+  await advanceMining(new Date(now + 6 * minute));
+  await initializeFieldTimers();
+  await advanceMining(new Date(now + 70 * minute));
+  expect(await amount(rig.id)).toBe(1000);
+  expect(await prisma.asteroid.count({ where: { rarity: 4, depletedAt: null } })).toBe(1);
 });

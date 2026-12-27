@@ -1,6 +1,6 @@
 import { prisma } from "../../lib/prisma";
 import { lockGalaxy } from "../map/sector.service";
-import { deposit, minute } from "./rules";
+import { deposit, idleExpiry, minute } from "./rules";
 
 type Point = { x: number; y: number };
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -57,7 +57,9 @@ export async function maintainFields(now = new Date()) {
               titanium,
               silicate,
               isotope,
-              asteroid: { create: { ...meta, expiresAt: belt ? new Date(+now + 240 * minute) : null } },
+              asteroid: {
+                create: { ...meta, expiresAt: belt ? new Date(+now + 240 * minute) : idleExpiry(now) },
+              },
             },
           });
           used.push(field);

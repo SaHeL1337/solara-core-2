@@ -1,4 +1,4 @@
-import { deposit } from "../mining/rules";
+import { deposit, idleExpiry } from "../mining/rules";
 import { randomInt, randomUUID } from "node:crypto";
 import { PlanetType, Prisma } from "../../generated/prisma";
 import { generateSector, type Body } from "./map.generator";
@@ -39,7 +39,7 @@ export async function createSector(tx: Prisma.TransactionClient, userId: string)
     .map((m) => {
       const { name, titanium, silicate, isotope, ...field } = deposit();
       Object.assign(m.object, { name, titanium, silicate, isotope });
-      return { id: m.object.id, ...field };
+      return { id: m.object.id, ...field, expiresAt: idleExpiry(new Date()) };
     });
   await tx.spaceObject.createMany({ data: members.map((m) => m.object) });
   await tx.asteroid.createMany({ data: fields });
