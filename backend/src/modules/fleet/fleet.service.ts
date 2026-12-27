@@ -210,20 +210,39 @@ export class FleetService {
   }
 
   async incoming(userId: string) {
-    return prisma.fleetMovement.findMany({
+    const fleets = await prisma.fleetMovement.findMany({
       where: {
+        userId: { not: userId },
         targetOwner: userId,
         target: { planet: { ownerId: userId } },
-        status: "EN_ROUTE",
-        missionType: { in: ["ATTACK", "CONQUER"] },
+        status: { in: ["EN_ROUTE", "OPERATING"] },
+        missionType: { in: ["ATTACK", "CONQUER", "HOLD", "SCAN"] },
       },
       select: {
         id: true,
         arrivalTime: true,
+        operateAt: true,
         missionType: true,
-        target: { select: { id: true, name: true, x: true, y: true } },
+        siegeId: true,
+        user: { select: { displayName: true } },
+        target: {
+          select: {
+            id: true,
+            name: true,
+            x: true,
+            y: true,
+            conquest: { select: { isActive: true, id: true } },
+          },
+        },
       },
       orderBy: { arrivalTime: "asc" },
+    });
+    return fleets.flatMap(({ target, user, siegeId, ...f }) => {
+      if (!target) return [];
+      const { conquest, ...planet } = target;
+      // Stale combat orders turn back on arrival. Probes can operate during a siege.
+      if (f.missionType !== "SCAN" && siegeId !== (conquest?.isActive ? conquest.id : null)) return [];
+      return [{ ...f, target: planet, commander: f.missionType === "SCAN" ? null : user.displayName }];
     });
   }
   async getMovementsForUser(userId: string) {

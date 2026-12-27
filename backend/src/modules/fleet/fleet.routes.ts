@@ -1,3 +1,4 @@
+import { defenseAlerts } from "./alerts";
 import { recallMining } from "../mining/mining.service";
 import { Router } from "express";
 import { fleetController } from "./fleet.controller";
@@ -8,6 +9,13 @@ const router = Router();
 router.use(requireAuth);
 
 router.post("/dispatch", (req, res) => fleetController.dispatch(req, res));
+router.get("/alerts", async (req, res) => {
+  try {
+    res.json(await defenseAlerts((req as any).auth.userId));
+  } catch {
+    res.status(500).json({ error: "Could not load defense alerts." });
+  }
+});
 router.get("/movements", (req, res) => fleetController.getMovements(req, res));
 
 router.post("/:id/recall", async (req, res) => {

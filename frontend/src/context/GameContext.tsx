@@ -40,6 +40,14 @@ export interface Planet {
     silicate: number;
     isotope: number;
   };
+  productionBreakdown?: Record<keyof Planet["production"], {
+    type: string;
+    name: string;
+    level: number;
+    base: number;
+    sources: { label: string; percent: number; amount: number }[];
+    total: number;
+  }>;
   population: number;
   populationCapacity: number;
   storageCapacity: number;

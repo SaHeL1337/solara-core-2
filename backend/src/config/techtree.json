@@ -1,5 +1,6 @@
 {
   "PRODUCTION_1": {
+    "productionPercent": 1,
     "name": "Basic Production",
     "description": "Increases overall resource production by 1%.",
     "benefits": "Permanent +1% to all resource production.",
@@ -10,6 +11,7 @@
     "icon": "Settings"
   },
   "PRODUCTION_2": {
+    "productionPercent": 2,
     "name": "Advanced Production",
     "description": "Increases overall resource production by another 2%.",
     "benefits": "Permanent +2% to all resource production.",
@@ -22,8 +24,9 @@
     "icon": "Settings"
   },
   "HARVESTER_PROD": {
+    "productionPercent": 6,
     "name": "Harvester Specialization",
-    "description": "Exclusive to Harvesters. Massively boosts resource extraction efficiency by 5%.",
+    "description": "Exclusive to Harvesters. Increases resource production by 6%.",
     "benefits": "Permanent +6% to all resource production.",
     "costFlux": 500,
     "buildTimeInSeconds": 600,

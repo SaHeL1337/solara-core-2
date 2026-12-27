@@ -1,3 +1,4 @@
+import { planetProduction, productionOwner } from "../resources/production";
 import { Prisma } from "../../generated/prisma";
 import { prisma } from "../../lib/prisma";
 import { ResourceService } from "../resources/resourc.service";
@@ -25,6 +26,7 @@ export async function getTradingState(userId: string, planetId: string) {
     select: {
       id: true,
       storageCapacity: true,
+      owner: productionOwner,
       buildings: { select: { type: true, level: true } },
       spaceObject: {
         select: { name: true, titanium: true, silicate: true, isotope: true, updatedAt: true },
@@ -59,7 +61,7 @@ export async function getTradingState(userId: string, planetId: string) {
   const hubs = planets.map((p) => {
     const body = p.spaceObject;
     const hours = Math.max(0, now.getTime() - body.updatedAt.getTime()) / 3600000;
-    const production = ResourceService.getProductionRates(p.buildings);
+    const production = planetProduction(p.buildings, p.owner).production;
     const planetResources = { titanium: 0, silicate: 0, isotope: 0 };
     for (const key of materials) {
       planetResources[key] = Math.floor(

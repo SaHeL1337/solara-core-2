@@ -1,0 +1,145 @@
+.ledger-actions,
+.defense-badge,
+.defense-panel h2,
+.defense-row > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.defense-badge {
+  background: #461e22;
+  color: #ffaea6;
+  border: 1px solid #aa4845;
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-weight: 700;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.defense-badge:hover {
+  background: #62292e;
+}
+.defense-panel {
+  margin-bottom: 16px;
+  border: 1px solid #ad4846;
+  border-left: 4px solid #ff7568;
+  border-radius: 8px;
+  overflow: hidden;
+  background: linear-gradient(100deg, #331b20, #19191f 70%);
+  color: #fff4ef;
+}
+.defense-panel h2,
+.defense-panel p {
+  padding: 10px 18px;
+  color: #ff998e;
+  background: #ff79650c;
+}
+.defense-panel h2 span {
+  margin-left: auto;
+  font-size: 14px;
+  font-weight: 500;
+}
+.defense-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto minmax(130px, auto);
+  align-items: center;
+  gap: 16px;
+  padding: 13px 18px;
+  border-top: 1px solid #ff93852e;
+  --warning: #ff9285;
+}
+.defense-row[data-probe="true"] {
+  --warning: #ffc471;
+}
+.defense-row:hover {
+  background: #ffffff08;
+}
+.defense-row > svg,
+.defense-row strong,
+.defense-row > span {
+  color: var(--warning);
+}
+.defense-row strong {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  overflow-wrap: anywhere;
+}
+.defense-row strong b {
+  color: #fff4ef;
+}
+.defense-row small {
+  display: block;
+  color: #dac4c4;
+  font-size: 14px;
+}
+.defense-time {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.defense-row > span {
+  font-size: 14px;
+  font-weight: 650;
+  justify-content: end;
+  gap: 3px;
+}
+@media (max-width: 1250px) {
+  .defense-badge span {
+    display: none;
+  }
+}
+@media (max-width: 1000px) {
+  .ledger:has(.defense-badge) .planet-picker {
+    width: min(55vw, 260px);
+  }
+}
+@media (max-width: 640px) {
+  .defense-panel h2,
+  .defense-panel p {
+    padding: 9px 12px;
+  }
+  .defense-panel h2 span {
+    font-size: 12px;
+  }
+  .defense-row {
+    padding: 10px 12px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .defense-row > svg {
+    display: none;
+  }
+  .defense-row strong {
+    display: grid;
+  }
+  .defense-row small {
+    font-size: 13px;
+  }
+  .defense-row > span {
+    grid-column: 1/-1;
+    justify-content: start;
+  }
+}
+.defense-recent {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  font-size: 14px;
+  color: #ffb6a8;
+  background: #2c2023;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.defense-recent svg {
+  flex-shrink: 0;
+}
+.defense-recent svg:last-child {
+  margin-left: auto;
+}
+.overview > .defense-recent {
+  margin-bottom: 14px;
+}
+.defense-recent:hover {
+  background: #40252a;
+}

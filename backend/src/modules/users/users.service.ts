@@ -1,6 +1,7 @@
+import { planetProduction } from "../resources/production";
 import { conquestPercent } from "../conquest/progress";
 import { prisma } from "../../lib/prisma";
-import { ResourceService } from "../resources/resourc.service";
+
 import { createSector, lockGalaxy } from "../map/sector.service";
 import gameConfig from "../../config/game.json";
 
@@ -16,6 +17,7 @@ export const getUserState = async (userId: string) => {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     include: {
+      researchedNodes: { select: { nodeId: true } },
       planets: {
         include: {
           buildings: true,
@@ -55,7 +57,7 @@ export const getUserState = async (userId: string) => {
     // Calculate on-the-fly resources
     const now = new Date();
     const secondsElapsed = Math.max(0, (now.getTime() - spaceObject!.updatedAt.getTime()) / 1000);
-    const productionRates = ResourceService.getProductionRates(buildings);
+    const { production: productionRates, productionBreakdown } = planetProduction(buildings, user);
     
     const cap = planet.storageCapacity;
     const currentTit = spaceObject!.titanium;
@@ -77,6 +79,7 @@ export const getUserState = async (userId: string) => {
       silicate: newSilicate,
       isotope: newIsotope,
       production: productionRates,
+      productionBreakdown,
       tags: tags || [],
       queue: queue || [],
     };

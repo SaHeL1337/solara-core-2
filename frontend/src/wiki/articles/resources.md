@@ -6,6 +6,10 @@ Titanium, silicate, isotope and population belong to a planet. Flux belongs to t
 
 The Titanium Mine, Silicate Mine and Isotope Collector produce independently, including while you are away. Tap the resource bar for local stock and production rates.
 
+On the dashboard, tap a material under **Production** to see its hourly output. The building line shows the full output of its completed level. Each upgrade raises base output by 20%.
+
+The Harvester class adds 15%. [Basic Production](research.md) adds 1% and Advanced Production adds another 2%. Harvester Specialization adds 6%. Each bonus uses the building’s base output and rounds to the nearest whole unit per hour. A fully researched Harvester gets a combined 24% bonus on all three materials.
+
 Storage sets the same limit for each material. With 10,000 storage, a planet can hold 10,000 titanium and 10,000 silicate at the same time. A full titanium store stops titanium production while the other two can keep growing.
 
 **Returning cargo needs room.** The part of a mining haul or raid that exceeds each storage limit is lost. Spending resources before the fleet arrives can free space.

@@ -47,7 +47,7 @@ export async function resolveScan(tx: Tx, id: string) {
         recipientId,
         senderId: "0",
         category: "REPORT",
-        tags: ["scan", "report"],
+        tags: recipientId===userId ? ["scan","report"] : ["scan","report","defense"],
         title,
         body: JSON.stringify(payload),
       },

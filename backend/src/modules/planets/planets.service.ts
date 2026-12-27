@@ -1,11 +1,13 @@
+import { planetProduction, productionOwner } from "../resources/production";
 import { prisma } from "../../lib/prisma";
-import { ResourceService } from "../resources/resourc.service";
+
 
 export const getPlanetState = async (userId: string, planetId: string) => {
   const planet = await prisma.planet.findUnique({
     where: { id: planetId, ownerId: userId },
     include: {
       buildings: true,
+      owner: productionOwner,
       spaceObject: true,
       tags: true,
     },
@@ -13,11 +15,11 @@ export const getPlanetState = async (userId: string, planetId: string) => {
 
   if (!planet) return null;
 
-  const { spaceObject, buildings, tags, ...rest } = planet;
+  const { spaceObject, buildings, owner, tags, ...rest } = planet;
   
   const now = new Date();
   const secondsElapsed = Math.max(0, (now.getTime() - spaceObject!.updatedAt.getTime()) / 1000);
-  const productionRates = ResourceService.getProductionRates(buildings);
+  const { production: productionRates, productionBreakdown } = planetProduction(buildings, owner);
   
   const cap = planet.storageCapacity;
   const currentTit = spaceObject!.titanium;
@@ -36,6 +38,7 @@ export const getPlanetState = async (userId: string, planetId: string) => {
     silicate: newSilicate,
     isotope: newIsotope,
     production: productionRates,
+    productionBreakdown,
     tags: tags || [],
   };
 };

@@ -1,3 +1,4 @@
+import { DefenseProvider } from "@/components/game/DefenseAlerts";
 import "./game.css";
 import "./command.css";
 import { useEffect, useState } from "react";
@@ -36,16 +37,18 @@ function GameContent() {
     location.pathname,
   );
   return (
-    <div className="game-shell">
-      <Sidebar />
-      <ResourceHeader />
-      <main
-        className={location.pathname === "/map" ? "map-space" : "game-space"}
-        key={location.pathname}
-      >
-        <Outlet key={planetView ? selectedPlanet?.id : undefined} />
-      </main>
-    </div>
+    <DefenseProvider key={user?.id}>
+      <div className="game-shell">
+        <Sidebar />
+        <ResourceHeader />
+        <main
+          className={location.pathname === "/map" ? "map-space" : "game-space"}
+          key={location.pathname}
+        >
+          <Outlet key={planetView ? selectedPlanet?.id : undefined} />
+        </main>
+      </div>
+    </DefenseProvider>
   );
 }
 

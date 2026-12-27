@@ -1,3 +1,4 @@
+import { DefenseBadge } from "./DefenseAlerts";
 import WikiLink from "@/wiki/WikiLink";
 import { PlanetSelector } from "./PlanetSelector";
 import { useState, useEffect, useRef } from "react";
@@ -163,10 +164,11 @@ export default function ResourceHeader() {
           </span>
         ))}
       </button>
+      <div className="ledger-actions"><DefenseBadge/>
       <Link aria-label={`Messages (${unreadCount} unread)`} className="inbox" to="/messages">
         <Mail size={21} />
         {unreadCount > 0 && <span>{unreadCount}</span>}
-      </Link>
+      </Link></div>
       <dialog
         ref={dialog}
         className="stock"

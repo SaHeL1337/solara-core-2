@@ -1,5 +1,5 @@
 import { prisma } from "../../lib/prisma";
-import { getBuildingConfig } from "../buildings/buildings.config.service";
+import { planetProduction, productionOwner } from "./production";
 
 export class ResourceService {
   /**
@@ -9,10 +9,11 @@ export class ResourceService {
   static async sync(planetId: string, tx?: any) {
     const syncLogic = async (transaction: any) => {
       // 1. Fetch planet with building levels and its space object
-      const planet = await transaction.planet.findUniqueOrThrow({
+      const {owner, ...planet} = await transaction.planet.findUniqueOrThrow({
         where: { id: planetId },
         include: {
           buildings: true,
+          owner: productionOwner,
           spaceObject: true,
         },
       });
@@ -25,19 +26,10 @@ export class ResourceService {
 
       if (secondsElapsed <= 0) return planet;
 
-      // 2. Calculate production rates (Resources per second)
-      const titaniumRate = this.calculateRate(
-        planet.buildings,
-        "TITANIUM_MINE",
-      );
-      const silicateRate = this.calculateRate(
-        planet.buildings,
-        "SILICATE_MINE",
-      );
-      const isotopeRate = this.calculateRate(
-        planet.buildings,
-        "ISOTOPE_COLLECTOR",
-      );
+      const rates = planetProduction(planet.buildings, owner).production;
+      const titaniumRate = rates.titanium / 3600;
+      const silicateRate = rates.silicate / 3600;
+      const isotopeRate = rates.isotope / 3600;
 
       const currentTit = planet.spaceObject.titanium;
       const currentSil = planet.spaceObject.silicate;
@@ -70,20 +62,5 @@ export class ResourceService {
     } else {
       return await prisma.$transaction(syncLogic);
     }
-  }
-
-  public static getProductionRates(buildings: any[]) {
-    return {
-      titanium: this.calculateRate(buildings, "TITANIUM_MINE") * 3600,
-      silicate: this.calculateRate(buildings, "SILICATE_MINE") * 3600,
-      isotope: this.calculateRate(buildings, "ISOTOPE_COLLECTOR") * 3600,
-    };
-  }
-
-  private static calculateRate(buildings: any[], type: string): number {
-    const level = buildings.find((b) => b.type === type)?.level || 0;
-    if (level === 0) return 0;
-    const config = getBuildingConfig(type, level, level);
-    return config.production / 3600; // per second
   }
 }

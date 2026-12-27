@@ -22,6 +22,8 @@ For example, 100 stationed probes give 25 resistance. Five Quick probes have str
 
 ## Detection
 
+Empire defense warns the target when probes approach and while scanning is underway. The warning is anonymous. A detailed report depends on detection when the scan finishes.
+
 Longer scans, more probes and stronger resistance increase the chance of detection. A defender who detects you learns the number of probes and losses. If they also identify you, they learn your commander name and the launch planet. A successful scan can still give you away.
 
 ## Probe losses

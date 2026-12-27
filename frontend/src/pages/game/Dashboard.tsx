@@ -1,3 +1,4 @@
+import { DefenseAlerts, useDefense } from "@/components/game/DefenseAlerts";
 import { orderProgress } from "@/lib/shipProduction";
 import { useProduction } from "./useProduction";
 import { duration } from "./Mining";
@@ -6,7 +7,8 @@ import "./conquest.css";
 import { lazy, Suspense, useState, useEffect, useCallback, useMemo } from "react";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
-import { useGame } from "@/context/GameContext";
+import { buildingArt } from "@/lib/buildingArt";
+import { useGame, type Planet } from "@/context/GameContext";
 import { formatNumber, formatTime } from "@/lib/utils";
 import {
   ChevronRight,
@@ -80,17 +82,10 @@ function useDesktop() {
 }
 export default function Dashboard() {
   const desktop = useDesktop();
-  const { user, selectedPlanet, selectPlanet } = useGame();
-  const [incoming, setIncoming] = useState<
-    {
-      id: string;
-      arrivalTime: string;
-      missionType: string;
-      target: { id: string; name: string; x: number; y: number };
-    }[]
-  >([]);
+  const { user, selectedPlanet } = useGame();
+  const { operations: activeConquests } = useDefense();
   const [movements, setMovements] = useState<FleetMovement[]>([]);
-  const [activeConquests, setActiveConquests] = useState<ActiveConquest[]>([]);
+
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -109,13 +104,8 @@ export default function Dashboard() {
 
   const fetchDashboardData = useCallback(async () => {
     try {
-      await Promise.all([
-        api.get("/fleet/movements").then(({ data }) => {
-          setMovements(data.data || []);
-          setIncoming(data.incoming || []);
-        }),
-        api.get("/conquest/active").then(({ data }) => setActiveConquests(data.data || [])),
-      ]);
+      const { data } = await api.get("/fleet/movements");
+      setMovements(data.data || []);
     } catch (err) {
       console.error("Failed to fetch dashboard data", err);
     } finally {
@@ -238,6 +228,7 @@ export default function Dashboard() {
   );
   return (
     <div className="overview">
+      <DefenseAlerts now={now} />
       {desktop && planet && Object.keys(buildingConfigs).length ? (
         <Suspense fallback={banner}>
           <Colony
@@ -250,33 +241,6 @@ export default function Dashboard() {
       ) : (
         banner
       )}
-      {incoming.map(({ id, target, arrivalTime, missionType }) => {
-        const source = user?.planets.find((p) => p.id !== target.id);
-        const guard = source && !activeConquests.some((c) => c.spaceObjectId === target.id);
-        return (
-          <Link
-            key={id}
-            className="siege-link border border-primary rounded-lg"
-            to={
-              guard
-                ? "/fleet?action=SUPPORT&targetX=" + target.x + "&targetY=" + target.y
-                : "/map?x=" + target.x + "&y=" + target.y
-            }
-            onClick={() => {
-              if (guard && selectedPlanet?.id === target.id) selectPlanet(source.id);
-            }}
-          >
-            <Shield size={18} />
-            <div>
-              <strong>
-                {missionType === "CONQUER" ? "Invasion" : "Raid"} incoming · {target.name}
-              </strong>
-              <small>Arrival in {timeLeft(arrivalTime, now)}</small>
-            </div>
-            <span className="ml-auto">{guard ? "Send guard" : "View map"} →</span>
-          </Link>
-        );
-      })}
       <RiftAlerts />
       <div className="overview-columns">
         <div className="space-y-4 min-w-0">
@@ -417,25 +381,91 @@ export default function Dashboard() {
         </div>
 
         <div className="space-y-4 min-w-0">
-          <section className="module">
-            <h2>
-              Production <span>Per hour</span>
-            </h2>
-            {planet &&
-              resources.map(([key, Icon, color]) => (
-                <div className="production" key={key}>
-                  <span className="capitalize">
-                    <Icon className={"size-5 " + color} />
-                    {key}
-                  </span>
-                  <strong>+{formatNumber(planet.production[key])}</strong>
-                </div>
-              ))}
-          </section>
+          {planet && <ProductionPanel key={planet.id} planet={planet} now={now} />}
           <DashboardStats />
         </div>
       </div>
     </div>
+  );
+}
+
+function signedRate(value: number) {
+  return (value > 0 ? "+" : "") + formatNumber(value);
+}
+
+function ProductionPanel({ planet, now }: { planet: Planet; now: number }) {
+  const [open, setOpen] = useState<keyof Planet["production"] | null>(null);
+  const snapshot = useMemo(() => Date.now(), [planet]);
+  const elapsedHours = Math.max(0, now - snapshot) / 3600000;
+
+  return (
+    <section className="module">
+      <h2>
+        Production <span>Per hour</span>
+      </h2>
+      {resources.map(([key, Icon, color]) => {
+        const rate = planet.production[key];
+        const detail = planet.productionBreakdown?.[key];
+        const expanded = key === open;
+        const full = planet[key] + rate * elapsedHours >= planet.storageCapacity;
+        return (
+          <div className="production-row" key={key}>
+            <button
+              type="button"
+              className="production"
+              disabled={!detail}
+              aria-expanded={expanded}
+              aria-controls={expanded ? "output-" + key : undefined}
+              onClick={() => setOpen(expanded ? null : key)}
+            >
+              <span className="capitalize">
+                <Icon className={"size-5 " + color} />
+                {key}
+              </span>
+              <strong>{signedRate(rate)}</strong>
+              {detail && <ChevronDown size={16} aria-hidden />}
+            </button>
+            {expanded && detail && (
+              <div id={"output-" + key} className="production-detail">
+                <Link to="/buildings" className="flex items-center gap-3 hover:text-primary">
+                  <img src={buildingArt(detail.type, detail.level)} width="52" height="46" alt="" />
+                  <div className="grow">
+                    {detail.name}
+                    <div className="text-muted-foreground">
+                      {detail.level ? "Level " + detail.level : "Build to start production"}
+                    </div>
+                  </div>
+                  {detail.level > 0 ? (
+                    <span className="text-chart-4">{signedRate(detail.base)}</span>
+                  ) : (
+                    <ChevronRight size={16} aria-hidden />
+                  )}
+                </Link>
+                {detail.sources.length > 0 && (
+                  <dl>
+                    {detail.sources.map(({ label, percent, amount }) => (
+                      <div key={label}>
+                        <dt>
+                          {label} <span className="text-muted-foreground">{signedRate(percent)}%</span>
+                        </dt>
+                        <dd className={amount < 0 ? "text-red-400" : "text-chart-4"}>{signedRate(amount)}</dd>
+                      </div>
+                    ))}
+                    <div className="border-t pt-2 font-semibold">
+                      <dt>Total per hour</dt>
+                      <dd>{signedRate(rate)}</dd>
+                    </div>
+                  </dl>
+                )}
+                {rate > 0 && full && (
+                  <p className="text-primary">Storage full · Spend {key} or upgrade Storage to collect more.</p>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </section>
   );
 }
 

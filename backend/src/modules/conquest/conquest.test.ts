@@ -284,3 +284,55 @@ it("rejects civilians and duplicate colony ships and keeps temporary guards at t
   expect(await prisma.planet.findUnique({ where: { id: "reserve" } })).toMatchObject({ population: 30 });
   expect(await prisma.planet.findUnique({ where: { id: "world" } })).toMatchObject({ population: 0 });
 });
+
+it("separates threats from outgoing operations and hides probe identity", async () => {
+  await setup();
+  const { defenseAlerts } = await import("../fleet/alerts");
+  const probe = await prisma.fleetMovement.create({
+    data: {
+      targetId: "world",
+      originId: "ally",
+      userId: "friend",
+      targetOwner: "b",
+      missionType: "SCAN",
+      status: "EN_ROUTE",
+      operateAt: new Date(),
+      arrivalTime: new Date(Date.now() + 60000),
+      ships: { create: { type: "SCANNER", count: 12 } },
+    },
+  });
+  await send("b", "reserve", "SUPPORT", 10);
+  const info = await defenseAlerts("b");
+  expect(info.incoming).toHaveLength(1);
+  expect(info.incoming[0]).toMatchObject({
+    missionType: "SCAN",
+    commander: null,
+    target: { name: "world" },
+  });
+  for (const key of ["user", "userId", "origin", "originId", "ships"])
+    expect(info.incoming[0]).not.toHaveProperty(key);
+  expect((await defenseAlerts("friend")).incoming).toHaveLength(0);
+  await prisma.fleetMovement.update({ where: { id: probe.id }, data: { status: "OPERATING" } });
+  await send("a", "home", "CONQUER", 100);
+  expect(await defenseAlerts("b")).toMatchObject({
+    sieges: [{ spaceObjectId: "world" }],
+    operations: [],
+    incoming: [{ missionType: "SCAN" }],
+  });
+  expect(await defenseAlerts("a")).toMatchObject({
+    sieges: [],
+    operations: [{ spaceObjectId: "world" }],
+  });
+  await prisma.fleetMovement.update({ where: { id: probe.id }, data: { status: "RETURNING" } });
+  expect((await defenseAlerts("b")).incoming).toHaveLength(0);
+});
+
+it("keeps a short raid visible only to its defender until the report is read", async () => {
+  await setup();
+  await send("a", "home", "ATTACK", 10);
+  const { defenseAlerts } = await import("../fleet/alerts");
+  expect((await defenseAlerts("b")).recent?.title).toContain("world");
+  expect((await defenseAlerts("a")).recent).toBeNull();
+  await prisma.message.updateMany({ where: { recipientId: "b" }, data: { isRead: true } });
+  expect((await defenseAlerts("b")).recent).toBeNull();
+});

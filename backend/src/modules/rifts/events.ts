@@ -21,9 +21,9 @@ import {
 } from "./rules";
 
 type Tx = Prisma.TransactionClient;
-const tell = (tx: Tx, recipientId: string, title: string, body: string) =>
+const tell = (tx: Tx, recipientId: string, title: string, body: string, defense=false) =>
   tx.message.create({
-    data: { recipientId, senderId: "0", category: "SYSTEM", tags: ["wormhole"], title, body },
+    data: { recipientId, senderId: "0", category: "SYSTEM", tags: defense?["wormhole","defense"]:["wormhole"], title, body },
   });
 const names = [
   "Erebus",
@@ -165,7 +165,7 @@ async function impact(tx: Tx, raid: RiftRaid, name: string, now: Date) {
       tx,
       p.ownerId,
       p.spaceObject.name + (result === "RAIDED" ? " raided by " : " repelled ") + name,
-      message,
+      message,true,
     );
   }
   await tx.riftRaid.update({ where: { id: raid.id }, data: { result } });

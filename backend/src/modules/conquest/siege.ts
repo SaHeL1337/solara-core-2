@@ -1,3 +1,4 @@
+import { ResourceService } from "../resources/resourc.service";
 import { spec } from "../rifts/rules";
 import type { Prisma } from "../../generated/prisma";
 type Tx = Prisma.TransactionClient;
@@ -17,7 +18,10 @@ export async function notice(tx: Tx, recipientId: string, world: any, message: s
       senderId: "0",
       category: "CONQUEST",
       title: world.name + " · " + message.split(".")[0],
-      tags: ["conquest"],
+      tags:
+        world.planet?.ownerId === recipientId && "ended" in details
+          ? ["conquest", "defense"]
+          : ["conquest"],
       body: JSON.stringify({
         type: "SIEGE_REPORT",
         spaceObjectId: world.id,
@@ -65,6 +69,7 @@ export async function closeSiege(tx: Tx, c: any, reason: string, victory = false
   });
   for (const f of fleets) await sendHome(tx, f);
   if (victory) {
+    await ResourceService.sync(p.id, tx);
     await tx.planet.update({ where: { id: p.id }, data: { ownerId: c.initiatorId } });
     await tx.scanReport.deleteMany({ where: { planetId: p.id } });
     for (const s of await tx.planetShip.findMany({ where: { planetId: p.id } }))

@@ -1,3 +1,4 @@
+import { affectsProduction } from "../resources/production";
 import { advanceMining, deliver } from "../mining/mining.service";
 import { resolveScan } from "../scans/scan.service";
 import { lockRift } from "../rifts/events";
@@ -52,6 +53,13 @@ export class JobService {
           const item = await tx.researchQueue.findUnique({ where: { id: queueItem.id } });
           if (!item || item.status !== QueueStatus.BUILDING) return;
 
+          // Settle elapsed time at the old rate before activating empire-wide bonuses.
+          if (affectsProduction(item.nodeId)) {
+            const planets = await tx.planet.findMany({
+              where: { ownerId: item.userId }, select: { id: true }, orderBy: { id: "asc" },
+            });
+            for (const planet of planets) await ResourceService.sync(planet.id, tx);
+          }
           await tx.researchedNode.create({
             data: {
               userId: item.userId,
@@ -259,6 +267,10 @@ export class JobService {
           where: { id: queueId },
           data: { status: QueueStatus.COMPLETED },
         });
+
+        if (["TITANIUM_MINE", "SILICATE_MINE", "ISOTOPE_COLLECTOR", "STORAGE"].includes(queueItem.buildingType)) {
+          await ResourceService.sync(queueItem.planetId, tx);
+        }
 
         // 3. Upsert the PlanetBuilding level
         await tx.planetBuilding.upsert({
@@ -642,7 +654,7 @@ export class JobService {
             lootedResources,
           }),
           category: MessageCategory.ATTACK,
-          tags: ["attack", "combat", attackerWon ? "victory" : "defeat"],
+          tags: ["attack", "combat", attackerWon ? "victory" : "defeat", ...(!isAttacker?["defense"]:[])],
         },
       });
     }

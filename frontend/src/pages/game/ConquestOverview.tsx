@@ -1,3 +1,4 @@
+import { SiegeBattery } from "./SiegeBattery";
 import { shipArt } from "@/lib/shipArt";
 import WikiLink from "@/wiki/WikiLink";
 import { planetImage } from "@/lib/planets";
@@ -127,6 +128,7 @@ function Siege({ id }: { id: string }) {
 
   const { totalHoldingPopulation: population, minimumPopulation: minimum, nextChange: delta } = data;
   const wormhole = data.type === "wormhole";
+  const firing = !data.colonizing && !wormhole && data.damage > 0 && population > 0;
   const leading = user?.id === data.initiatorId;
   const defense = user?.id === data.ownerId;
   const participating = leading || defense || players.some((p) => p.userId === user?.id);
@@ -175,7 +177,7 @@ function Siege({ id }: { id: string }) {
       </div>
       {failed && <p role="alert">Connection lost. Showing the last known position. Retrying…</p>}
       <section className="well" aria-label="Conquest status">
-        <div className="siege-scene">
+        <div className={!wormhole && !data.colonizing ? "siege-scene siege-brief" : "siege-scene"}>
           <img src={wormhole ? "/assets/map/wormhole.svg" : planetImage(data.planetType)} alt="" />
           <div>
             <strong>{participating ? conquestRole(data, user?.id) : "Observing"}</strong>
@@ -193,6 +195,9 @@ function Siege({ id }: { id: string }) {
             </p>
           </div>
         </div>
+        {!wormhole && !data.colonizing && (
+          <SiegeBattery key={data.id} siege={data} now={now} failed={failed} />
+        )}
         <div className="siege-meter" data-losing={declining}>
           <div>
             <strong>{data.progress}%</strong> <b>{trend}</b>
@@ -210,8 +215,9 @@ function Siege({ id }: { id: string }) {
           </div>
           <div className="siege-times">
             <div>
-              <small>Next update</small>
-              <strong>{timeLeft(data.nextTickAt, now)}</strong>{" "}
+              <small>{firing ? "Control after volley" : "Next update"}</small>
+              {!firing && <strong>{timeLeft(data.nextTickAt, now)}</strong>}{" "}
+              {pending && firing && <b>Updating…</b>}
               {!pending && (
                 <b>
                   {delta > 0 ? "+" : "−"}
@@ -233,13 +239,11 @@ function Siege({ id }: { id: string }) {
             <small>
               {data.colonizing
                 ? "One uncontested update establishes the colony."
-                : data.damage
-                  ? "Automatic defense · " +
-                    data.damage +
-                    " damage every 5 min · ~" +
-                    data.afterVolley +
-                    " strength after next volley."
-                  : "No planetary defense. Below " + minimum + " strength, control falls."}
+                : !population
+                  ? "Control falls until reinforcements arrive or the siege collapses."
+                  : data.damage
+                    ? "After next volley · ~" + data.afterVolley + " strength"
+                    : "No planetary defense. Below " + minimum + " strength, control falls."}
             </small>
             <small>
               {defense

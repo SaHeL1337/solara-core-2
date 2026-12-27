@@ -1,3 +1,4 @@
+import {useDefense} from "@/components/game/DefenseAlerts";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ShieldCheck, ShieldAlert, Orbit, ArrowRight } from "lucide-react";
@@ -125,6 +126,7 @@ export function RaidWarning({ raid, now }: { raid: Raid; now: number }) {
 }
 
 export function RiftAlerts() {
+  const {raids}=useDefense();
   const { state, now } = useRifts();
   if (!state) return null;
   const protectedNow =
@@ -146,6 +148,7 @@ export function RiftAlerts() {
       )}
       {state.data.map((w) => {
         const raid = w.raids.find((a) => a.mine);
+        if(raid&&raids.some(r=>r.id===raid.id))return null;
         const danger = !protectedNow && w.colonies.length > 0;
         if (!raid && !w.joined && !danger) return null;
         return (

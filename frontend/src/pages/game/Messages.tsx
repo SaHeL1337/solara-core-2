@@ -1,7 +1,7 @@
 import {ScanMessage} from "./Scanning";
 import WikiLink from "@/wiki/WikiLink";
 import { useState, useEffect, useCallback } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import api from "@/lib/api";
 import { formatNumber } from "@/lib/utils";
 import {
@@ -42,19 +42,21 @@ type Message = {
 export default function Messages() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [filter, setFilter] = useState<string>("all");
+  const [params]=useSearchParams();
+  const [filter, setFilter] = useState<string>(params.get("filter")==="defense"?"defense":"all");
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
+  const defenseOnly=filter==="defense";
   const fetchMessages = useCallback(async () => {
     try {
-      const { data } = await api.get("/messages");
+      const { data } = await api.get(defenseOnly?"/messages?tag=defense":"/messages");
       setMessages(data);
     } catch (err) {
       console.error("Failed to fetch messages", err);
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [defenseOnly]);
 
   useEffect(() => {
     fetchMessages();
@@ -96,6 +98,9 @@ export default function Messages() {
       id: "unread",
       label: "Unread",
       icon: <Bell className="w-3.5 h-3.5 text-primary" />,
+    },
+    {
+      id:"defense",label:"Empire defense",icon:<ShieldAlert size={14}/>
     },
     {
       id: "scan",
