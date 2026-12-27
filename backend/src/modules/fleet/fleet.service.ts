@@ -52,20 +52,13 @@ export class FleetService {
       }
       // 2b. Validate CONQUER mission requirements
       if (missionType === MissionType.CONQUER) {
-        // Can only conquer planets and wormholes
-        if (targetObject.type !== SpaceObjectType.PLANET && targetObject.type !== SpaceObjectType.WORMHOLE) {
-          throw new Error("Conquest missions can only target planets or wormholes");
+        if (targetObject.type !== SpaceObjectType.PLANET) {
+          throw new Error("Conquest missions can only target planets");
         }
         // Can't conquer own planet
         if (targetObject.planet && targetObject.planet.ownerId === userId) {
           throw new Error("You cannot conquer your own planet");
         }
-        // Can't conquer closed wormholes
-        if (targetObject.wormhole && targetObject.wormhole.isClosed) {
-          throw new Error("This wormhole is already closed");
-        }
-
-        // Colony ship required for planets only (not wormholes)
         if (targetObject.type === SpaceObjectType.PLANET) {
           const hasColonyShip = Object.entries(ships).some(
             ([type, qty]) => type === "COLONY_SHIP" && (qty as number) > 0
@@ -88,8 +81,8 @@ export class FleetService {
 
       // 2d. Validate ATTACK mission
       if (missionType === MissionType.ATTACK) {
-        if (targetObject.type !== SpaceObjectType.PLANET && targetObject.type !== SpaceObjectType.WORMHOLE) {
-          throw new Error("Attack missions can only target planets or wormholes");
+        if (targetObject.type !== SpaceObjectType.PLANET) {
+          throw new Error("Attack missions can only target planets");
         }
       }
 

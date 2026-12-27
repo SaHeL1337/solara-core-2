@@ -86,7 +86,14 @@ function FleetForm({ order }: { order?: MapOrder }) {
         if (controller.signal.aborted) return;
         setTargetInfo(data.data);
         const action = searchParams.get("action");
-        if (targetX === searchParams.get("targetX") && targetY === searchParams.get("targetY") && action)
+        if (data.data.type === "wormhole") {
+          setMissionType("HOLD");
+          setSelectedShips({});
+        } else if (
+          targetX === searchParams.get("targetX") &&
+          targetY === searchParams.get("targetY") &&
+          action
+        )
           setMissionType(action as Mission);
         else if (data.data.type === "asteroid") setMissionType("MINE");
         else if (data.data.type === "anomaly") setMissionType("EXPLORE");
@@ -155,7 +162,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
         originId: selectedPlanet?.id || "",
         targetId: targetInfo?.id || "",
         missionType,
-        ships: selectedShips,
+        ships: Object.fromEntries(dispatchShips),
       });
       if (order) {
         order.onSent();
@@ -195,13 +202,29 @@ function FleetForm({ order }: { order?: MapOrder }) {
 
   const etaSeconds = targetInfo && minSpeed !== Infinity ? Math.ceil(targetInfo.distance / minSpeed) : 0;
   const own = user?.planets.some((p) => p.id === targetInfo?.id);
-  const hostile = targetInfo?.type === "planet" || targetInfo?.type === "wormhole";
+  const hostile = targetInfo?.type === "planet";
+  const operation = targetInfo?.type === "wormhole";
+  const choices = operation
+    ? currentShips.filter((s) => s.count > 0 && availableShips[s.type]?.offense > 0)
+    : currentShips;
+  const dispatchShips = Object.entries(selectedShips).filter(
+    ([type, n]) => n > 0 && (!operation || availableShips[type]?.offense > 0),
+  );
+  const strength = dispatchShips.reduce(
+    (sum, [type, n]) => sum + n * (availableShips[type]?.offense ?? 0),
+    0,
+  );
   const missions = [
     ["ATTACK", "Attack", Target, hostile && !own],
     ["MINE", "Mine", Pickaxe, targetInfo?.type === "asteroid"],
     ["EXPLORE", "Explore", MapIcon, targetInfo?.type === "anomaly"],
     ["CONQUER", "Conquer", Crown, hostile && !own && !targetInfo?.conquest?.isActive],
-    ["HOLD", "Hold", Shield, hostile && targetInfo?.id !== selectedPlanet.id],
+    [
+      "HOLD",
+      operation ? "Join operation" : "Hold",
+      Shield,
+      operation || (hostile && targetInfo?.id !== selectedPlanet.id),
+    ],
   ] as const;
   const validMission = missions.find(
     ([key, , , enabled]) => key === missionType && enabled && !targetInfo?.wormhole?.isClosed,
@@ -211,7 +234,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
     missionType === "CONQUER" &&
     targetInfo?.type === "planet" &&
     !selectedShips.COLONY_SHIP;
-  const canSend = targetInfo && validMission && anyShipsSelected && !needsColonyShip;
+  const canSend = targetInfo && validMission && dispatchShips.length > 0 && !needsColonyShip;
 
   return (
     <div className={order ? "space-y-4" : "command armada"}>
@@ -282,17 +305,19 @@ function FleetForm({ order }: { order?: MapOrder }) {
               </div>
             </div>
             <div className="missions">
-              {missions.map(([key, label, Icon, enabled]) => (
-                <button
-                  key={key}
-                  disabled={!enabled || targetInfo?.wormhole?.isClosed}
-                  aria-pressed={validMission?.[0] === key}
-                  onClick={() => setMissionType(key)}
-                >
-                  <Icon />
-                  {label}
-                </button>
-              ))}
+              {missions
+                .filter(([key]) => !operation || key === "HOLD")
+                .map(([key, label, Icon, enabled]) => (
+                  <button
+                    key={key}
+                    disabled={!enabled || targetInfo?.wormhole?.isClosed}
+                    aria-pressed={validMission?.[0] === key}
+                    onClick={() => setMissionType(key)}
+                  >
+                    <Icon />
+                    {label}
+                  </button>
+                ))}
             </div>
           </section>
         </>
@@ -306,13 +331,15 @@ function FleetForm({ order }: { order?: MapOrder }) {
             </button>
           )}
         </h2>
-        {currentShips.length === 0 ? (
+        {choices.length === 0 ? (
           <div className="bg-panel border border-border p-4 text-subtle text-sm font-bold tracking-normal text-center">
-            No ships stationed here
+            {operation
+              ? "No warships here. Build fighters at the shipyard to join."
+              : "No ships stationed here"}
           </div>
         ) : (
           <div className="fleet-options grid gap-3 grid-cols-[repeat(auto-fit,minmax(min(100%,190px),1fr))]">
-            {currentShips.map((ship) => {
+            {choices.map((ship) => {
               const cfg = availableShips[ship.type];
               if (!cfg) return null;
               const q = selectedShips[ship.type] || 0;
@@ -331,7 +358,8 @@ function FleetForm({ order }: { order?: MapOrder }) {
                     <div className="flex flex-col overflow-hidden">
                       <span className="text-[13px] font-bold text-foreground truncate">{cfg.name}</span>
                       <span className="text-[13px] text-primary tracking-normal truncate">
-                        {ship.count} available{reinforcing && " · " + cfg.cost.population + " pop."}
+                        {ship.count} available{operation && " · " + cfg.offense + " str."}
+                        {reinforcing && " · " + cfg.cost.population + " pop."}
                       </span>
                     </div>
                   </div>
@@ -374,6 +402,9 @@ function FleetForm({ order }: { order?: MapOrder }) {
             .
           </p>
         )}
+        {operation && (
+          <p>{strength.toLocaleString()} strength · Time on station earns a share of the Flux pool.</p>
+        )}
         {needsColonyShip && <p>Include a colony ship to conquer this planet.</p>}
         <div>
           <span>
@@ -391,7 +422,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
             {targetInfo && anyShipsSelected && <Arrival seconds={etaSeconds} />}
           </span>
           <button disabled={!canSend || isDispatching} onClick={handleDispatch}>
-            <Send size={16} /> {isDispatching ? "Sending…" : "Dispatch"}
+            <Send size={16} /> {isDispatching ? "Sending…" : operation ? "Send warships" : "Dispatch"}
           </button>
         </div>
       </div>

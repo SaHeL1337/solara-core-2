@@ -1,4 +1,4 @@
-import {withdraw} from "../rifts/events";
+import { withdraw } from "../rifts/events";
 import { Router } from "express";
 import * as mapController from "./map.controller";
 import { requireAuth } from "../../middleware/auth";
@@ -22,8 +22,12 @@ router.get("/objects/:id/report", mapController.getSpaceObjectReport);
 // Used for fetching wormhole list and overview
 router.get("/wormholes", mapController.getWormholes);
 
-router.post("/wormholes/:id/withdraw",async (req,res)=>{
-  await withdraw(req.params.id,(req as any).auth.userId);
-  res.sendStatus(204);
+router.post("/wormholes/:id/withdraw", async (req, res) => {
+  try {
+    if (await withdraw(req.params.id, (req as any).auth.userId)) res.sendStatus(204);
+    else res.status(409).json({ error: "No active fleets at this wormhole." });
+  } catch {
+    res.status(500).json({ error: "Unable to recall fleets." });
+  }
 });
 export default router;

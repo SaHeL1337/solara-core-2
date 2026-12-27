@@ -1,6 +1,7 @@
 import { ownership, ownershipLabels, type Ownership } from "@/lib/planets";
 import { useEffect, useState, useMemo, useCallback, useRef } from "react";
-import { MapContainer, useMap, useMapEvents } from "react-leaflet";
+import { useRifts } from "./RiftStatus";
+import { Circle, CircleMarker, MapContainer, useMap, useMapEvents } from "react-leaflet";
 import { LocateFixed, Minus, Plus, Pickaxe, Layers, Crosshair } from "lucide-react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -109,8 +110,7 @@ function MapControls({ minersAvailable }: { minersAvailable: number | null }) {
             <i className="owned-key">◆</i>Your system
           </div>
           <div>
-            <img className="inactive-wormhole" src="/assets/map/wormhole.svg" width="31" alt="" />
-            Closed wormhole
+            <span style={{ color: "#ff778d" }}>● ┄</span> Incoming raid
           </div>
           <div>
             <i className="threat-mark">!</i>High threat
@@ -278,8 +278,12 @@ export default function GalaxyMap() {
     }
     return labels;
   }, [visible, zoom]);
+  const { state: rifts, now: riftTime } = useRifts();
+  const operation = rifts?.data.find((w) => w.id === selectedObject?.id);
   const active =
-    selectedObject && (mapObjects.find((o) => o.id === selectedObject.id) ?? selectedObject);
+    selectedObject?.wormhole && rifts && !operation
+      ? null
+      : selectedObject && (mapObjects.find((o) => o.id === selectedObject.id) ?? selectedObject);
   useEffect(() => setSelectedObject(null), [initial, zoom]);
 
   useEffect(() => {
@@ -365,6 +369,57 @@ export default function GalaxyMap() {
           {zoom >= 4 && (
             <Orbits objects={visible} selected={active?.id} showOrbits={zoom === MAX_ZOOM} />
           )}
+          {operation && operation.radius > 0 && (
+            <>
+              <Circle
+                center={[operation.y, operation.x]}
+                radius={operation.radius}
+                interactive={false}
+                pathOptions={{
+                  color: "#ff778d",
+                  opacity: 0.7,
+                  dashArray: "6 6",
+                  weight: 1.5,
+                  fillOpacity: 0.055,
+                }}
+              />
+              {visible
+                .filter(
+                  (p) =>
+                    p.type === "planet" &&
+                    Math.hypot(p.x - operation.x, p.y - operation.y) <= operation.radius,
+                )
+                .map((p) => (
+                  <CircleMarker
+                    key={p.id}
+                    center={[p.y, p.x]}
+                    radius={zoom * 3.5}
+                    interactive={false}
+                    pathOptions={{ color: "#ff778d", weight: 1, fill: false }}
+                  />
+                ))}
+            </>
+          )}
+          {rifts?.data.flatMap((w) =>
+            w.raids
+              .filter((r) => r.mine || w.id === operation?.id)
+              .map((r) => (
+                <FlightPath
+                  key={r.id}
+                  hostile
+                  origin={w}
+                  target={r.target}
+                  progress={Math.max(
+                    0,
+                    Math.min(
+                      1,
+                      (riftTime - Date.parse(r.launchedAt)) /
+                        (Date.parse(r.arrivesAt) - Date.parse(r.launchedAt)),
+                    ),
+                  )}
+                />
+              )),
+          )}
           {zoom >= 4 && <FlightPaths movements={movements} />}
           {preview && selectedPlanet && <FlightPath origin={selectedPlanet} target={active} />}
           <MapDataFetcher
@@ -402,6 +457,7 @@ export default function GalaxyMap() {
                 <StarDetails object={active} onClose={handleClosePanel} />
               ) : (
                 <MapDetailPanel
+                  operation={operation}
                   object={active}
                   onClose={handleClosePanel}
                   movements={movements.filter(

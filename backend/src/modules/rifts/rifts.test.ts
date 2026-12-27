@@ -1,0 +1,205 @@
+import { it, expect } from "vitest";
+import { prisma } from "../../lib/prisma";
+import { fleetService } from "../fleet/fleet.service";
+import { jobService } from "../jobs/job.service";
+import { advanceRifts, spawnRifts, withdraw } from "./events";
+import { overview } from "./overview";
+import { hour, minute, life, shield, prizes, integrate, finishTime } from "./rules";
+
+const now = new Date("2026-01-10T00:00:00Z");
+const at = (hours: number) => new Date(+now + hour * hours);
+async function player(id: string, x: number, rookie = false) {
+  await prisma.user.create({
+    data: {
+      id,
+      displayName: id,
+      isSetupComplete: true,
+      riftJoinedAt: rookie ? now : new Date(+now - shield),
+      flux: 0,
+    },
+  });
+  await prisma.spaceObject.create({
+    data: {
+      id,
+      x,
+      y: 0,
+      name: id,
+      type: "PLANET",
+      titanium: 1000,
+      silicate: 1000,
+      isotope: 1000,
+      planet: {
+        create: {
+          ownerId: id,
+          ships: {
+            create: [
+              { type: "FIGHTER", count: 10 },
+              { type: "MINER", count: 20 },
+            ],
+          },
+        },
+      },
+    },
+  });
+}
+async function open() {
+  await prisma.spaceObject.create({
+    data: {
+      id: "rift",
+      x: 0,
+      y: 0,
+      name: "Test Rift",
+      type: "WORMHOLE",
+      wormhole: { create: { openedAt: now, lastTickAt: now } },
+    },
+  });
+}
+async function join(userId: string, count: number, arrivalTime = now) {
+  await prisma.fleetMovement.create({
+    data: {
+      originId: userId,
+      userId,
+      targetId: "rift",
+      missionType: "HOLD",
+      status: "HOLDING",
+      startTime: new Date(+arrivalTime - 10000),
+      arrivalTime,
+      ships: { create: { type: "FIGHTER", count } },
+    },
+  });
+}
+it("pays a smaller ally and credits only time served, with no last-second equal share", () => {
+  const fleets = [
+    ["ace", 1000, 0],
+    ["rookie", 3, 0],
+    ["late", 1, 9],
+  ].map(([id, count, start]) => ({
+    userId: String(id),
+    arrivalTime: new Date(+now + Number(start) * minute),
+    ships: [{ type: "FIGHTER", count: Number(count) }],
+  }));
+  const result = integrate(+now, +now, +at(1), fleets, []);
+  expect(result.closed).toBeCloseTo(+now + 10 * minute);
+  expect(result.entries.find((e) => e.userId === "late")?.minutes).toBeCloseTo(1);
+  const split = prizes(result.entries, 200);
+  expect(split.reduce((n, e) => n + e.reward, 0)).toBe(200);
+  expect(split.find((e) => e.userId === "rookie")?.reward).toBeGreaterThanOrEqual(20);
+  expect(split.find((e) => e.userId === "late")?.reward).toBe(0);
+  expect(finishTime(+now, +now, 0, 180)).toEqual(new Date(+now + 100 * minute));
+});
+it("closes and pays once across concurrent ticks and recalls inbound fleets", async () => {
+  await open();
+  await player("rookie", 2, true);
+  await player("ally", 5);
+  await join("rookie", 3);
+  await join("ally", 27);
+  await prisma.fleetMovement.create({
+    data: {
+      userId: "ally",
+      originId: "ally",
+      targetId: "rift",
+      missionType: "HOLD",
+      status: "EN_ROUTE",
+      startTime: now,
+      arrivalTime: at(2),
+    },
+  });
+  await Promise.all([advanceRifts(at(1)), advanceRifts(at(1))]);
+  expect(await prisma.fleetMovement.count({ where: { status: "RETURNING" } })).toBe(3);
+  expect((await prisma.user.aggregate({ _sum: { flux: true } }))._sum.flux).toBe(25);
+  expect((await overview("rookie")).profile).toMatchObject({ closures: 1, assists: 1, highest: 1 });
+  expect(await prisma.message.count()).toBe(2);
+});
+it("protects new players, caps raid damage, rotates defenders and does not replay a missed wave", async () => {
+  await open();
+  await player("rookie", 2, true);
+  await player("a", 8);
+  await player("b", 10);
+  await advanceRifts(at(12));
+  expect(await prisma.riftRaid.count()).toBe(0);
+  await advanceRifts(at(24));
+  const raid = await prisma.riftRaid.findFirstOrThrow();
+  expect(raid.ownerId).not.toBe("rookie");
+  expect(+raid.arrivesAt - +raid.launchedAt).toBeGreaterThanOrEqual(30 * minute);
+  await advanceRifts(at(25));
+  const p = await prisma.spaceObject.findUniqueOrThrow({ where: { id: raid.targetId } });
+  expect(p.titanium).toBeGreaterThanOrEqual(900);
+  expect(p.titanium).toBeLessThan(1000);
+  await advanceRifts(at(50));
+  const next = await prisma.riftRaid.findFirstOrThrow({ where: { result: null } });
+  expect(next.ownerId).not.toBe(raid.ownerId);
+  expect(await prisma.riftRaid.count()).toBe(2);
+  await prisma.planetBuilding.create({
+    data: { planetId: next.targetId, type: "PLANETARY_DEFENSE", level: 35 },
+  });
+  await advanceRifts(at(52));
+  expect((await overview(next.ownerId)).profile.defenses).toBe(1);
+});
+it("cancels a wave if the operation beats its arrival", async () => {
+  await open();
+  await player("pilot", 8);
+  await advanceRifts(at(24));
+  await join("pilot", 600, at(24));
+  await advanceRifts(at(25));
+  expect((await prisma.riftRaid.findFirstOrThrow()).result).toBe("CANCELLED");
+  expect((await prisma.user.findFirstOrThrow()).flux).toBe(200);
+});
+it("spawns one regional opening, expires peacefully and respects the regional cooldown", async () => {
+  await player("pilot", 2);
+  await player("friend", 3);
+  await spawnRifts(now);
+  await spawnRifts(now);
+  expect(await prisma.wormhole.count()).toBe(1);
+  await advanceRifts(new Date(+now + life));
+  await spawnRifts(at(97));
+  expect(await prisma.wormhole.count({ where: { isClosed: false } })).toBe(0);
+  await spawnRifts(at(145));
+  expect(await prisma.wormhole.count({ where: { isClosed: false } })).toBe(1);
+});
+it("rejects utility and attack missions and lets a player recall a stationed fleet", async () => {
+  await open();
+  await player("pilot", 5);
+  await prisma.wormhole.update({
+    where: { id: "rift" },
+    data: { openedAt: new Date(), lastTickAt: new Date() },
+  });
+  for (const action of ["ATTACK", "CONQUER", "MINE"] as const)
+    await expect(
+      fleetService.dispatchFleet("pilot", "pilot", "rift", action, { FIGHTER: 1 }),
+    ).rejects.toThrow();
+  await expect(
+    fleetService.dispatchFleet("pilot", "pilot", "rift", "HOLD", { MINER: 1 }),
+  ).rejects.toThrow();
+  const fleet = await fleetService.dispatchFleet("pilot", "pilot", "rift", "HOLD", { FIGHTER: 3 });
+  await prisma.fleetMovement.update({
+    where: { id: fleet.id },
+    data: { arrivalTime: new Date(Date.now() - 1000) },
+  });
+  await jobService.processFleetMovements();
+  expect((await prisma.fleetMovement.findFirstOrThrow()).status).toBe("HOLDING");
+  await withdraw("rift", "pilot");
+  expect((await prisma.fleetMovement.findFirstOrThrow()).status).toBe("RETURNING");
+});
+it("keeps a protected participant safe and returns a fleet on natural expiry without paying", async () => {
+  await open();
+  await player("cadet", 5, true);
+  await join("cadet", 1, at(24));
+  await advanceRifts(at(24.5));
+  expect(await prisma.riftRaid.count()).toBe(0);
+  expect((await overview("cadet")).data[0].progress).toBeGreaterThan(0);
+  await advanceRifts(at(96));
+  expect((await prisma.user.findFirstOrThrow()).flux).toBe(0);
+  expect((await prisma.fleetMovement.findFirstOrThrow()).status).toBe("RETURNING");
+  expect(await prisma.riftRaid.count()).toBe(0);
+});
+it("credits the daily Flux total on closure and rejects a recall by a spectator", async () => {
+  await open();
+  await player("pilot", 8);
+  await player("spectator", 6);
+  await join("pilot", 30);
+  expect(await withdraw("rift", "spectator")).toBe(false);
+  await advanceRifts(at(1));
+  const { statisticsService } = await import("../statistics/statistics.service");
+  const report = await statisticsService.getDailyStatistics("pilot", at(2));
+  expect(report.days[29].flux).toMatchObject({ total: 25, rifts: 25, exchanges: 0 });
+});

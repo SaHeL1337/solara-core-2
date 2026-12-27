@@ -37,7 +37,11 @@ export function MissionDialog({
       <div>
         <header>
           <div>
-            <h2 id="mission-title">{mission[0] + mission.slice(1).toLowerCase()} mission</h2>
+            <h2 id="mission-title">
+              {object.type === "wormhole"
+                ? "Join operation"
+                : mission[0] + mission.slice(1).toLowerCase() + " mission"}
+            </h2>
             {intel && <span>{intel}</span>}
           </div>
           <button aria-label="Close mission" onClick={onClose}>

@@ -42,11 +42,13 @@ export function FlightPath({
   origin: a,
   target: b,
   progress,
+  hostile = false,
   returning = false,
 }: {
   origin: Point;
   target: Point;
   progress?: number;
+  hostile?: boolean;
   returning?: boolean;
 }) {
   const dx = b.x - a.x,
@@ -55,12 +57,12 @@ export function FlightPath({
     const bend = 0.4 * t * (1 - t);
     return [a.y + dy * t + dx * bend, a.x + dx * t - dy * bend];
   };
-  const color = returning ? "#6de3ca" : "#ffb479";
+  const color = hostile ? "#ff577d" : returning ? "#6de3ca" : "#ffb479";
   return (
     <Polyline
       positions={Array.from({ length: 25 }, (_, i) => point(i / 24))}
       interactive={false}
-      pathOptions={{ color, weight: 1.6, dashArray: "2 6", opacity: 0.85 }}
+      pathOptions={{ color, weight: hostile ? 2.5 : 1.6, dashArray: "2 6", opacity: 0.85 }}
     >
       {progress !== undefined && (
         <CircleMarker

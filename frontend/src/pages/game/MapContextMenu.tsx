@@ -57,6 +57,7 @@ export type SpaceObject = {
 };
 
 interface MapDetailPanelProps {
+  operation?: import("./RiftStatus").Rift;
   object: SpaceObject;
   movements: Movement[];
   refreshTrigger: number;
@@ -77,6 +78,7 @@ const BUILDING_LABELS: Record<string, string> = {
 };
 
 export function MapDetailPanel({
+  operation,
   object,
   movements,
   refreshTrigger,
@@ -482,7 +484,7 @@ export function MapDetailPanel({
 
         {object.wormhole && (
           <div className="intel-row">
-            <span>{closed ? "Closed" : "Active"}</span>
+            <span>{closed ? "Closed" : (operation?.phase ?? "Active")}</span>
             {!closed && (
               <span className="threat-level">
                 Threat{" "}
@@ -492,6 +494,23 @@ export function MapDetailPanel({
               </span>
             )}
           </div>
+        )}
+        {operation && (
+          <>
+            <div className="intel-row">
+              <span>{Math.floor(operation.progress * 100)}% sealed</span>
+              <strong>{operation.pool} Flux pool</strong>
+            </div>
+            <div className="intel-row">
+              <span>{operation.power} strength</span>
+              <span>{operation.radius ? operation.radius + " ly radius" : "No raids"}</span>
+            </div>
+            {operation.raids.map((r) => (
+              <div key={r.id} className="intel-row">
+                Raid targeting {r.target.name}
+              </div>
+            ))}
+          </>
         )}
         {/* Active Fleet Activities */}
         {movements.length > 0 && (
@@ -522,6 +541,13 @@ export function MapDetailPanel({
                     : "Mine (" + validToSend + ")"}
               </button>
               <button onClick={() => setMission("MINE")}>Plan fleet</button>
+            </>
+          ) : object.wormhole ? (
+            <>
+              <button className="main-action" disabled={closed} onClick={() => setMission("HOLD")}>
+                Join operation
+              </button>
+              <button onClick={() => navigate("/wormholes?event=" + object.id)}>Details</button>
             </>
           ) : isSelf ? (
             <>

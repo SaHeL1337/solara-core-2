@@ -11,7 +11,7 @@ function daily(date: string) {
     mining: cargo(),
     raids: cargo(),
     launches: { total: 0, missions: {} as Partial<Record<MissionType, number>> },
-    flux: { total: 0, exchanges: 0, largest: 0 },
+    flux: { total: 0, exchanges: 0, largest: 0, rifts: 0 },
   };
 }
 
@@ -26,7 +26,7 @@ export class StatisticsService {
 
     // Prisma timestamps are stored in UTC. Aggregate in PostgreSQL so the response and
     // application memory stay bounded even for players sending thousands of fleets.
-    const [cargoRows, launches, exchanges] = await Promise.all([
+    const [cargoRows, launches, exchanges, bonuses] = await Promise.all([
       prisma.$queryRaw<({ date: string; kind: "mining" | "raids" } & ReturnType<typeof cargo>)[]>`
         WITH trips AS (
           SELECT f.id, f."returnArrivalTime"::date AS day, f."missionType" AS mission,
@@ -50,10 +50,14 @@ export class StatisticsService {
         SELECT to_char("startTime",'YYYY-MM-DD') AS date, "missionType" AS mission, count(*)::int AS count
         FROM "FleetMovement" WHERE "userId"=${userId} AND "startTime" BETWEEN ${start} AND ${now}
         GROUP BY 1,2`,
-      prisma.$queryRaw<({ date: string } & ReturnType<typeof daily>["flux"])[]>`
+      prisma.$queryRaw<({ date: string } & Omit<ReturnType<typeof daily>["flux"], "rifts">)[]>`
         SELECT to_char("createdAt",'YYYY-MM-DD') AS date, sum("fluxGained")::float8 AS total,
           count(*)::int AS exchanges, max("fluxGained") AS largest
         FROM "FluxTrade" WHERE "userId"=${userId} AND "createdAt" BETWEEN ${start} AND ${now}
+        GROUP BY 1`,
+      prisma.$queryRaw<{ date: string; reward: number }[]>`
+        SELECT to_char("closedAt",'YYYY-MM-DD') AS date, sum(reward)::float8 AS reward
+        FROM "RiftContribution" WHERE "userId"=${userId} AND "closedAt" BETWEEN ${start} AND ${now}
         GROUP BY 1`,
     ]);
     for (const { date, kind, ...cargo } of cargoRows) byDate.get(date)![kind] = cargo;
@@ -62,7 +66,12 @@ export class StatisticsService {
       summary.missions[mission] = count;
       summary.total += count;
     }
-    for (const { date, ...flux } of exchanges) byDate.get(date)!.flux = flux;
+    for (const { date, ...flux } of exchanges) byDate.get(date)!.flux = { ...flux, rifts: 0 };
+    for (const { date, reward } of bonuses) {
+      const item = byDate.get(date)!.flux;
+      item.total += reward;
+      item.rifts = reward;
+    }
     return { days, resetAt: new Date(midnight + dayMs), serverTime: now };
   }
 

@@ -28,7 +28,7 @@ type Day = {
   mining: Cargo;
   raids: Cargo;
   launches: { total: number; missions: Record<string, number> };
-  flux: { total: number; exchanges: number; largest: number };
+  flux: { rifts: number; total: number; exchanges: number; largest: number };
 };
 type Report = { days: Day[]; serverTime: string; resetAt: string };
 const metrics = {
@@ -198,7 +198,7 @@ function ReportDialog({ days, metric, close }: { days: Day[]; metric: Metric; cl
             mining: "Bring home your first mining haul",
             raids: "Bring home loot from a raid",
             launches: "Send a fleet on a mission",
-            flux: "Exchange resources for Flux",
+            flux: "Exchange resources or close a rift",
           }[metric]
       : current > best
         ? "New 30-day best"
@@ -344,6 +344,9 @@ function Breakdown({ day, metric }: { day: Day; metric: Metric }) {
         </div>
         <div>
           Largest exchange<strong>{fmt(day.flux.largest)} Flux</strong>
+        </div>
+        <div>
+          Wormhole rewards<strong>{fmt(day.flux.rifts ?? 0)} Flux</strong>
         </div>
         <small>Flux received from Trading Hubs, before spending.</small>
       </div>

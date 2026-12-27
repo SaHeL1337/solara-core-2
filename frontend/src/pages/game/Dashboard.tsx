@@ -28,6 +28,7 @@ import { TitaniumIcon, SilicateIcon, IsotopeIcon } from "@/components/ui/icons";
 import "./overview.css";
 import { DashboardStats } from "./DashboardStats";
 
+import { RiftAlerts } from "./RiftStatus";
 // ─── Types ────────────────────────────────────────────────────
 
 type FleetMovement = {
@@ -38,7 +39,7 @@ type FleetMovement = {
   arrivalTime: string;
   returnArrivalTime?: string;
   origin?: { id: string; name: string; x: number; y: number } | null;
-  target?: { id: string; name: string; x: number; y: number } | null;
+  target?: { type?: string; id: string; name: string; x: number; y: number } | null;
   ships: { type: string; count: number }[];
   resources: { type: string; amount: number }[];
 };
@@ -187,6 +188,7 @@ export default function Dashboard() {
         </Link>
       </section>
 
+      <RiftAlerts />
       <div className="overview-columns">
         <div className="space-y-4 min-w-0">
           <section className="module">
@@ -463,7 +465,7 @@ function FleetCard({
       <button className="mission" onClick={toggleExpand} aria-expanded={isExpanded}>
         <strong>
           {missionIcon}
-          {fleet.missionType.toLowerCase()}
+          {fleet.target?.type === "WORMHOLE" ? "Rift operation" : fleet.missionType.toLowerCase()}
         </strong>
         <span className="text-muted-foreground">
           {fleet.status === "HOLDING" ? "Holding" : formatTime(timeLeft)}

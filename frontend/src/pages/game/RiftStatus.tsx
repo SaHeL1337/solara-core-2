@@ -1,0 +1,164 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { ShieldAlert, Orbit, ArrowRight } from "lucide-react";
+import { useGame } from "@/context/GameContext";
+import api from "@/lib/api";
+import { formatNumber, formatTime } from "@/lib/utils";
+import "./rifts.css";
+
+type Position = { id: string; name: string; x: number; y: number };
+type Raid = {
+  id: string;
+  target: Position;
+  launchedAt: string;
+  arrivesAt: string;
+  strength: number;
+  mine: boolean;
+  defense?: number;
+};
+export type Rift = Position & {
+  threatLevel: number;
+  phase: string;
+  distance: number;
+  radius: number;
+  pool: number;
+  power: number;
+  progress: number;
+  joined: boolean;
+  colonies: string[];
+  raids: Raid[];
+  advancesAt: string;
+  nextWaveAt: string | null;
+  closesAt: string | null;
+  commanders: {
+    name: string;
+    mine: boolean;
+    strength: number;
+    inbound: number;
+    share: number;
+    qualified: boolean;
+  }[];
+};
+export type Profile = {
+  closures: number;
+  assists: number;
+  highest: number;
+  flux: number;
+  defenses: number;
+  solo: boolean;
+};
+type State = { data: Rift[]; serverTime: string; protectedUntil: string | null; profile: Profile };
+export function useRifts() {
+  const { selectedPlanet } = useGame();
+  const [state, setState] = useState<State>();
+  const [failed, setFailed] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [clock, setClock] = useState(Date.now);
+  const id = selectedPlanet?.id;
+  useEffect(() => {
+    let timer: number,
+      offset = 0;
+    let controller: AbortController | undefined;
+    async function load() {
+      clearTimeout(timer);
+      controller?.abort();
+      if (document.hidden) return;
+      const request = new AbortController();
+      controller = request;
+      try {
+        const { data } = await api.get<State>(
+          "/map/wormholes" + (id ? "?planetId=" + encodeURIComponent(id) : ""),
+          { signal: request.signal },
+        );
+        if (request.signal.aborted) return;
+        offset = Date.parse(data.serverTime) - Date.now();
+        setClock(Date.now() + offset);
+        setState(data);
+        setFailed(false);
+      } catch {
+        if (!request.signal.aborted) setFailed(true);
+      }
+      if (!request.signal.aborted) timer = window.setTimeout(load, 15000);
+    }
+    void load();
+    const clock = setInterval(() => setClock(Date.now() + offset), 1000);
+    document.addEventListener("visibilitychange", load);
+    return () => {
+      clearTimeout(timer);
+      clearInterval(clock);
+      controller?.abort();
+      document.removeEventListener("visibilitychange", load);
+    };
+  }, [id, revision]);
+  return { state, failed, now: clock, reload: () => setRevision((r) => r + 1) };
+}
+
+export function remaining(iso: string, now: number) {
+  const s = Math.ceil((Date.parse(iso) - now) / 1000);
+  if (s <= 0) return "Updating…";
+  return s >= 86400
+    ? Math.floor(s / 86400) + "d " + Math.floor((s % 86400) / 3600) + "h"
+    : formatTime(s);
+}
+export function RaidWarning({ raid, now }: { raid: Raid; now: number }) {
+  return (
+    <div className="raid-alert">
+      <ShieldAlert size={20} />
+      <div>
+        <strong>
+          {raid.target.name} · Impact in {remaining(raid.arrivesAt, now)}
+        </strong>
+        <small>
+          {formatNumber(raid.strength)} incoming strength
+          {raid.mine && " · " + formatNumber(Math.floor(raid.defense ?? 0)) + " defense"}
+        </small>
+        {raid.mine && (
+          <small>
+            {(raid.defense ?? 0) >= raid.strength
+              ? "On course to repel this raid."
+              : "Station warships at home or close the rift before impact."}
+          </small>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function RiftAlerts() {
+  const { state, now } = useRifts();
+  if (!state) return null;
+  const protectedNow = state.protectedUntil && Date.parse(state.protectedUntil) > now;
+  return (
+    <>
+      {state.data.map((w) => {
+        const raid = w.raids.find((a) => a.mine);
+        const danger = !protectedNow && w.colonies.length > 0;
+        if (!raid && !w.joined && !danger) return null;
+        return (
+          <Link key={w.id} className="rift-alert-link" to={"/wormholes?event=" + w.id}>
+            {raid ? (
+              <RaidWarning raid={raid} now={now} />
+            ) : (
+              <div className="raid-alert calm">
+                <Orbit />
+                <div>
+                  <strong>
+                    {w.name} · {Math.floor(w.progress * 100)}% sealed
+                  </strong>
+                  <small>
+                    {danger
+                      ? w.colonies.join(", ") + " in range"
+                      : w.closesAt
+                        ? "Closure in " + remaining(w.closesAt, now)
+                        : "Operation in progress"}
+                  </small>
+                </div>
+              </div>
+            )}
+            <ArrowRight size={17} />
+          </Link>
+        );
+      })}
+    </>
+  );
+}

@@ -120,7 +120,11 @@ export const MapMarker = memo(function MapMarker({
       iconAnchor: [hit / 2, hit / 2],
       tooltipAnchor: [0, -hit / 2],
       html: renderToStaticMarkup(
-        <div className={classes} style={{ width: size, height: size }}>
+        <div
+          className={classes}
+          data-threat={object.wormhole?.threatLevel}
+          style={{ width: size, height: size }}
+        >
           <img
             src={`/assets/map/${art}.svg`}
             alt={details}

@@ -1,4 +1,4 @@
-import {advanceRifts,spawnRifts} from "./modules/rifts/events";
+import { advanceRifts, spawnRifts } from "./modules/rifts/events";
 import { jobService } from "./modules/jobs/job.service";
 
 const POLL_INTERVAL_MS = 5000;
@@ -6,48 +6,52 @@ const POLL_INTERVAL_MS = 5000;
 async function startWorker() {
   console.log("Starting background worker...");
 
-  let nextSpawnCheck=0;
-  let running=false;
+  let nextSpawnCheck = 0;
+  let running = false;
   setInterval(async () => {
-    if(running)return;
-    running=true;
-    try{
+    if (running) return;
+    running = true;
     try {
-      await jobService.processCompletedBuildings();
-    } catch (error) {
-      console.error("Worker error processing buildings:", error);
-    }
+      try {
+        await jobService.processCompletedBuildings();
+      } catch (error) {
+        console.error("Worker error processing buildings:", error);
+      }
 
-    try {
-      await jobService.processCompletedShips();
-    } catch (error) {
-      console.error("Worker error processing ships:", error);
-    }
+      try {
+        await jobService.processCompletedShips();
+      } catch (error) {
+        console.error("Worker error processing ships:", error);
+      }
 
-    try {
-      await jobService.processCompletedResearch();
-    } catch (error) {
-      console.error("Worker error processing research:", error);
-    }
+      try {
+        await jobService.processCompletedResearch();
+      } catch (error) {
+        console.error("Worker error processing research:", error);
+      }
 
-    try {
-      await jobService.processFleetMovements();
-    } catch (error) {
-      console.error("Worker error processing fleet movements:", error);
-    }
+      try {
+        await jobService.processFleetMovements();
+      } catch (error) {
+        console.error("Worker error processing fleet movements:", error);
+      }
 
-    try {
-      await jobService.processConquestTicks();
+      try {
+        await jobService.processConquestTicks();
+      } catch (error) {
+        console.error("Worker error processing conquest ticks:", error);
+      }
+      const now = new Date();
+      await advanceRifts(now);
+      if (+now >= nextSpawnCheck) {
+        await spawnRifts(now);
+        nextSpawnCheck = +now + 5 * 60 * 1000;
+      }
     } catch (error) {
-      console.error("Worker error processing conquest ticks:", error);
+      console.error("Wormhole worker error", error);
+    } finally {
+      running = false;
     }
-    const now=new Date();
-    await advanceRifts(now);
-    if(+now>=nextSpawnCheck){
-      await spawnRifts(now);
-      nextSpawnCheck=+now+5*60*1000;
-    }
-    }catch(error){console.error("Wormhole worker error",error)}finally{running=false}
   }, POLL_INTERVAL_MS);
 }
 
