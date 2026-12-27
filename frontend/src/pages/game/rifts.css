@@ -298,3 +298,28 @@
     gap: 7px;
   }
 }
+.overview > .rift-alert-link {
+  margin-top: 12px;
+}
+.rift-alert-link.raid-shield {
+  padding: 11px 15px;
+  gap: 12px;
+  color: var(--chart-4);
+  font-size: 15px;
+  line-height: 1.45;
+}
+.raid-shield svg {
+  flex-shrink: 0;
+}
+.raid-shield div {
+  flex: 1;
+}
+.raid-shield time {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+}
+.raid-shield small {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: 14px;
+}

@@ -1,3 +1,4 @@
+import WikiLink from "@/wiki/WikiLink";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Minus, Plus, ChevronRight } from "lucide-react";
@@ -118,7 +119,7 @@ export default function Trading() {
   return (
     <div className="command exchange">
       <header className="page-title">
-        <h1>Flux exchange</h1>
+        <h1>Flux exchange<WikiLink topic="trading"/></h1>
         <Link to="/techtree" state={{ reviewNodeId: goal?.id }}>
           <FluxIcon />
           {formatNumber(user.flux)} Flux · Research <ChevronRight />

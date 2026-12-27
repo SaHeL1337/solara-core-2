@@ -20,12 +20,13 @@ export class FleetController {
         originId,
         targetId,
         missionType,
-        ships
+        ships,
+        req.body.scanMode,
       );
 
       res.status(201).json({
         message: "Fleet dispatched successfully",
-        data: movement
+        data: movement,
       });
     } catch (error: any) {
       console.error("Fleet dispatch failed:", error);

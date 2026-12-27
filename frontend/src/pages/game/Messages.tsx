@@ -1,3 +1,5 @@
+import {ScanMessage} from "./Scanning";
+import WikiLink from "@/wiki/WikiLink";
 import { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
@@ -23,7 +25,7 @@ import {
 } from "lucide-react";
 import { TitaniumIcon, SilicateIcon, IsotopeIcon } from "@/components/ui/icons";
 
-type MessageCategory = "SYSTEM" | "PLAYER" | "MINING" | "ATTACK" | "EXPLORE" | "CONQUEST";
+type MessageCategory = "REPORT" | "SYSTEM" | "PLAYER" | "MINING" | "ATTACK" | "EXPLORE" | "CONQUEST";
 
 type Message = {
   id: string;
@@ -96,6 +98,11 @@ export default function Messages() {
       icon: <Bell className="w-3.5 h-3.5 text-primary" />,
     },
     {
+      id: "scan",
+      label: "Espionage",
+      icon: <WifiHigh className="w-3.5 h-3.5 text-emerald-400" />,
+    },
+    {
       id: "MINING",
       label: "Mining",
       icon: <Pickaxe className="w-3.5 h-3.5 text-primary" />,
@@ -135,7 +142,7 @@ export default function Messages() {
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
-        <h1>Messages</h1>
+        <h1>Messages<WikiLink topic="management" section="messages"/></h1>
         <select aria-label="Filter messages" className="w-full sm:w-auto p-2.5 bg-card border border-border" value={filter} onChange={event => setFilter(event.target.value)}>
           {categories.map(cat => <option key={cat.id} value={cat.id}>{cat.label}</option>)}
         </select>
@@ -185,6 +192,7 @@ function MessageItem({
   const categoryIcons: Record<string, JSX.Element> = {
     SYSTEM: <Info className="w-4 h-4 text-amber-400" />,
     PLAYER: <UserIcon className="w-4 h-4 text-purple-400" />,
+    REPORT: <WifiHigh className="w-4 h-4 text-emerald-400" />,
     MINING: <Pickaxe className="w-4 h-4 text-primary" />,
     ATTACK: <Target className="w-4 h-4 text-red-500" />,
     EXPLORE: <MapIcon className="w-4 h-4 text-indigo-400" />,
@@ -289,6 +297,8 @@ function MessageBody({ body }: { body: string }) {
   try {
     const data = JSON.parse(body);
 
+    if(data.type==="SCAN_RESULT"||data.type==="SCAN_DETECTED")return <ScanMessage data={data}/>;
+    if(data.type==="SCAN_CANCELLED")return <p>{data.reason}</p>;
     if (data.type === "MINE_REPORT") {
       return (
         <div className="space-y-4">

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ShieldAlert, Orbit, ArrowRight } from "lucide-react";
+import { ShieldCheck, ShieldAlert, Orbit, ArrowRight } from "lucide-react";
 import { useGame } from "@/context/GameContext";
 import api from "@/lib/api";
 import { formatNumber, formatTime } from "@/lib/utils";
@@ -127,9 +127,23 @@ export function RaidWarning({ raid, now }: { raid: Raid; now: number }) {
 export function RiftAlerts() {
   const { state, now } = useRifts();
   if (!state) return null;
-  const protectedNow = state.protectedUntil && Date.parse(state.protectedUntil) > now;
+  const protectedNow =
+    state.protectedUntil && Date.parse(state.protectedUntil) > now ? state.protectedUntil : null;
   return (
     <>
+      {protectedNow && (
+        <Link className="rift-alert-link raid-shield" to="/wiki/wormholes#raids">
+          <ShieldCheck size={22} />
+          <div>
+            <strong>Wormhole raid protection</strong>{" "}
+            <time dateTime={protectedNow} title={new Date(protectedNow).toLocaleString()}>
+              {remaining(protectedNow, now)} left
+            </time>
+            <small>Other players can still attack and conquer your planets.</small>
+          </div>
+          <ArrowRight size={17} />
+        </Link>
+      )}
       {state.data.map((w) => {
         const raid = w.raids.find((a) => a.mine);
         const danger = !protectedNow && w.colonies.length > 0;

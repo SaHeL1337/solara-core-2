@@ -1,3 +1,4 @@
+import WikiLink from "@/wiki/WikiLink";
 import { planetImage } from "@/lib/planets";
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useParams, Link } from "react-router-dom";
@@ -174,7 +175,7 @@ function Siege({ id }: { id: string }) {
   return (
     <div className="command conquest">
       <div className="page-title">
-        <h1>{wormhole ? "Wormhole closure" : "Planetary conquest"}</h1>
+        <h1>{wormhole ? "Wormhole closure" : "Planetary conquest"}<WikiLink topic={wormhole?"wormholes":"conquest"}/></h1>
         <Link to={"/map?x=" + data.x + "&y=" + data.y}>
           <Crosshair /> [{data.x}, {data.y}] View map
         </Link>

@@ -1,0 +1,35 @@
+# Scanning planets
+
+Scanner Probes gather intelligence abroad and defend their home planet while stationed. Each probe costs 1 population, 100 titanium and 50 silicate at Shipyard level 1.
+
+## Scan modes
+
+Select another planet on the [map](map.md) and choose Scan. You can change the probe count or use Max. Quick takes 15 seconds at normal strength, Standard takes 45 seconds at double strength and Deep takes 120 seconds at triple strength.
+
+Probes travel 10 light years per second. Travel time rounds up and comes on top of the scan time. The report arrives after scanning finishes. Surviving probes only need travel time to return. You can start another scan of the same planet once the report arrives.
+
+## Intelligence levels
+
+Divide your scan strength by the target’s resistance. **Below 25%** your probes are intercepted. You still learn the approximate resistance. At 25% you see resources, at 50% you also see buildings and at 100% you learn the stationed fleet.
+
+**At 150%** you also see fleets away from home, destinations and estimated returns where known. Holding fleets have no fixed return date.
+
+## Counter-espionage
+
+Resistance is 5 plus twice the square root of stationed probes. Probes on missions offer no protection at home. The game checks the defending force when the scan finishes.
+
+For example, 100 stationed probes give 25 resistance. Five Quick probes have strength 5 and are intercepted. Five Standard probes reach 10 and reveal resources. Ten Deep probes reach 30 and reveal the garrison. Fifteen Deep probes reach 45 and reveal fleets away.
+
+## Detection
+
+Longer scans, more probes and stronger resistance increase the chance of detection. A defender who detects you learns the number of probes and losses. If they also identify you, they learn your commander name and the launch planet. A successful scan can still give you away.
+
+## Probe losses
+
+Interception costs 50–100% of the probes. A resources report costs about 20–50%, buildings 10–30%, military 0–15% and deep intelligence 0–5%. Losses vary in whole probes, so small fleets can fall outside those percentages. At three times the target’s resistance, every probe returns.
+
+## Reports
+
+The first scan reveals a resistance band from Minimal to Extreme. Later estimates use that observation. A suggested retry uses more probes, but switching modes can save population. The defender may have changed their fleet in the meantime.
+
+Each section keeps its own observation time. Green means under ten minutes old, amber under one hour and grey at least an hour. A partial scan refreshes only the sections it reveals. Failed scans leave previous observations intact. A change of ownership clears the live dossier. Old inbox reports remain historical snapshots.

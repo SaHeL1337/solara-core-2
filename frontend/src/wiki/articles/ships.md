@@ -1,0 +1,17 @@
+# Ships and the shipyard
+
+The selected planet pays for ships and receives them when construction finishes. Hulls have local building requirements and some are exclusive to a class.
+
+## Utility ships
+
+A Miner carries up to 1,000 units of [asteroid cargo](mining.md). Scanner Probes gather [intelligence](scanning.md). A Colony Ship starts a [conquest](conquest.md) if it survives the opening battle. None of these ships contributes attack strength to a wormhole.
+
+## Warships
+
+Fighters and Sentinels are available across classes. Commanders can build Battleships. Bastions can build Bulwarks and Dreadnoughts. The Shipyard shows each hull’s attack, defenses, speed and cargo capacity.
+
+A Fighter has 60 attack and costs 1 population. A Battleship has 300 attack and costs 4 population. Five Fighters and one Battleship supply equal [rift strength](wormholes.md#closing-a-rift), but the Fighters contribute more siege population.
+
+## Mixed fleets
+
+The slowest ship sets the speed for the entire [mission](fleet.md#travel-time). Attack type and the enemy’s two defense ratings determine the outcome of [planetary combat](combat.md).

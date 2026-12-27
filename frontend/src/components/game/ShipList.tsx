@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useState } from "react";
 import { formatNumber } from "@/lib/utils";
 import { type Planet, useGame } from "@/context/GameContext";
@@ -109,6 +110,11 @@ export default function ShipList({
             details={
               <>
                 <p>{config.description}</p>
+                {type === "SCANNER" && (
+                  <Link className="text-primary" to="/wiki/scanning#counter-espionage">
+                    Local scan resistance · {(5 + 2 * Math.sqrt(getShipCount(type))).toFixed(1)} →
+                  </Link>
+                )}
                 <span>
                   Attack {config.offense} ({config.offenseType})
                 </span>

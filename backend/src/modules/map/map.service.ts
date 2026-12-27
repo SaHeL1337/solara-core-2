@@ -10,19 +10,22 @@ export const getObjectsInBounds = async (
 ) => {
   const spaceObjects = await prisma.spaceObject.findMany({
     where: {
-      ...(galaxy ? {type:{in:[SpaceObjectType.STAR,SpaceObjectType.WORMHOLE,SpaceObjectType.BLACK_HOLE]}} : {}),
-      NOT: {wormhole:{isClosed:true}},
+      ...(galaxy
+        ? { type: { in: [SpaceObjectType.STAR, SpaceObjectType.WORMHOLE, SpaceObjectType.BLACK_HOLE] } }
+        : {}),
+      NOT: { wormhole: { isClosed: true } },
       x: { gte: minX, lte: maxX },
       y: { gte: minY, lte: maxY },
     },
     include: {
       primaryOf: {
         select: {
-          stellarClass: true, legacy:true,
-          members: {select:{type:true,planet:{select:{ownerId:true}}}},
-        }
+          stellarClass: true,
+          legacy: true,
+          members: { select: { type: true, planet: { select: { ownerId: true } } } },
+        },
       },
-      system: {select:{legacy:true, star:{select:{name:true,x:true,y:true}}}},
+      system: { select: { legacy: true, star: { select: { name: true, x: true, y: true } } } },
       planet: {
         include: {
           scanReports: {
@@ -42,11 +45,7 @@ export const getObjectsInBounds = async (
   return spaceObjects;
 };
 
-export const getTargetInfo = async (
-  targetX: number,
-  targetY: number,
-  originPlanetId: string,
-) => {
+export const getTargetInfo = async (targetX: number, targetY: number, originPlanetId: string) => {
   const targetObject = await prisma.spaceObject.findFirst({
     where: { x: targetX, y: targetY },
     include: {
@@ -82,7 +81,7 @@ export const getTargetInfo = async (
 
 export const getSpaceObjectResources = async (id: string) => {
   const obj = await prisma.spaceObject.findUnique({
-    where: { id },
+    where: { id, type: "ASTEROID" },
     select: {
       titanium: true,
       silicate: true,
@@ -115,5 +114,6 @@ export const getSpaceObjectReport = async (userId: string, targetId: string) => 
     },
   });
 
-  return report;
+  const owner = (report?.data as { ownerId?: string } | null)?.ownerId;
+  return owner && owner !== planet.ownerId ? null : report;
 };

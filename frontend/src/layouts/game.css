@@ -367,3 +367,19 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+.game-shell a.wiki-help {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  vertical-align:middle;
+  gap:7px;
+  min-width:32px;
+  min-height:32px;
+  color:var(--muted-foreground);
+  font-size:14px;
+  line-height:1;
+  letter-spacing:normal;
+}
+.game-shell a.wiki-help:hover,.game-shell a.wiki-help:focus-visible {color:var(--primary)}
+.game-shell a.wiki-help svg {width:18px;height:18px}

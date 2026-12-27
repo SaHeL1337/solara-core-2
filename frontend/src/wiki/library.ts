@@ -1,0 +1,164 @@
+const files = import.meta.glob<string>("./articles/*.md", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
+const topics = [
+  [
+    "Colony",
+    "resources",
+    "Local stock, storage limits and housing",
+    "buildings/storage.webp",
+    "/dashboard",
+    "economy production income",
+  ],
+  [
+    "Colony",
+    "buildings",
+    "Queue slots, costs and upgrades",
+    "buildings/government_building.webp",
+    "/buildings",
+    "construction upgrades",
+  ],
+  [
+    "Colony",
+    "trading",
+    "Rates and hub cooldowns",
+    "buildings/trading_hub.webp",
+    "/trading",
+    "trade trading cooldown currency",
+  ],
+  [
+    "Colony",
+    "research",
+    "Project costs and class branches",
+    "buildings/research_lab.webp",
+    "/techtree",
+    "technology tech tree",
+  ],
+  [
+    "Galaxy",
+    "map",
+    "Orbits, ownership and routes",
+    "assets/map/planet_2.svg",
+    "/map",
+    "systems coordinates",
+  ],
+  ["Galaxy", "mining", "Cargo limits and delivery", "ships/miner.webp", "/map", "mine harvesting"],
+  [
+    "Galaxy",
+    "scanning",
+    "Probe losses and intelligence",
+    "ships/scanner.webp",
+    "/map",
+    "spy spying scouting intel espionage counterespionage scanner probes",
+  ],
+  [
+    "Galaxy",
+    "wormholes",
+    "Threat levels, raids and rewards",
+    "assets/map/wormhole.svg",
+    "/wormholes",
+    "rifts cooperation pve beginner shield",
+  ],
+  [
+    "Fleet",
+    "ships",
+    "Hull roles and class restrictions",
+    "buildings/shipyard.webp",
+    "/shipyard",
+    "hulls",
+  ],
+  ["Fleet", "fleet", "Travel time and orders", "ships/fighter.webp", "/fleet", "dispatch eta speed"],
+  [
+    "Fleet",
+    "combat",
+    "Attack types, losses and loot",
+    "ships/battleship.webp",
+    "/fleet",
+    "battle loot attacks",
+  ],
+  [
+    "Fleet",
+    "conquest",
+    "Sieges, defenses and transfer",
+    "ships/colony_ship.webp",
+    "/planets",
+    "capture colonize siege conquest",
+  ],
+  [
+    "Empire",
+    "management",
+    "Organizing colonies and reports",
+    "assets/map/planet_4.svg",
+    "/planets",
+    "management messages",
+  ],
+  [
+    "Empire",
+    "statistics",
+    "Daily totals and reset times",
+    "buildings/titanium_mine.webp",
+    "/dashboard",
+    "stats overview records dashboard",
+  ],
+] as const;
+export type Topic = (typeof topics)[number][1];
+export const anchor = (value: string) =>
+  value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+export const articles = topics.map(([group, slug, preview, image, path, keywords]) => {
+  const [intro, ...body] = files["./articles/" + slug + ".md"]
+    .replaceAll("\r", "")
+    .trim()
+    .split(/\n## /);
+  const [title, summary] = intro.slice(2).trim().split(/\n\n/);
+  const sections = body.map((chunk) => {
+    const [heading, ...paragraphs] = chunk.trim().split(/\n\n/);
+    return { heading, id: anchor(heading), paragraphs };
+  });
+  return { slug, group, title, preview, summary, image: "/" + image, path, keywords, sections };
+});
+export type Article = (typeof articles)[number];
+const plain = (text: string) => text.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replaceAll("**", "");
+export function search(input: string) {
+  const terms = [...new Set(input.toLowerCase().trim().split(/\s+/))];
+  const score = (text: string) => terms.filter((term) => text.toLowerCase().includes(term)).length;
+  return articles
+    .flatMap((article) => {
+      const { title, keywords, summary, sections } = article;
+      const parts = sections
+        .map(({ heading, id, paragraphs }) => {
+          const lines = paragraphs.map(plain).sort((a, b) => score(b) - score(a));
+          return {
+            id,
+            heading,
+            line: lines[0],
+            value: score([heading, ...lines].join(" ")) * 2 + score(heading) + score(lines[0]),
+            text: [heading, ...lines].join(" "),
+          };
+        })
+        .sort((a, b) => b.value - a.value);
+      if (
+        score([title, summary, article.preview, keywords, ...parts.map((p) => p.text)].join(" ")) !==
+        terms.length
+      )
+        return [];
+      const best = parts[0];
+      const section = best.value && score(title) < terms.length ? best : undefined;
+      return [
+        {
+          article,
+          section,
+          rank:
+            score(title) * 6 +
+            score(keywords + " " + article.preview) * 3 +
+            score(summary) * 2 +
+            best.value,
+        },
+      ];
+    })
+    .sort((a, b) => b.rank - a.rank);
+}

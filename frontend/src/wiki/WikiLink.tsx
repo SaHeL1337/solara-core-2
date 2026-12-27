@@ -1,0 +1,26 @@
+import { CircleHelp } from "lucide-react";
+import { Link } from "react-router-dom";
+import type { Topic } from "./library";
+export default function WikiLink({
+  topic,
+  section,
+  label,
+}: {
+  topic: Topic;
+  section?: string;
+  label?: string;
+}) {
+  const title = "Wiki · " + (label ?? topic);
+  return (
+    <Link
+      className="wiki-help"
+      to={"/wiki/" + topic + (section ? "#" + section : "")}
+      onClick={(e) => e.currentTarget.closest("dialog")?.close()}
+      title={title}
+      aria-label={title}
+    >
+      <CircleHelp size={18} />
+      {label}
+    </Link>
+  );
+}

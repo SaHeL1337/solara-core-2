@@ -65,6 +65,7 @@ export const MapMarker = memo(function MapMarker({
     siege && "Under conquest",
     mining && "Mining",
     scanning && "Scanning",
+    scan === "stale" && "Old intelligence",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -140,8 +141,10 @@ export const MapMarker = memo(function MapMarker({
           {scanning ? (
             <span className="scan-wave" />
           ) : (
-            (scan === "success" || scan === "failed") && (
-              <span className={"scan-badge " + scan}>{scan === "success" ? "✓" : "×"}</span>
+            (scan === "stale" || scan === "success" || scan === "failed") && (
+              <span className={"scan-badge " + scan}>
+                {scan === "stale" ? "◷" : scan === "success" ? "✓" : "×"}
+              </span>
             )
           )}
           {object.star && labelStar && <span className="star-name">{object.name}</span>}

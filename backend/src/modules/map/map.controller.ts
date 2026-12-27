@@ -1,5 +1,6 @@
-import {overview} from "../rifts/overview";
-import {tiers} from "../rifts/rules";
+import { forecast, isMode, modes } from "../scans/rules";
+import { overview } from "../rifts/overview";
+import { tiers } from "../rifts/rules";
 import { conquestPercent } from "../conquest/progress";
 import { Request, Response } from "express";
 import * as mapService from "./map.service";
@@ -50,8 +51,17 @@ export const getObjectsInBounds = async (req: Request, res: Response) => {
       let scanStatus = undefined;
       if (mappedType === "planet") {
         const scanReport = obj.planet?.scanReports?.[0];
-        if (scanReport) {
-          scanStatus = scanReport.data && (scanReport.data as any).failed ? "failed" : "success";
+        if (
+          scanReport &&
+          (!(scanReport.data as any)?.ownerId ||
+            (scanReport.data as any).ownerId === obj.planet?.ownerId)
+        ) {
+          scanStatus =
+            scanReport.data && (scanReport.data as any).failed
+              ? "failed"
+              : Date.now() - +scanReport.createdAt >= 3600000
+                ? "stale"
+                : "success";
         } else {
           scanStatus = "unscanned";
         }
@@ -59,32 +69,42 @@ export const getObjectsInBounds = async (req: Request, res: Response) => {
 
       // Include conquest data if active
       const conquest = obj.conquest;
-      const conquestData = conquest ? {
-        isActive: conquest.isActive,
-        progress: conquestPercent(conquest.conquestPoints, conquest.conquestPointsRequired),
-        conquestPoints: conquest.conquestPoints,
-        conquestPointsRequired: conquest.conquestPointsRequired,
-        initiatorId: conquest.initiatorId,
-      } : undefined;
+      const conquestData = conquest
+        ? {
+            isActive: conquest.isActive,
+            progress: conquestPercent(conquest.conquestPoints, conquest.conquestPointsRequired),
+            conquestPoints: conquest.conquestPoints,
+            conquestPointsRequired: conquest.conquestPointsRequired,
+            initiatorId: conquest.initiatorId,
+          }
+        : undefined;
 
       // Include wormhole data
-      const wormholeData = obj.wormhole ? {
-        threatLevel: obj.wormhole.threatLevel,
-        ...tiers[obj.wormhole.threatLevel-1],
-        isClosed: obj.wormhole.isClosed,
-      } : undefined;
+      const wormholeData = obj.wormhole
+        ? {
+            threatLevel: obj.wormhole.threatLevel,
+            ...tiers[obj.wormhole.threatLevel - 1],
+            isClosed: obj.wormhole.isClosed,
+          }
+        : undefined;
 
       const primary = obj.primaryOf;
-      const planets = primary?.members.filter(m=>m.type===SpaceObjectType.PLANET) ?? [];
-      const inhabited = planets.filter(m=>m.planet && m.planet.ownerId!=="SYSTEM");
+      const planets = primary?.members.filter((m) => m.type === SpaceObjectType.PLANET) ?? [];
+      const inhabited = planets.filter((m) => m.planet && m.planet.ownerId !== "SYSTEM");
       return {
-        system: obj.system ? {...obj.system.star, id:obj.systemId,legacy:obj.system.legacy} : undefined,
-        star: primary ? {
-          stellarClass:primary.stellarClass, legacy:primary.legacy,
-          planets:planets.length, inhabited:inhabited.length,
-          owned:inhabited.some(m=>m.planet?.ownerId===userId),
-          asteroids:primary.members.filter(m=>m.type===SpaceObjectType.ASTEROID).length,
-        } : undefined,
+        system: obj.system
+          ? { ...obj.system.star, id: obj.systemId, legacy: obj.system.legacy }
+          : undefined,
+        star: primary
+          ? {
+              stellarClass: primary.stellarClass,
+              legacy: primary.legacy,
+              planets: planets.length,
+              inhabited: inhabited.length,
+              owned: inhabited.some((m) => m.planet?.ownerId === userId),
+              asteroids: primary.members.filter((m) => m.type === SpaceObjectType.ASTEROID).length,
+            }
+          : undefined,
         id: obj.id,
         type: mappedType,
         name: obj.name,
@@ -93,9 +113,9 @@ export const getObjectsInBounds = async (req: Request, res: Response) => {
         size: mappedType === "planet" ? 1.5 : 1,
         planetType: obj.planet?.planetType,
         owner: obj.planet?.ownerId,
-        titanium: obj.titanium,
-        silicate: obj.silicate,
-        isotope: obj.isotope,
+        ...(mappedType === "asteroid"
+          ? { titanium: obj.titanium, silicate: obj.silicate, isotope: obj.isotope }
+          : {}),
         scanStatus,
         conquest: conquestData,
         wormhole: wormholeData,
@@ -121,11 +141,7 @@ export const getTargetInfo = async (req: Request, res: Response) => {
       return res.status(400).json({ error: "Invalid parameters" });
     }
 
-    const { targetObject: obj, distance } = await mapService.getTargetInfo(
-      x,
-      y,
-      originPlanetId,
-    );
+    const { targetObject: obj, distance } = await mapService.getTargetInfo(x, y, originPlanetId);
 
     let mappedType = "planet";
     switch (obj.type) {
@@ -147,15 +163,19 @@ export const getTargetInfo = async (req: Request, res: Response) => {
     }
 
     const conquest = (obj as any).conquest;
-    const conquestData = conquest ? {
-      isActive: conquest.isActive,
-      progress: conquestPercent(conquest.conquestPoints, conquest.conquestPointsRequired),
-    } : undefined;
+    const conquestData = conquest
+      ? {
+          isActive: conquest.isActive,
+          progress: conquestPercent(conquest.conquestPoints, conquest.conquestPointsRequired),
+        }
+      : undefined;
 
-    const wormholeData = (obj as any).wormhole ? {
-      threatLevel: (obj as any).wormhole.threatLevel,
-      isClosed: (obj as any).wormhole.isClosed,
-    } : undefined;
+    const wormholeData = (obj as any).wormhole
+      ? {
+          threatLevel: (obj as any).wormhole.threatLevel,
+          isClosed: (obj as any).wormhole.isClosed,
+        }
+      : undefined;
 
     const formattedTarget = {
       id: obj.id,
@@ -167,9 +187,9 @@ export const getTargetInfo = async (req: Request, res: Response) => {
       planetType: obj.planet?.planetType,
       owner: obj.planet?.ownerId,
       distance: Number(distance.toFixed(2)),
-      titanium: obj.titanium,
-      silicate: obj.silicate,
-      isotope: obj.isotope,
+      ...(mappedType === "asteroid"
+        ? { titanium: obj.titanium, silicate: obj.silicate, isotope: obj.isotope }
+        : {}),
       conquest: conquestData,
       wormhole: wormholeData,
     };
@@ -215,7 +235,18 @@ export const getSpaceObjectReport = async (req: Request, res: Response) => {
     const report = await mapService.getSpaceObjectReport(userId, id);
     return res.status(200).json({
       message: "Report fetched successfully",
-      data: report,
+      data: req.query.mode ? undefined : report,
+      modes,
+      forecast:
+        isMode(req.query.mode) &&
+        Number.isSafeInteger(Number(req.query.count)) &&
+        Number(req.query.count) > 0
+          ? forecast(
+              Number(req.query.count),
+              req.query.mode,
+              (report?.data as { resistance?: string } | null)?.resistance,
+            )
+          : undefined,
     });
   } catch (error: any) {
     return res.status(404).json({ error: error.message });
@@ -225,7 +256,7 @@ export const getSpaceObjectReport = async (req: Request, res: Response) => {
 export const getWormholes = async (req: Request, res: Response) => {
   try {
     const planetId = req.query.planetId as string | undefined;
-    const report = await overview((req as any).auth.userId,planetId);
+    const report = await overview((req as any).auth.userId, planetId);
     return res.status(200).json({
       message: "Wormholes fetched successfully",
       ...report,

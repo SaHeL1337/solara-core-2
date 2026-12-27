@@ -1,0 +1,192 @@
+.game-shell .probe-dialog {
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  width: min(410px, calc(100vw - 24px));
+  max-height: calc(100dvh - 26px);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--foreground);
+  background: var(--card);
+  font-size: 15px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.probe-dialog::backdrop {
+  background: #010810b8;
+  backdrop-filter: blur(4px);
+}
+.probe-dialog form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 18px;
+}
+.probe-dialog header,
+.probe-dialog button,
+.scan-line,
+.probe-step,
+.probe-choices {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.probe-dialog header {
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.probe-dialog header img {
+  width: 53px;
+  border-radius: 6px;
+}
+.probe-dialog h2 {
+  font-size: 19px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.probe-dialog small,
+.scan-intel p {
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.scan-line {
+  justify-content: space-between;
+}
+.probe-dialog button,
+.probe-dialog input {
+  justify-content: center;
+  min-height: 38px;
+  text-align: center;
+  padding: 5px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--foreground);
+  font-weight: 550;
+  min-width: 0;
+}
+.probe-dialog button {
+  cursor: pointer;
+  flex: 1;
+}
+.probe-dialog header button {
+  flex: none;
+  width: 36px;
+  margin-left: auto;
+  border: none;
+  background: none;
+}
+.probe-step button {
+  flex: none;
+  width: 48px;
+}
+.probe-step input {
+  flex: 1;
+  font-size: 18px;
+  appearance: textfield;
+}
+.probe-step input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.probe-dialog button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+.probe-dialog button:enabled:hover,
+.probe-dialog button[aria-pressed="true"] {
+  color: var(--primary);
+  border-color: var(--primary);
+}
+.probe-dialog button[aria-pressed] {
+  flex-direction: column;
+  gap: 0;
+  min-height: 60px;
+}
+.probe-dialog button[aria-pressed="true"] {
+  background: #ff883a14;
+}
+.probe-dialog button.probe-retry {
+  font-size: 14px;
+  color: var(--chart-4);
+}
+.probe-dialog button[type="submit"] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  height: 44px;
+  font-weight: 700;
+}
+.probe-dialog button[type="submit"]:enabled:hover {
+  background: #ffae70;
+  color: var(--primary-foreground);
+}
+.probe-info {
+  border-block: 1px solid var(--border);
+  display: grid;
+  gap: 5px;
+  padding: 11px 0;
+  font-size: 14px;
+}
+.probe-info .scan-line {
+  color: var(--muted-foreground);
+}
+.probe-info strong {
+  color: var(--foreground);
+}
+.scan-intel {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.scan-intel a {
+  color: var(--primary);
+  font-weight: 600;
+  padding-block: 5px;
+}
+.scan-intel time {
+  font-size: 13px;
+  font-weight: 500;
+  float: right;
+}
+.scan-intel time[data-age="fresh"] {
+  color: var(--chart-4);
+}
+.scan-intel time[data-age="recent"] {
+  color: var(--primary);
+}
+.scan-intel time[data-age="old"],
+.scan-block[data-stale="true"] > div {
+  color: var(--muted-foreground);
+}
+.scan-block {
+  border-top: 1px solid var(--border);
+}
+.scan-block summary {
+  cursor: pointer;
+  padding: 7px 0;
+  font-weight: 600;
+}
+.scan-block > div {
+  padding-bottom: 6px;
+  display: grid;
+  gap: 4px;
+}
+.scan-badge.stale {
+  background: #91a5b3;
+}
+@media (max-width: 390px) {
+  .probe-dialog form {
+    padding: 12px;
+    gap: 8px;
+  }
+  .probe-dialog .probe-choices {
+    gap: 5px;
+  }
+  .probe-dialog header img {
+    width: 42px;
+  }
+  .probe-dialog small {
+    font-size: 12px;
+  }
+}

@@ -1,3 +1,4 @@
+import WikiLink from "@/wiki/WikiLink";
 import { planetImage } from "@/lib/planets";
 import { useState, useEffect, useCallback } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -250,7 +251,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
       ) : (
         <>
           <header className="page-title">
-            <h1>Fleet</h1>
+            <h1>Fleet<WikiLink topic="fleet"/></h1>
             <Link to="/map">
               <MapIcon /> Choose on map
             </Link>

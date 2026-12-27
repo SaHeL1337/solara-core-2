@@ -1,3 +1,5 @@
+import { Intelligence, ScanDialog, ScanCountdown, type Intel } from "./Scanning";
+import WikiLink from "@/wiki/WikiLink";
 import { ownership, ownershipLabels, type PlanetType } from "@/lib/planets";
 import "./conquest.css";
 import type { StarInfo, SystemInfo } from "./SolarSystem";
@@ -8,13 +10,10 @@ import { markerArt } from "./MapMarker";
 import {
   Crosshair,
   Pickaxe,
-  ShieldAlert,
   WifiHigh,
-  Factory,
   X,
   Orbit,
   Compass,
-  Swords,
   Timer,
   Crown,
   Shield,
@@ -42,7 +41,7 @@ export type SpaceObject = {
   titanium?: number;
   silicate?: number;
   isotope?: number;
-  scanStatus?: "success" | "failed" | "unscanned";
+  scanStatus?: "stale" | "success" | "failed" | "unscanned";
   wormhole?: {
     threatLevel: number;
     isClosed: boolean;
@@ -64,18 +63,6 @@ interface MapDetailPanelProps {
   onDispatched: () => void;
   onClose: () => void;
 }
-
-const BUILDING_LABELS: Record<string, string> = {
-  TITANIUM_MINE: "Titanium Mine",
-  SILICATE_MINE: "Silicate Mine",
-  ISOTOPE_COLLECTOR: "Isotope Collector",
-  SHIPYARD: "Shipyard",
-  SHIELD_GENERATOR: "Shield Gen",
-  HOUSING_BLOCK: "Housing",
-  GOVERNMENT_BUILDING: "Government",
-  STORAGE: "Storage",
-  TRADING_HUB: "Trading Hub",
-};
 
 export function MapDetailPanel({
   operation,
@@ -105,7 +92,7 @@ export function MapDetailPanel({
   const [minersAvailable, setMinersAvailable] = useState<number | null>(null);
   const [minerCapacity, setMinerCapacity] = useState<number>(1000);
   const [scannersAvailable, setScannersAvailable] = useState<number | null>(null);
-  const [scanReport, setScanReport] = useState<any>(null);
+  const [scanReport, setScanReport] = useState<Intel>();
 
   const distance = selectedPlanet
     ? Math.sqrt(Math.pow(object.x - selectedPlanet.x, 2) + Math.pow(object.y - selectedPlanet.y, 2))
@@ -145,27 +132,20 @@ export function MapDetailPanel({
   }, [object.id, isAsteroid, isPlanet, selectedPlanet?.id, revision, refreshTrigger]);
 
   useEffect(() => {
-    if (isPlanet && selectedPlanet) {
-      api
-        .get(`/map/objects/${object.id}/report`)
-        .then((res) => {
-          if (res.data.data) {
-            const reportDb = res.data.data;
-            if (reportDb.data) {
-              setScanReport({
-                ...reportDb.data,
-                createdAt: reportDb.createdAt,
-              });
-            }
-          }
-        })
-        .catch((err) => {
-          if (err.response?.status !== 404) {
-            console.error("Failed to fetch scan report", err);
-          }
-        });
-    }
-  }, [isPlanet, object.id, selectedPlanet?.id, refreshTrigger]);
+    if (!isPlanet || !selectedPlanet) return;
+    const controller = new AbortController();
+    api
+      .get("/map/objects/" + object.id + "/report", { signal: controller.signal })
+      .then(({ data }) => {
+        if (controller.signal.aborted) return;
+        const r = data.data;
+        setScanReport(r?.data ? { ...r.data, createdAt: r.createdAt } : undefined);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setScanReport(undefined);
+      });
+    return () => controller.abort();
+  }, [isPlanet, object.id, object.owner, object.scanStatus, selectedPlanet?.id, refreshTrigger]);
 
   const totalRes = resources.titanium + resources.silicate + resources.isotope;
   const requiredMiners = Math.ceil(totalRes / minerCapacity);
@@ -190,23 +170,24 @@ export function MapDetailPanel({
     }
   };
 
-  const scanAmount = Math.min(5, scannersAvailable || 0);
-  const quickDispatch = async (type: "MINE" | "SCAN") => {
-    const count = type === "MINE" ? validToSend : scanAmount;
+  const [scanning, configure] = useState(false);
+  const pending = movements.find(
+    (m) => m.missionType === "SCAN" && m.status === "EN_ROUTE" && m.targetId === object.id,
+  );
+  const quickDispatch = async () => {
+    const count = validToSend;
     if (!selectedPlanet || !count || busy) return;
     setBusy(true);
     try {
       await api.post("/fleet/dispatch", {
         originId: selectedPlanet.id,
         targetId: object.id,
-        missionType: type,
-        ships: type === "MINE" ? { MINER: count } : { SCANNER: count },
+        missionType: "MINE",
+        ships: { MINER: count },
       });
-      toast.success(
-        `Sent ${count} ${type === "MINE" ? "miner" : "probe"}${count === 1 ? "" : "s"} to ${object.name}`,
-      );
-      if (type === "MINE") setMinersAvailable((prev) => Math.max(0, (prev ?? 0) - count));
-      else setScannersAvailable((prev) => Math.max(0, (prev ?? 0) - count));
+      toast.success(`Sent ${count} miner${count === 1 ? "" : "s"} to ${object.name}`);
+      setMinersAvailable((prev) => Math.max(0, (prev ?? 0) - count));
+
       onDispatched();
     } catch (error: any) {
       toast.error(error.response?.data?.error || "Dispatch failed");
@@ -245,6 +226,19 @@ export function MapDetailPanel({
             {selectedPlanet && <> · {distance.toFixed(1)} ly</>}
           </span>
         </div>
+        <WikiLink
+          topic={
+            object.wormhole
+              ? "wormholes"
+              : isAsteroid
+                ? "mining"
+                : object.conquest?.isActive
+                  ? "conquest"
+                  : isPlanet && !isSelf
+                    ? "scanning"
+                    : "map"
+          }
+        />
         <button aria-label="Close map details" onClick={onClose}>
           <X size={18} />
         </button>
@@ -299,15 +293,7 @@ export function MapDetailPanel({
         {isPlanet && (
           <div className="intel-row">
             <span>{ownershipLabels[control]}</span>
-            {!isSelf && (
-              <span>
-                {movements.some(
-                  (m) => m.missionType === "SCAN" && m.status === "EN_ROUTE" && m.targetId === object.id,
-                )
-                  ? "Scanning…"
-                  : intel}
-              </span>
-            )}
+            {!isSelf && <span>{pending ? <ScanCountdown fleet={pending} /> : intel}</span>}
           </div>
         )}
         {userPlanet && (
@@ -394,94 +380,7 @@ export function MapDetailPanel({
           </>
         )}
 
-        {/* Scan Report — planet intel */}
-        {isPlanet && scanReport && (
-          <>
-            {scanReport.failed ? (
-              <Section title="Scan Report">
-                <div className="bg-red-950/20 border border-red-900/40 p-4 space-y-2">
-                  <div className="flex items-center gap-2 text-red-400">
-                    <ShieldAlert className="size-4 animate-pulse" />
-                    <span className="text-sm font-bold tracking-normal">Scan Intercepted</span>
-                  </div>
-                  <p className="text-[13px] text-muted-foreground">
-                    Scanner probes were destroyed by planetary defenses.
-                  </p>
-                  {scanReport.losses > 0 && (
-                    <div className="text-[13px] text-red-500 font-mono">
-                      Losses: {scanReport.losses} SCANNER{scanReport.losses > 1 ? "s" : ""}
-                    </div>
-                  )}
-                </div>
-              </Section>
-            ) : (
-              <>
-                {/* Scanned Resources */}
-                <Section title="Resources">
-                  <div className="grid grid-cols-3 gap-2">
-                    <ResourceCard
-                      icon={TitaniumIcon}
-                      label="Titanium"
-                      value={scanReport.resources?.titanium || 0}
-                      color="text-chart-2"
-                    />
-                    <ResourceCard
-                      icon={SilicateIcon}
-                      label="Silicate"
-                      value={scanReport.resources?.silicate || 0}
-                      color="text-chart-3"
-                    />
-                    <ResourceCard
-                      icon={IsotopeIcon}
-                      label="Isotope"
-                      value={scanReport.resources?.isotope || 0}
-                      color="text-chart-4"
-                    />
-                  </div>
-                </Section>
-
-                {/* Structures */}
-                {scanReport.buildings?.length > 0 && (
-                  <Section title="Structures" icon={Factory}>
-                    <div className="space-y-1">
-                      {scanReport.buildings.map((b: any) => (
-                        <div
-                          key={b.type}
-                          className="flex items-center justify-between py-1.5 px-3 bg-panel border border-secondary hover:border-border transition-colors"
-                        >
-                          <span className="text-[13px] text-muted-foreground font-medium">
-                            {BUILDING_LABELS[b.type] || b.type.replace(/_/g, " ")}
-                          </span>
-                          <span className="text-sm font-mono font-bold text-primary">Lv. {b.level}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </Section>
-                )}
-
-                {/* Garrison */}
-                {scanReport.shipsOnPlanet?.length > 0 && (
-                  <Section title="Garrison" icon={Swords} iconColor="text-red-400">
-                    <div className="space-y-1">
-                      {scanReport.shipsOnPlanet.map((s: any) => (
-                        <div
-                          key={s.type}
-                          className="flex items-center justify-between py-1.5 px-3 bg-panel border border-secondary hover:border-border transition-colors"
-                        >
-                          <span className="text-[13px] text-muted-foreground font-medium">{s.type}</span>
-                          <span className="text-sm font-mono font-bold text-red-400">
-                            ×{formatNumber(s.count)}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </Section>
-                )}
-              </>
-            )}
-          </>
-        )}
-
+        {isPlanet && !isSelf && scanReport && <Intelligence report={scanReport} />}
         {object.wormhole && (
           <div className="intel-row">
             <span>{closed ? "Closed" : (operation?.phase ?? "Active")}</span>
@@ -528,11 +427,7 @@ export function MapDetailPanel({
         <footer className="selection-actions">
           {isAsteroid ? (
             <>
-              <button
-                className="main-action"
-                disabled={busy || !validToSend}
-                onClick={() => quickDispatch("MINE")}
-              >
+              <button className="main-action" disabled={busy || !validToSend} onClick={quickDispatch}>
                 <Pickaxe size={16} />{" "}
                 {minersAvailable === 0
                   ? "No miners"
@@ -575,11 +470,17 @@ export function MapDetailPanel({
               {isPlanet && (
                 <button
                   className={!occupied ? "main-action" : ""}
-                  disabled={!scanAmount || busy}
-                  onClick={() => quickDispatch("SCAN")}
+                  disabled={!scannersAvailable || !!pending}
+                  onClick={() => configure(true)}
                 >
                   <WifiHigh size={16} />{" "}
-                  {scannersAvailable === 0 ? "No probes" : "Scan (" + scanAmount + ")"}
+                  {pending
+                    ? "Scanning…"
+                    : scannersAvailable === 0
+                      ? "No probes"
+                      : scanReport?.failed
+                        ? "Retry scan"
+                        : "Scan"}
                 </button>
               )}
               <button
@@ -597,6 +498,20 @@ export function MapDetailPanel({
             </>
           )}
         </footer>
+      )}
+      {scanning && selectedPlanet && !isSelf && !!scannersAvailable && !pending && (
+        <ScanDialog
+          origin={selectedPlanet}
+          target={object}
+          available={scannersAvailable}
+          report={scanReport}
+          onClose={() => configure(false)}
+          onSent={() => {
+            configure(false);
+            setRevision((r) => r + 1);
+            onDispatched();
+          }}
+        />
       )}
       {mission && !closed && (
         <MissionDialog
@@ -706,10 +621,14 @@ function FleetActivityItem({ fleet }: { fleet: any }) {
   return (
     <div className={`p-3 border rounded ${missionColor} flex flex-col gap-1.5`}>
       <div className="flex justify-between items-center">
-        <span className="text-[13px] font-bold tracking-normal">{fleet.missionType} Mission</span>
+        <span className="text-[13px] font-bold tracking-normal">
+          {fleet.scanMode ?? fleet.missionType} {fleet.scanMode ? "scan" : "mission"}
+        </span>
         <span className="text-[13px] font-mono font-semibold uppercase tracking-wide opacity-80">
           {fleet.status === "EN_ROUTE"
-            ? "En Route"
+            ? fleet.scanMode && timeLeft <= fleet.scanSeconds
+              ? "Scanning"
+              : "En Route"
             : fleet.status === "HOLDING"
               ? "Holding"
               : "Returning"}

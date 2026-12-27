@@ -1,3 +1,4 @@
+import WikiLink from "@/wiki/WikiLink";
 import { Link, useLocation } from "react-router-dom";
 import { useLayoutEffect, useState, useEffect, useRef } from "react";
 import api from "@/lib/api";
@@ -209,7 +210,7 @@ export default function Techtree() {
   return (
     <div className="command science">
       <header className="page-title">
-        <h1>Research</h1>
+        <h1>Research<WikiLink topic="research"/></h1>
         <span>
           {researched.length} / {Object.keys(nodes).length} complete
         </span>

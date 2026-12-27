@@ -14,6 +14,7 @@ import {
   Tag,
   ArrowLeftRight,
   BookOpen,
+  Library,
   Radio,
   Menu,
   X,
@@ -47,6 +48,7 @@ const groups = [
   {
     title: "Management",
     links: [
+      { icon: Library, label: "Wiki", path: "/wiki" },
       { icon: Mail, label: "Messages", path: "/messages" },
       { icon: Wrench, label: "Templates", path: "/templates" },
       { icon: Tag, label: "Tags", path: "/tags" },
@@ -108,7 +110,7 @@ export function Sidebar() {
           </span>
           {copied ? <Check size={16} /> : <Copy size={16} />}
         </button>
-        <SignOutButton>
+        <SignOutButton signOutCallback={() => window.location.replace("/")}>
           <button aria-label="Log out" title="Log out">
             <LogOut size={18} />
           </button>

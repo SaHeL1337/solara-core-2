@@ -1,3 +1,4 @@
+import WikiLink from "@/wiki/WikiLink";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ShieldCheck, MapPin, Users, ChevronDown, Orbit, Trophy, Link2 } from "lucide-react";
@@ -37,10 +38,13 @@ export default function WormholeInvasions() {
   return (
     <div className="command breaches">
       <header className="page-title">
-        <h1>Wormholes</h1>
+        <h1>
+          Wormholes
+          <WikiLink topic="wormholes" />
+        </h1>
         {shield && (
           <span className="rift-shield">
-            <ShieldCheck /> Raid protection · {remaining(shield, now)}
+            <ShieldCheck /> Wormhole raid protection · {remaining(shield, now)}
           </span>
         )}
       </header>
@@ -63,7 +67,8 @@ export default function WormholeInvasions() {
           safe.
         </p>
         <p>
-          Your first seven days are protected from raids. Joining an operation keeps that protection.
+          For your first seven days, wormholes cannot raid your planets, even if you join an operation.
+          Other players can still attack and conquer them.
         </p>
       </details>
       {failed && (

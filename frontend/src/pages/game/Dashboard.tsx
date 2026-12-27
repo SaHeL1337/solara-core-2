@@ -35,6 +35,8 @@ type FleetMovement = {
   id: string;
   missionType: "ATTACK" | "MINE" | "EXPLORE" | "CONQUER" | "HOLD" | "SCAN" | "SUPPORT";
   status: "EN_ROUTE" | "RETURNING" | "HOLDING";
+  scanMode?: string;
+  scanSeconds?: number;
   startTime: string;
   arrivalTime: string;
   returnArrivalTime?: string;
@@ -465,9 +467,16 @@ function FleetCard({
       <button className="mission" onClick={toggleExpand} aria-expanded={isExpanded}>
         <strong>
           {missionIcon}
-          {fleet.target?.type === "WORMHOLE" ? "Rift operation" : fleet.missionType.toLowerCase()}
+          {fleet.scanMode
+            ? fleet.scanMode.toLowerCase() + " scan"
+            : fleet.target?.type === "WORMHOLE"
+              ? "Rift operation"
+              : fleet.missionType.toLowerCase()}
         </strong>
         <span className="text-muted-foreground">
+          {fleet.scanMode && fleet.status === "EN_ROUTE" && timeLeft <= (fleet.scanSeconds ?? 0)
+            ? "Scanning · "
+            : ""}
           {fleet.status === "HOLDING" ? "Holding" : formatTime(timeLeft)}
         </span>
         {isExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}

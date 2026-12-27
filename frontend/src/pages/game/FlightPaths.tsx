@@ -12,6 +12,7 @@ export type Movement = {
   targetX: number | null;
   targetY: number | null;
   status: string;
+  scanSeconds?: number;
   startTime: string;
   arrivalTime: string;
   returnArrivalTime?: string;
@@ -23,7 +24,9 @@ function route(m: Movement, now: number) {
   if (!a || !b || m.status === "HOLDING") return null;
   const returning = m.status === "RETURNING";
   const start = Date.parse(returning ? m.arrivalTime : m.startTime);
-  const end = Date.parse(returning ? (m.returnArrivalTime ?? "") : m.arrivalTime);
+  const end = returning
+    ? Date.parse(m.returnArrivalTime ?? "")
+    : Date.parse(m.arrivalTime) - (m.scanSeconds ?? 0) * 1000;
   if (!(end > start)) return null;
   const progress = Math.max(0, Math.min(1, (now - start) / (end - start)));
   return (

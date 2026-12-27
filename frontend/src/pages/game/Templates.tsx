@@ -1,3 +1,4 @@
+import WikiLink from "@/wiki/WikiLink";
 import { useState, useMemo, useEffect } from "react";
 import { useGame } from "@/context/GameContext";
 import { formatNumber } from "@/lib/utils";
@@ -275,7 +276,7 @@ export default function Templates() {
             <h1 className="text-xl font-bold text-foreground tracking-wide uppercase flex items-center gap-2">
               <Wrench className="w-5 h-5 text-primary" />
               Templates
-            </h1>
+            <WikiLink topic="management" section="templates"/></h1>
             <button
               onClick={() => navigate("/templates/new")}
               className="flex items-center gap-1 px-3 py-1.5 bg-primary/10 text-primary border border-primary text-[13px] font-bold tracking-normal hover:bg-primary hover:text-primary-foreground transition-all"

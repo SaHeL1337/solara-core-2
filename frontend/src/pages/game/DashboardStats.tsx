@@ -1,3 +1,4 @@
+import WikiLink from "@/wiki/WikiLink";
 import { useState, useEffect, useRef, type CSSProperties } from "react";
 import {
   ArrowRight,
@@ -108,7 +109,7 @@ export function DashboardStats() {
   return (
     <section className="module empire-stats">
       <h2>
-        Empire today <span>Resets 00:00 UTC</span>
+        Empire today <WikiLink topic="statistics"/> <span>Resets 00:00 UTC</span>
       </h2>
       {failed ? (
         <button className="stats-retry" onClick={() => setRetry((r) => r + 1)}>

@@ -1,3 +1,4 @@
+import WikiLink from "@/wiki/WikiLink";
 import { planetImage } from "@/lib/planets";
 import { useState, useMemo } from "react";
 import { useGame, Tag } from "@/context/GameContext";
@@ -105,7 +106,7 @@ export default function Planets() {
   return (
     <div className="command colonies">
       <header className="page-title">
-        <h1>Planets</h1>
+        <h1>Planets<WikiLink topic="management"/></h1>
         <nav>
           <Link to="/templates">
             <Layers /> Templates

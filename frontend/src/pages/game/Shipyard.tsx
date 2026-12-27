@@ -1,3 +1,4 @@
+import WikiLink from "@/wiki/WikiLink";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useGame } from "@/context/GameContext";
 import api from "@/lib/api";
@@ -119,7 +120,7 @@ export default function Shipyard() {
 
   return (
     <div className="orders space-y-4">
-      <h1>Shipyard</h1>
+      <h1>Shipyard<WikiLink topic="ships"/></h1>
       <ShipQueueList queue={queue} availableShips={availableShips} now={now} />
       <ShipList
         selectedPlanet={selectedPlanet}

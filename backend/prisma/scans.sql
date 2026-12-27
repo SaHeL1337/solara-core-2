@@ -1,0 +1,3 @@
+ALTER TABLE "FleetMovement"
+  ADD COLUMN "scanMode" TEXT,
+  ADD COLUMN "scanSeconds" INTEGER NOT NULL DEFAULT 0;

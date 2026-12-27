@@ -1,5 +1,6 @@
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-import { SignedIn, SignedOut, RedirectToSignIn } from "@clerk/clerk-react";
+import { lazy, Suspense, useEffect, useRef } from "react";
+import { BrowserRouter, Routes, Route, Navigate, useMatch } from "react-router-dom";
+import { useAuth, SignedOut, RedirectToSignIn } from "@clerk/clerk-react";
 import { Toaster } from "sonner";
 
 // Layouts
@@ -23,6 +24,22 @@ import Trading from "@/pages/game/Trading";
 import ConquestOverview from "@/pages/game/ConquestOverview";
 import WormholeInvasions from "@/pages/game/WormholeInvasions";
 
+const Wiki = lazy(() => import("./wiki/Wiki"));
+function PrivateGame() {
+  const wiki = useMatch("/wiki/*");
+  const { isLoaded, isSignedIn } = useAuth();
+  const wasSignedIn = useRef(false);
+  useEffect(() => {
+    if (isSignedIn) wasSignedIn.current = true;
+  }, [isSignedIn]);
+
+  if (!isLoaded) return null;
+  if (isSignedIn) return <GameLayout />;
+  // A shared wiki link should still prompt for login on a fresh visit.
+  if (wiki && !wasSignedIn.current) return <RedirectToSignIn />;
+  return <Navigate to="/" replace />;
+}
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -34,15 +51,16 @@ export default function App() {
           {/* Add more public pages like /about or /features here */}
         </Route>
 
-        {/* --- PRIVATE GAME SECTION --- */}
-        {/* We wrap this in Clerk's SignedIn check */}
-        <Route
-          element={
-            <SignedIn>
-              <GameLayout />
-            </SignedIn>
-          }
-        >
+        {/* Keep the same active colony while browsing the wiki. */}
+        <Route element={<PrivateGame />}>
+          <Route
+            path="/wiki/:slug?"
+            element={
+              <Suspense fallback={<p>Loading wiki…</p>}>
+                <Wiki />
+              </Suspense>
+            }
+          />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/buildings" element={<Buildings />} />
           <Route path="/shipyard" element={<Shipyard />} />
@@ -62,7 +80,6 @@ export default function App() {
           {/* If they try to go to /game, redirect to /dashboard */}
           <Route path="/game" element={<Navigate to="/dashboard" replace />} />
         </Route>
-
 
         {/* Redirect logged-out users trying to access game paths */}
         <Route

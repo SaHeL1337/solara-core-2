@@ -22,7 +22,7 @@
   },
   "SCANNER": {
     "name": "Scanner Probe",
-    "description": "Fast and stealthy reconnaissance probe used to scan coordinates.",
+    "description": "Scans other planets. Stationed probes automatically defend this planet against espionage.",
     "cost": {
       "titanium": 100,
       "silicate": 50,

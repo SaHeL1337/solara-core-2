@@ -1,3 +1,4 @@
+import WikiLink from "@/wiki/WikiLink";
 import { PlanetSelector } from "./PlanetSelector";
 import { useState, useEffect, useRef } from "react";
 import { useGame } from "@/context/GameContext";
@@ -176,7 +177,7 @@ export default function ResourceHeader() {
       >
         <div className="p-5">
           <div className="flex justify-between items-center">
-            <h2 className="text-xl font-bold">Resources</h2>
+            <h2 className="text-xl font-bold">Resources<WikiLink topic="resources"/></h2>
             <button aria-label="Close resources" className="p-2" onClick={() => dialog.current?.close()}>
               <X size={20} />
             </button>

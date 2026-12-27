@@ -1,3 +1,4 @@
+import WikiLink from "@/wiki/WikiLink";
 import { useState } from "react";
 import { useGame } from "@/context/GameContext";
 import api from "@/lib/api";
@@ -63,7 +64,7 @@ export default function Tags() {
         <h1 className="text-xl font-bold text-foreground tracking-wide uppercase flex items-center gap-2">
           <TagIcon className="w-5 h-5 text-primary" />
           Tags
-        </h1>
+        <WikiLink topic="management" section="tags"/></h1>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-[320px_1fr] gap-6 items-start">

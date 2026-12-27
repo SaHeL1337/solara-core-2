@@ -1,3 +1,4 @@
+import WikiLink from "@/wiki/WikiLink";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { formatNumber, formatTime } from "@/lib/utils";
 import { useGame } from "@/context/GameContext";
@@ -142,7 +143,7 @@ export default function Buildings() {
   return (
     <div className="orders">
       <div className="order-title">
-        <h1>Buildings</h1>
+        <h1>Buildings<WikiLink topic="buildings"/></h1>
         <span>Construction queue · {queue.length}/3</span>
       </div>
       {queue.length > 0 && (

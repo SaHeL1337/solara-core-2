@@ -1,3 +1,4 @@
+import WikiLink from "@/wiki/WikiLink";
 import { ownership, ownershipLabels, type Ownership } from "@/lib/planets";
 import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { useRifts } from "./RiftStatus";
@@ -94,6 +95,7 @@ function MapControls({ minersAvailable }: { minersAvailable: number | null }) {
       </div>
       {legend && (
         <div className="map-key">
+          <WikiLink topic="map" label="Galaxy map guide" />
           {keyItems.map(([art, label]) => (
             <div key={art}>
               <img src={`/assets/map/${art}.svg`} width="31" alt="" />
@@ -129,6 +131,9 @@ function MapControls({ minersAvailable }: { minersAvailable: number | null }) {
           </div>
           <div>
             <i className="scan-badge success">✓</i>Successful scan
+          </div>
+          <div>
+            <i className="scan-badge stale">◷</i>Old intelligence
           </div>
           <div>
             <i className="scan-badge failed">×</i>Failed scan
@@ -285,6 +290,15 @@ export default function GalaxyMap() {
       ? null
       : selectedObject && (mapObjects.find((o) => o.id === selectedObject.id) ?? selectedObject);
   useEffect(() => setSelectedObject(null), [initial, zoom]);
+  const intelTarget = searchParams.get("intel");
+  const openedIntel = useRef<string | null>(null);
+  useEffect(() => {
+    const target = mapObjects.find((o) => o.id === intelTarget && o.type === "planet");
+    if (target && openedIntel.current !== target.id) {
+      openedIntel.current = target.id;
+      setSelectedObject(target);
+    }
+  }, [mapObjects, intelTarget]);
 
   useEffect(() => {
     if (!planetId) return;

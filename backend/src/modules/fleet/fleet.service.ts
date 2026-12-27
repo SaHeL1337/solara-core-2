@@ -1,5 +1,6 @@
-import {spec} from "../rifts/rules";
-import {lockRift} from "../rifts/events";
+import { isMode, modes } from "../scans/rules";
+import { spec } from "../rifts/rules";
+import { lockRift } from "../rifts/events";
 import { prisma } from "../../lib/prisma";
 import { MissionType, FleetMovementStatus, SpaceObjectType } from "../../generated/prisma";
 import { getShipConfig } from "../ships/ships.config.service";
@@ -11,13 +12,14 @@ export class FleetService {
     originId: string,
     targetId: string,
     missionType: MissionType,
-    ships: Record<string, number>
+    ships: Record<string, number>,
+    scanMode: unknown = "STANDARD",
   ) {
     return await (prisma as any).$transaction(async (tx: any) => {
       // 1. Validate origin (must be a planet owned by user)
       const originPlanet = await tx.planet.findFirst({
         where: { id: originId, ownerId: userId },
-        include: { spaceObject: true }
+        include: { spaceObject: true },
       });
 
       if (!originPlanet) {
@@ -31,7 +33,7 @@ export class FleetService {
           planet: true,
           wormhole: true,
           conquest: { where: { isActive: true } },
-        }
+        },
       });
 
       if (!targetObject) {
@@ -42,12 +44,38 @@ export class FleetService {
         throw new Error("Stars cannot receive fleet missions");
       }
 
-      if(targetObject.type===SpaceObjectType.WORMHOLE){
-        const rift=await lockRift(tx,targetId);
-        if(!rift||rift.isClosed)throw new Error("This wormhole is closed.");
-        if(missionType!=="HOLD")throw new Error("Use Join operation to close a wormhole.");
-        const entries=Object.entries(ships);
-        if(!entries.some(([,n])=>n>0)||entries.some(([type,n])=>!Number.isSafeInteger(n)||n<0||(n>0&&!(spec(type)?.offense>0))))
+      let scanSeconds = 0;
+      if (missionType === "SCAN") {
+        if (!targetObject.planet || targetObject.planet.ownerId === userId)
+          throw new Error("Choose a planet outside your empire.");
+        if (
+          !isMode(scanMode) ||
+          Object.keys(ships).length !== 1 ||
+          !Number.isSafeInteger(ships.SCANNER) ||
+          ships.SCANNER < 1
+        )
+          throw new Error("Select a scan mode and a positive number of probes.");
+        scanSeconds = modes[scanMode].seconds;
+        // Serialize simultaneous orders from different planets of the same commander.
+        await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId} FOR UPDATE`;
+        if (
+          await tx.fleetMovement.findFirst({
+            where: { userId, targetId, missionType: "SCAN", status: "EN_ROUTE" },
+          })
+        )
+          throw new Error("A scan of this planet is already in progress.");
+      }
+      if (targetObject.type === SpaceObjectType.WORMHOLE) {
+        const rift = await lockRift(tx, targetId);
+        if (!rift || rift.isClosed) throw new Error("This wormhole is closed.");
+        if (missionType !== "HOLD") throw new Error("Use Join operation to close a wormhole.");
+        const entries = Object.entries(ships);
+        if (
+          !entries.some(([, n]) => n > 0) ||
+          entries.some(
+            ([type, n]) => !Number.isSafeInteger(n) || n < 0 || (n > 0 && !(spec(type)?.offense > 0)),
+          )
+        )
           throw new Error("Send military ships with attack strength.");
       }
       // 2b. Validate CONQUER mission requirements
@@ -61,7 +89,7 @@ export class FleetService {
         }
         if (targetObject.type === SpaceObjectType.PLANET) {
           const hasColonyShip = Object.entries(ships).some(
-            ([type, qty]) => type === "COLONY_SHIP" && (qty as number) > 0
+            ([type, qty]) => type === "COLONY_SHIP" && (qty as number) > 0,
           );
           if (!hasColonyShip) {
             throw new Error("Conquest missions on planets require at least one Colony Ship");
@@ -71,7 +99,10 @@ export class FleetService {
 
       // 2c. Validate HOLD mission
       if (missionType === MissionType.HOLD) {
-        if (targetObject.type !== SpaceObjectType.PLANET && targetObject.type !== SpaceObjectType.WORMHOLE) {
+        if (
+          targetObject.type !== SpaceObjectType.PLANET &&
+          targetObject.type !== SpaceObjectType.WORMHOLE
+        ) {
           throw new Error("Hold missions can only target planets or wormholes");
         }
         if (targetObject.wormhole && targetObject.wormhole.isClosed) {
@@ -89,14 +120,14 @@ export class FleetService {
       // 3. Deduct ships and calculate fleet speed
       let totalCapacity = 0;
       let minSpeed = Infinity;
-      
+
       const shipyardLevel = await getBuildingLevel(originId, "SHIPYARD");
 
       for (const [shipType, quantity] of Object.entries(ships)) {
         if (quantity <= 0) continue;
 
         const planetShip = await tx.planetShip.findUnique({
-          where: { planetId_type: { planetId: originId, type: shipType } }
+          where: { planetId_type: { planetId: originId, type: shipType } },
         });
 
         if (!planetShip || planetShip.count < quantity) {
@@ -105,8 +136,8 @@ export class FleetService {
 
         // Deduct ships
         await tx.planetShip.update({
-          where: { id: planetShip.id, count:{gte:quantity} },
-          data: { count: { decrement: quantity } }
+          where: { id: planetShip.id, count: { gte: quantity } },
+          data: { count: { decrement: quantity } },
         });
 
         // Get ship config for speed and capacity
@@ -128,7 +159,7 @@ export class FleetService {
       const travelTimeSec = Math.ceil(distance / minSpeed);
 
       const startTime = new Date();
-      const arrivalTime = new Date(startTime.getTime() + travelTimeSec * 1000);
+      const arrivalTime = new Date(startTime.getTime() + (travelTimeSec + scanSeconds) * 1000);
 
       // 5. Create FleetMovement
       const movement = await (tx as any).fleetMovement.create({
@@ -139,18 +170,20 @@ export class FleetService {
           targetX: targetObject.x,
           targetY: targetObject.y,
           missionType,
+          scanSeconds,
+          scanMode: scanSeconds ? scanMode : null,
           status: FleetMovementStatus.EN_ROUTE,
           startTime,
           arrivalTime,
           ships: {
             create: Object.entries(ships)
               .filter(([_, qty]) => qty > 0)
-              .map(([type, count]) => ({ type, count }))
-          }
+              .map(([type, count]) => ({ type, count })),
+          },
         },
         include: {
-          ships: true
-        }
+          ships: true,
+        },
       });
 
       return movement;
@@ -161,15 +194,17 @@ export class FleetService {
     return await (prisma as any).fleetMovement.findMany({
       where: {
         userId,
-        status: { in: [FleetMovementStatus.EN_ROUTE, FleetMovementStatus.RETURNING, FleetMovementStatus.HOLDING] }
+        status: {
+          in: [FleetMovementStatus.EN_ROUTE, FleetMovementStatus.RETURNING, FleetMovementStatus.HOLDING],
+        },
       },
       include: {
         origin: true,
-        target: true,
+        target: { select: { id: true, name: true, x: true, y: true, type: true } },
         ships: true,
-        resources: true
+        resources: true,
       },
-      orderBy: { arrivalTime: "asc" }
+      orderBy: { arrivalTime: "asc" },
     });
   }
 }
