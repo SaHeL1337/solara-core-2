@@ -1,3 +1,5 @@
+import { Planner } from "./empire/Planner";
+import { License } from "./empire/shared";
 import { SiegePlanner } from "./SiegePlanner";
 import { shipArt } from "@/lib/shipArt";
 import WikiLink from "@/wiki/WikiLink";
@@ -41,7 +43,7 @@ export default function Fleet({ order }: { order?: MapOrder }) {
   return <FleetForm key={selectedPlanet?.id} order={order} />;
 }
 function FleetForm({ order }: { order?: MapOrder }) {
-  const { selectedPlanet, user } = useGame();
+  const { selectedPlanet, user, refreshUser } = useGame();
   const selectedPlanetId = selectedPlanet?.id;
 
   const [targetX, setTargetX] = useState<string>("");
@@ -176,6 +178,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
         expectedSiege: targetInfo?.conquest?.id ?? null,
         ships: Object.fromEntries(dispatchShips),
       });
+      if (missionType === "CONQUER") void refreshUser();
       if (order) {
         order.onSent();
         return;
@@ -279,6 +282,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
     validMission &&
     dispatchShips.length > 0 &&
     !needsColonyShip &&
+    !(missionType === "CONQUER" && user?.licenses?.free === 0) &&
     !(missionType === "CONQUER" && !neutral && population < 10);
 
   return (
@@ -386,6 +390,27 @@ function FleetForm({ order }: { order?: MapOrder }) {
             </button>
           )}
         </h2>
+        {validMission && missionType === "CONQUER" && user?.licenses && (
+          <License compact capacity={user.licenses} />
+        )}
+        {hostile &&
+          targetInfo &&
+          validMission &&
+          missionType &&
+          ["ATTACK", "HOLD", "SUPPORT"].includes(missionType) &&
+          (user?.planets.length ?? 0) > 1 && (
+            <Planner
+              key={targetInfo.id + missionType}
+              target={targetInfo}
+              label={String(validMission[1])}
+              mission={missionType}
+              onSent={() => {
+                setSelectedShips({});
+                if (order) order.onSent();
+                else void fetchShips();
+              }}
+            />
+          )}
         {planning && targetInfo && validMission && missionType && (
           <SiegePlanner
             key={targetInfo.id + missionType}

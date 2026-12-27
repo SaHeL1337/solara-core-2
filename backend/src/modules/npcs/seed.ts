@@ -72,7 +72,14 @@ export async function seedNpcs() {
       for (const { displayName, ids } of plan) {
         const id = "npc:" + displayName.toLowerCase().replace(" ", "-");
         await tx.user.create({
-          data: { id, displayName, isNpc: true, isSetupComplete: true, playerClass: "Commander" },
+          data: {
+            id,
+            displayName,
+            colonyLicenses: ids.length,
+            isNpc: true,
+            isSetupComplete: true,
+            playerClass: "Commander",
+          },
         });
         const assigned = await tx.planet.updateMany({
           where: { id: { in: ids }, ownerId: "SYSTEM" },

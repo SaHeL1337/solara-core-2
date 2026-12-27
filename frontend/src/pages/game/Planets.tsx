@@ -1,304 +1,530 @@
 import WikiLink from "@/wiki/WikiLink";
 import { planetImage } from "@/lib/planets";
-import { useState, useMemo } from "react";
-import { useGame, Tag } from "@/context/GameContext";
-import { formatNumber } from "@/lib/utils";
-import api from "@/lib/api";
+import { buildingArt } from "@/lib/buildingArt";
+import { shipArt } from "@/lib/shipArt";
+import { useEffect, useState, useRef, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import {
-  Search,
-  Check,
-  ArrowDown,
-  ArrowUp,
-  LayoutGrid,
-  List,
-  Tag as TagIcon,
-  MapPin,
-  Layers,
-  Wrench,
-  ShieldAlert,
-} from "lucide-react";
-import { TitaniumIcon, SilicateIcon, IsotopeIcon } from "@/components/ui/icons";
+import { ArrowDown, ArrowUp, Layers, Tag, ChevronRight, RefreshCw, Settings2 } from "lucide-react";
+import { toast } from "sonner";
+import { formatNumber as fmt, formatTime } from "@/lib/utils";
+import { useGame } from "@/context/GameContext";
+import api from "@/lib/api";
+import { Filters, License, Pager, useSheet, message, ore, type World } from "./empire/shared";
+import { Orders, actions, type Command } from "./empire/Orders";
 
-const BUILDING_NAMES: Record<string, string> = {
-  TITANIUM_MINE: "Titanium Mine",
-  SILICATE_MINE: "Silicate Mine",
-  ISOTOPE_COLLECTOR: "Isotope Collector",
-  SHIPYARD: "Shipyard",
-  SHIELD_GENERATOR: "Shield Generator",
-  HOUSING_BLOCK: "Housing Block",
-  GOVERNMENT_BUILDING: "Government Building",
-  STORAGE: "Storage",
-  TRADING_HUB: "Trading Hub",
-};
-
-type SortField = "name" | "x" | "status" | "titanium";
-type SortDir = "asc" | "desc";
-
+const tabs = ["Overview", "Buildings", "Military", "Production", "Trading"] as const;
+const short = ["Titanium", "Silicate", "Isotope"];
+type Tab = (typeof tabs)[number];
+type Column = [string, string, (p: World) => ReactNode, string?];
+function Countdown({ end }: { end: number }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return <>{formatTime(Math.max(0, Math.ceil((end - now) / 1000)))}</>;
+}
+function Meter({ value }: { value: number }) {
+  return (
+    <div className="em-stat">
+      {value}%
+      <div className="em-meter">
+        <i
+          style={{
+            width: Math.min(value, 100) + "%",
+            background: value >= 95 ? "var(--primary)" : undefined,
+          }}
+        />
+      </div>
+    </div>
+  );
+}
 export default function Planets() {
   const { user, selectedPlanet, selectPlanet, refreshUser } = useGame();
-
-  // Planets view states
-  const [search, setSearch] = useState("");
-  const [sortField, setSortField] = useState<SortField>("name");
-  const [sortDir, setSortDir] = useState<SortDir>("asc");
-  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
-  const [filterTagId, setFilterTagId] = useState<string>("all");
-  const [activePlanetForTags, setActivePlanetForTags] = useState<string | null>(null);
-
-  const planets = useMemo(() => {
-    if (!user?.planets) return [];
-
-    let filtered = user.planets;
-    if (filterTagId !== "all") {
-      filtered = filtered.filter((p) => p.tags?.some((t) => t.id === filterTagId));
-    }
-
-    if (search.trim()) {
-      const q = search.trim().toLowerCase();
-      filtered = filtered.filter(
-        (p) => p.name.toLowerCase().includes(q) || `${p.x},${p.y}`.includes(q.replace(/\s/g, "")),
-      );
-    }
-
-    return [...filtered].sort((a, b) => {
-      let cmp = 0;
-      switch (sortField) {
-        case "name":
-          cmp = a.name.localeCompare(b.name);
-          break;
-        case "x":
-          cmp = a.x - b.x || a.y - b.y;
-          break;
-        case "status":
-          const aSiege = a.conquest?.isActive ? 1 : 0;
-          const bSiege = b.conquest?.isActive ? 1 : 0;
-          cmp = aSiege - bSiege;
-          break;
-        case "titanium":
-          cmp = a.titanium + a.silicate + a.isotope - (b.titanium + b.silicate + b.isotope);
-          break;
-      }
-      return sortDir === "asc" ? cmp : -cmp;
-    });
-  }, [user?.planets, search, sortField, sortDir, filterTagId]);
-
-  const toggleTagOnPlanet = async (planetId: string, tag: Tag, isAttached: boolean) => {
-    try {
-      if (isAttached) {
-        await api.delete(`/tags/planets/${planetId}/tags/${tag.id}`);
-      } else {
-        await api.post(`/tags/planets/${planetId}/tags/${tag.id}`);
-      }
-      await refreshUser();
-    } catch (err: any) {
-      console.error(err);
-    }
+  const view = useSheet(),
+    d = view.data;
+  const [tab, open] = useState<Tab>("Overview"),
+    [selected, pick] = useState<string[]>([]),
+    [cmd, review] = useState<Command>();
+  const [listing, setListing] = useState(false);
+  const sequence = useRef(0);
+  const clear = () => {
+    sequence.current++;
+    pick([]);
   };
-
-  if (!user) {
-    return <div className="p-4 text-muted-foreground">Loading...</div>;
+  const refresh = () => {
+    clear();
+    view.reload();
+    void refreshUser();
+  };
+  async function selectAll() {
+    const token = ++sequence.current;
+    setListing(true);
+    try {
+      const { data } = await api.get("/empire", { params: { ...view.params, selection: 1 } });
+      if (token === sequence.current) pick(data);
+    } catch (e) {
+      toast.error(message(e));
+    } finally {
+      setListing(false);
+    }
   }
-
-  const userTags = user.tags || [];
-  const userTemplates = user.templates || [];
-
+  if (!user || !d)
+    return (
+      <div className="command">
+        {view.error || "Loading empire…"}
+        {view.error && (
+          <button className="control" onClick={view.reload}>
+            Retry
+          </button>
+        )}
+      </div>
+    );
+  const ids = new Set(selected),
+    all = d.rows.length > 0 && d.rows.every((r) => ids.has(r.id));
+  const togglePage = () => {
+    for (const r of d.rows)
+      if (all) ids.delete(r.id);
+      else ids.add(r.id);
+    pick([...ids]);
+  };
+  const goto = (p: World, to: string, text: ReactNode) => (
+    <Link onClick={() => selectPlanet(p.id)} to={to}>
+      {text}
+    </Link>
+  );
+  const columns: Column[] = [];
+  if (tab === "Overview")
+    columns.push(
+      ["Storage", "storage", (p) => <Meter value={p.storage} />],
+      [
+        "Housing",
+        "housing",
+        (p) => (
+          <div title={fmt(p.population) + " free of " + fmt(p.populationCapacity)}>
+            <Meter value={p.housing} />
+          </div>
+        ),
+      ],
+      [
+        "Construction",
+        "build",
+        (p) =>
+          goto(
+            p,
+            "/buildings",
+            p.construction.length ? (
+              <>
+                {d.buildings[p.construction[0].type]} {p.construction[0].level}
+                <small>
+                  <Countdown end={p.construction[0].finish} />{" "}
+                  {p.construction.length > 1 && " · +" + (p.construction.length - 1)}
+                </small>
+              </>
+            ) : (
+              <small>Idle</small>
+            ),
+          ),
+      ],
+      [
+        "Shipyard",
+        "yard",
+        (p) =>
+          goto(
+            p,
+            "/shipyard",
+            p.siege ? (
+              "Paused"
+            ) : p.yard ? (
+              <>
+                {d.ships[p.yard]?.name}
+                <small>{fmt(p.pending[p.yard])} left</small>
+              </>
+            ) : (
+              <small>Idle</small>
+            ),
+          ),
+      ],
+      ["Home", "stationed", (p) => goto(p, "/fleet", fmt(p.stationed))],
+      [
+        "Template",
+        "plan",
+        (p) => (
+          <button className="em-link" onClick={() => review({ kind: "assign", ids: [p.id] })}>
+            {p.plan?.replace(" (Predefined)", "") || "Assign"}
+            {(p.autoBuild || p.autoShips) && (
+              <small>
+                Auto · {[p.autoBuild && "Build", p.autoShips && "Fleet"].filter(Boolean).join(" + ")}
+              </small>
+            )}
+          </button>
+        ),
+      ],
+      [
+        "Alerts",
+        "danger",
+        (p) =>
+          p.siege ? (
+            <Link className="em-alert" to={"/conquest/" + p.id}>
+              Under siege
+            </Link>
+          ) : p.incoming ? (
+            <Link className="em-alert" to="/dashboard#defense">
+              {p.incoming} inbound
+            </Link>
+          ) : (
+            "—"
+          ),
+      ],
+    );
+  if (tab === "Buildings")
+    for (const [type, label] of Object.entries(d.buildings))
+      columns.push([
+        label,
+        "b." + type,
+        (p) => {
+          const n = p.construction.filter((b) => b.type === type).length;
+          return (
+            <button
+              className="em-level"
+              aria-label={p.name + " · Upgrade " + label}
+              onClick={() => review({ kind: "upgrade", type, ids: [p.id] })}
+            >
+              {p.buildings[type] || "–"}
+              {n > 0 && <sup> +{n}</sup>}
+            </button>
+          );
+        },
+        buildingArt(type, 10),
+      ]);
+  if (tab === "Military") {
+    for (const [type, s] of Object.entries(d.ships))
+      columns.push([
+        s.name,
+        "s." + type,
+        (p) =>
+          goto(
+            p,
+            "/shipyard",
+            <>
+              {p.home[type] ? fmt(p.home[type]) : "–"}
+              {(p.away[type] || 0) + (p.pending[type] || 0) > 0 && (
+                <small>
+                  {p.away[type] || 0} / {p.pending[type] || 0}
+                </small>
+              )}
+            </>,
+          ),
+        shipArt(type),
+      ]);
+    columns.push(
+      ["At home", "available", (p) => p.available + "%"],
+      ["Offense", "power", (p) => fmt(p.power)],
+    );
+  }
+  if (tab === "Production") {
+    ore.forEach((k, i) =>
+      columns.push([
+        short[i] + " / h",
+        "r." + k,
+        (p) => <span className="text-chart-4">+{fmt(p.production[k])}</span>,
+      ]),
+    );
+    columns.push(
+      [
+        "First full",
+        "fill",
+        (p) =>
+          p.fill === null ? (
+            "—"
+          ) : p.fill === 0 ? (
+            <span className="text-primary">Full</span>
+          ) : (
+            formatTime(Math.ceil(p.fill))
+          ),
+      ],
+      ["Storage", "storage", (p) => <Meter value={p.storage} />],
+    );
+  }
+  if (tab === "Trading") {
+    ore.forEach((k, i) =>
+      columns.push([
+        short[i],
+        k,
+        (p) => (
+          <span className={p[k] === Math.min(...ore.map((o) => p[o])) ? "text-primary" : ""}>
+            {fmt(p[k])}
+          </span>
+        ),
+      ]),
+    );
+    columns.push(
+      ["Hub", "b.TRADING_HUB", (p) => p.buildings.TRADING_HUB || "–"],
+      ["Capacity", "capacity", (p) => fmt(p.capacity)],
+      ["Flux now", "flux", (p) => goto(p, "/trading", fmt(p.flux) + " →")],
+    );
+  }
+  const pageActions = (
+    {
+      Overview: ["next", "rebuild", "assign", "automation", "tag", "untag"],
+      Buildings: ["next", "fill", "assign", "automation", "tag", "untag"],
+      Military: ["rebuild", "assign", "automation", "tag", "untag"],
+      Production: ["next", "fill", "tag", "untag"],
+      Trading: ["exchange", "tag", "untag"],
+    } as const
+  )[tab];
+  const sortHead = (label: string, key: string, image?: string) => (
+    <button onClick={() => view.change(key)} title={label} aria-label={"Sort by " + label}>
+      {image ? (
+        <span>
+          <img alt="" width="46" src={image} />
+          <span className="em-type">{label}</span>
+        </span>
+      ) : (
+        label
+      )}
+      {view.sort === key && (view.desc ? <ArrowDown /> : <ArrowUp />)}
+    </button>
+  );
   return (
-    <div className="command colonies">
+    <div className="command empire">
       <header className="page-title">
-        <h1>Planets<WikiLink topic="management"/></h1>
+        <h1>
+          Empire <WikiLink topic="management" />
+        </h1>
         <nav>
           <Link to="/templates">
-            <Layers /> Templates
+            <Layers />
+            Templates
           </Link>
           <Link to="/tags">
-            <TagIcon /> Tags
+            <Tag />
+            Groups
           </Link>
         </nav>
       </header>
-      <div className="tools">
-        <label className="search">
-          <Search />
-          <input
-            type="search"
-            aria-label="Search planets"
-            placeholder="Name or coordinates"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </label>
-        {userTags.length > 0 && (
-          <select
-            aria-label="Filter by tag"
-            value={filterTagId}
-            onChange={(e) => setFilterTagId(e.target.value)}
-          >
-            <option value="all">All tags</option>
-            {userTags.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-        )}
-        <div className="sort">
-          <select
-            aria-label="Sort planets"
-            value={sortField}
-            onChange={(e) => setSortField(e.target.value as SortField)}
-          >
-            <option value="name">Name</option>
-            <option value="x">Coordinates</option>
-            <option value="status">Siege status</option>
-            <option value="titanium">Resources</option>
-          </select>
+      <License capacity={d.licenses} onBuy={view.reload} />
+      <div className="em-tabs">
+        {tabs.map((t) => (
           <button
-            aria-label="Reverse sort"
-            onClick={() => setSortDir(sortDir === "asc" ? "desc" : "asc")}
+            key={t}
+            aria-pressed={tab === t}
+            onClick={() => {
+              open(t);
+              view.resetSort("name");
+            }}
           >
-            {sortDir === "asc" ? <ArrowUp /> : <ArrowDown />}
+            {t}
           </button>
-        </div>
-        <div className="switches">
-          {(["grid", "list"] as const).map((mode) => (
-            <button
-              key={mode}
-              aria-label={mode + " view"}
-              aria-pressed={mode === viewMode}
-              onClick={() => setViewMode(mode)}
-            >
-              {mode === "grid" ? <LayoutGrid /> : <List />}
-            </button>
-          ))}
-        </div>
+        ))}
       </div>
-      {!planets.length && <p className="well empty">No matching planets</p>}
-      <div className={"colonies-" + viewMode}>
-        {planets.map((planet) => {
-          const current = selectedPlanet?.id === planet.id;
-          const editing = activePlanetForTags === planet.id;
-          const template = userTemplates.find(
-            (t) => t.tagId && planet.tags?.some((tag) => tag.id === t.tagId),
-          );
-          return (
-            <article className="well world" key={planet.id} data-current={current}>
-              <button
-                className="world-title"
-                onClick={() => selectPlanet(planet.id)}
-                aria-pressed={current}
-              >
-                <img src={planetImage(planet.planetType)} alt="" />
-                <span>
-                  <strong>{planet.name}</strong>
-                  <small>
-                    [{planet.x}, {planet.y}]
-                  </small>
-                </span>
-                {current ? (
-                  <span className="selected-world">
-                    <Check /> Active
-                  </span>
-                ) : (
-                  <span>Activate</span>
-                )}
-              </button>
-              <div className="stores">
-                {(
-                  [
-                    ["titanium", TitaniumIcon],
-                    ["silicate", SilicateIcon],
-                    ["isotope", IsotopeIcon],
-                  ] as const
-                ).map(([key, Icon]) => (
-                  <div key={key} className={key}>
-                    <span>
-                      <Icon />
-                      {key}
-                    </span>
-                    <meter
-                      aria-label={key + " storage"}
-                      value={planet[key]}
-                      max={planet.storageCapacity || 1}
-                    />
-                    <strong className={planet[key] >= planet.storageCapacity ? "warn" : ""}>
-                      {formatNumber(Math.floor(planet[key]))}
-                    </strong>
-                  </div>
-                ))}
-                <small>
-                  <span>
-                    Population {formatNumber(planet.population)} /{" "}
-                    {formatNumber(planet.populationCapacity)}
-                  </span>
-                  <span>Storage {formatNumber(planet.storageCapacity)}</span>
-                </small>
-              </div>
-              <div className="world-info">
-                {planet.conquest?.isActive && (
-                  <Link className="warn" to={"/conquest/" + planet.id}>
-                    <ShieldAlert /> Under siege · {planet.conquest.progress}%
-                  </Link>
-                )}
-                {!!planet.queue?.length && (
-                  <details>
-                    <summary>
-                      <Wrench />{" "}
-                      {BUILDING_NAMES[planet.queue[0].buildingType] || planet.queue[0].buildingType} ·
-                      Lv. {planet.queue[0].targetLevel}{" "}
-                      {planet.queue.length > 1 && " +" + (planet.queue.length - 1)}
-                    </summary>
-                    {planet.queue.slice(1).map((q) => (
-                      <small key={q.id}>
-                        {BUILDING_NAMES[q.buildingType] || q.buildingType} · Lv. {q.targetLevel}
-                      </small>
-                    ))}
-                  </details>
-                )}
-                {template && (
-                  <Link to="/templates">
-                    <Layers />
-                    {template.name}
-                  </Link>
-                )}
-                {planet.tags?.map((t) => (
-                  <span key={t.id} style={{ color: t.color }}>
-                    {t.name}
-                  </span>
-                ))}
-              </div>
-              <footer>
-                <button
-                  aria-expanded={editing}
-                  onClick={() => setActivePlanetForTags(editing ? null : planet.id)}
-                >
-                  <TagIcon /> {editing ? "Done" : "Edit tags"}
+      <Filters view={view} clear={clear}>
+        <select
+          aria-label="Status"
+          value={view.filter}
+          onChange={(e) => {
+            view.filterBy(e.target.value);
+            clear();
+          }}
+        >
+          <option value="">All statuses</option>
+          <option value="idle">Idle construction</option>
+          <option value="yard">Idle shipyard</option>
+          <option value="full">Storage full</option>
+          <option value="danger">Under threat</option>
+          <option value="unassigned">No template</option>
+          <option value="auto">Automated</option>
+          <option value="trade">Flux available</option>
+        </select>
+        <button className="control" disabled={view.busy} aria-label="Refresh" onClick={view.reload}>
+          <RefreshCw />
+        </button>
+      </Filters>
+      {view.error && <p role="alert">{view.error}</p>}
+      <section className="well em-ledger" data-tab={tab}>
+        <div className="em-tools em-totals">
+          {selected.length ? (
+            <>
+              <strong>{fmt(selected.length)} selected</strong>
+              {selected.length < d.total && (
+                <button disabled={listing || view.busy} onClick={selectAll}>
+                  Select all {fmt(d.total)}
                 </button>
-                <Link to={`/map?x=${planet.x}&y=${planet.y}`}>
-                  <MapPin /> Map
-                </Link>
-              </footer>
-              {editing && (
-                <div className="tag-picker">
-                  {!userTags.length && <Link to="/tags">Create a tag</Link>}
-                  {userTags.map((t) => {
-                    const attached = planet.tags?.some((tag) => tag.id === t.id) ?? false;
-                    return (
-                      <label key={t.id}>
-                        <input
-                          type="checkbox"
-                          checked={attached}
-                          onChange={() => toggleTagOnPlanet(planet.id, t, attached)}
-                        />
-                        {t.name}
-                      </label>
-                    );
-                  })}
-                </div>
               )}
-            </article>
-          );
-        })}
-      </div>
+              <button onClick={clear}>Clear</button>
+              <select
+                aria-label="Bulk action"
+                value=""
+                onChange={(e) => review({ kind: e.target.value as Command["kind"], ids: selected })}
+              >
+                <option value="" disabled>
+                  Manage selected…
+                </option>
+                {pageActions.map((k) => (
+                  <option key={k} value={k}>
+                    {actions[k]}
+                  </option>
+                ))}
+              </select>
+            </>
+          ) : (
+            <>
+              <strong>{fmt(d.total)} planets</strong>
+              {tab === "Production" ? (
+                ore.map((k, i) => (
+                  <span key={k}>
+                    {short[i]} <b>+{fmt(d.totals[k])}/h</b>
+                  </span>
+                ))
+              ) : tab === "Trading" ? (
+                <span>{fmt(d.totals.flux)} Flux available · lowest stock highlighted</span>
+              ) : tab === "Military" ? (
+                <span>{fmt(d.totals.stationed)} at home · below each count, away / queued</span>
+              ) : tab === "Buildings" ? (
+                <span>Click a level to upgrade · + queued</span>
+              ) : (
+                <>
+                  <button onClick={() => view.filterBy(view.filter === "idle" ? "" : "idle")}>
+                    {d.totals.idle} idle builders
+                  </button>
+                  <button
+                    className={d.totals.danger ? "em-alert" : ""}
+                    onClick={() => view.filterBy(view.filter === "danger" ? "" : "danger")}
+                  >
+                    {d.totals.danger} under threat
+                  </button>
+                </>
+              )}
+              <button className="em-all" disabled={!d.total || view.busy || listing} onClick={selectAll}>
+                Select all
+              </button>
+            </>
+          )}
+        </div>
+        {tab === "Overview" && (
+          <div className="em-sort-phone">
+            <label>
+              <input
+                type="checkbox"
+                checked={all}
+                aria-label="Select visible planets"
+                onChange={togglePage}
+              />{" "}
+              Page
+            </label>
+            <select
+              aria-label="Sort overview"
+              value={view.sort}
+              onChange={(e) => view.change(e.target.value)}
+            >
+              <option value="name">Name</option>
+              {columns.map(([label, key]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <button aria-label="Reverse order" onClick={() => view.change(view.sort)}>
+              {view.desc ? <ArrowDown /> : <ArrowUp />}
+            </button>
+          </div>
+        )}
+        <div className="em-scroll" key={tab + d.page}>
+          <table className={tab === "Buildings" || tab === "Military" ? "em-matrix" : ""}>
+            <thead>
+              <tr>
+                <th>
+                  <div className="em-name">
+                    <input
+                      type="checkbox"
+                      checked={all}
+                      aria-label="Select page"
+                      onChange={togglePage}
+                    />
+                    {sortHead("Planet", "name")}
+                  </div>
+                </th>
+                {columns.map(([label, key, , image]) => (
+                  <th key={key}>{sortHead(label, key, image)}</th>
+                ))}
+                <th aria-label="Manage" />
+              </tr>
+            </thead>
+            <tbody>
+              {d.rows.map((p) => (
+                <tr key={p.id} data-picked={ids.has(p.id)}>
+                  <td>
+                    <div className="em-name">
+                      <input
+                        type="checkbox"
+                        aria-label={"Select " + p.name}
+                        checked={ids.has(p.id)}
+                        onChange={() => {
+                          if (ids.has(p.id)) ids.delete(p.id);
+                          else ids.add(p.id);
+                          pick([...ids]);
+                        }}
+                      />
+                      <img alt="" src={planetImage(p.planetType)} width="36" />
+                      <div>
+                        <strong
+                          className={
+                            p.id === selectedPlanet?.id ? "text-primary" : p.danger ? "em-alert" : ""
+                          }
+                        >
+                          {goto(p, "/dashboard", p.name)}
+                        </strong>
+                        <small>
+                          <Link to={"/map?x=" + p.x + "&y=" + p.y}>
+                            [{p.x}, {p.y}]
+                          </Link>{" "}
+                          {p.tagIds.map((id) => {
+                            const t = user.tags.find((t) => t.id === id);
+                            return t ? (
+                              <span key={id} title={t.name} style={{ color: t.color }}>
+                                {" "}
+                                ●
+                              </span>
+                            ) : null;
+                          })}
+                        </small>
+                      </div>
+                    </div>
+                  </td>
+                  {columns.map(([label, key, render]) => (
+                    <td key={key} data-label={label}>
+                      {render(p)}
+                    </td>
+                  ))}
+                  <td>
+                    <button
+                      className="em-level"
+                      aria-label={"Automation on " + p.name}
+                      onClick={() => review({ kind: "automation", ids: [p.id] })}
+                    >
+                      <Settings2 />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {!d.total && <p className="p-5">No planets match these filters.</p>}
+        <footer>
+          <span>
+            {selected.length ? (
+              <button onClick={() => review({ kind: pageActions[0], ids: selected })}>
+                {actions[pageActions[0]]} <ChevronRight />
+              </button>
+            ) : (
+              "Select planets to issue orders"
+            )}
+          </span>
+          <Pager view={view} />
+        </footer>
+      </section>
+      {cmd && <Orders cmd={cmd} data={d} close={() => review(undefined)} refresh={refresh} />}
     </div>
   );
 }

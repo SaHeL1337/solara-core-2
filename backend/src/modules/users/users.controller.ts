@@ -42,14 +42,22 @@ export const createUser = async (req: Request, res: Response) => {
 export const getUserState = async (req: Request, res: Response) => {
   const authReq = req as AuthenticatedRequest;
   const userId = authReq.auth.userId;
-  let user = await usersService.getUserState(userId);
+  const read = () =>
+    req.query.view === "active"
+      ? usersService.playerState(
+          userId,
+          String(req.query.planetId ?? ""),
+          String(req.query.version ?? ""),
+        )
+      : usersService.getUserState(userId);
+  let user = await read();
 
   if (!user) {
     // User has a Clerk account but no game data — set them up as a new player
     console.log(`[Users] Auto-creating game data for Clerk user: ${userId}`);
     try {
       await usersService.createUser(userId);
-      user = await usersService.getUserState(userId);
+      user = await read();
     } catch (err) {
       console.error("[Users] Failed to auto-create user:", err);
       return res.status(500).json({ error: "Failed to initialize account" });
@@ -87,4 +95,3 @@ export const completeSetup = async (req: Request, res: Response) => {
     res.status(400).json({ error: error.message });
   }
 };
-

@@ -8,6 +8,7 @@ datasource db {
 }
 
 model User {
+  colonyLicenses Int @default(1)
   isNpc Boolean @default(false)
   discoveryProgress Int @default(0)
   riftJoinedAt DateTime @default(now())
@@ -107,6 +108,12 @@ enum PlanetType {
 }
 
 model Planet {
+  planId String?
+  autoBuild Boolean @default(false)
+  autoShips Boolean @default(false)
+  nextAutomation DateTime?
+  @@index([ownerId])
+  @@index([nextAutomation])
   planetType  PlanetType        @default(BANDED)
   id          String            @id
   spaceObject SpaceObject       @relation(fields: [id], references: [id], onDelete: Cascade)
@@ -144,6 +151,11 @@ enum FleetMovementStatus {
 }
 
 model FleetMovement {
+  @@index([userId,missionType,status])
+  @@index([originId,status])
+  @@index([targetOwner,status])
+  @@index([status,arrivalTime])
+  @@index([status,returnArrivalTime])
   siegeId String?
   targetOwner String?
   guardUntil DateTime?
@@ -182,6 +194,7 @@ model FleetMovement {
 }
 
 model FleetShip {
+  @@index([fleetMovementId])
   id              String        @id @default(uuid())
   fleetMovementId String
   fleetMovement   FleetMovement @relation(fields: [fleetMovementId], references: [id], onDelete: Cascade)
@@ -190,6 +203,7 @@ model FleetShip {
 }
 
 model FleetResource {
+  @@index([fleetMovementId])
   id              String        @id @default(uuid())
   fleetMovementId String
   fleetMovement   FleetMovement @relation(fields: [fleetMovementId], references: [id], onDelete: Cascade)
@@ -208,6 +222,8 @@ model PlanetShip {
 }
 
 model ShipQueue {
+  @@index([planetId,status])
+  @@index([status,startedAt])
   pausedAt DateTime?
   id             String      @id @default(uuid())
   planetId       String
@@ -235,6 +251,8 @@ model PlanetBuilding {
 }
 
 model BuildingQueue {
+  @@index([planetId,status])
+  @@index([status,finishedAt])
   id           String      @id @default(uuid())
   planetId     String
   planet       Planet      @relation(fields: [planetId], references: [id])
@@ -374,6 +392,7 @@ model RiftContribution {
 }
 
 model RiftRaid {
+  @@index([targetId,result])
   id String @id @default(uuid())
   wormholeId String
   targetId String
@@ -398,6 +417,7 @@ model Wormhole {
 }
 
 model Conquest {
+  @@index([initiatorId,isActive])
   history Json @default("[]")
   losses Int @default(0)
   lastStand Boolean @default(false)

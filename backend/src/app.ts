@@ -1,3 +1,4 @@
+import empireRoutes from "./modules/empire/empire.routes";
 import express from "express";
 import buildingsRoutes from "../src/modules/buildings/buildings.routes";
 import usersRoutes from "../src/modules/users/users.routes";
@@ -18,12 +19,14 @@ const app = express();
 
 app.use(
   express.json({
+    limit: "2mb",
     verify: (req, res, buf) => {
       (req as any).rawBody = buf.toString();
     },
   }),
 );
 
+app.use("/api/empire", empireRoutes);
 app.use("/api/buildings", buildingsRoutes);
 app.use("/api/users", usersRoutes);
 app.use("/api/planets", planetsRoutes);

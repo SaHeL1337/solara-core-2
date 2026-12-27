@@ -1,39 +1,32 @@
+import { quote } from "./quote";
+import { holdings, saveStocks } from "../empire/holdings";
 import { planetProduction, productionOwner } from "../resources/production";
 import { Prisma } from "../../generated/prisma";
 import { prisma } from "../../lib/prisma";
-import { ResourceService } from "../resources/resourc.service";
+
 import gameConfig from "../../config/game.json";
 
-const { fluxBaseRatio: rate, fluxCapacityPerLevel, tradeDurationSeconds } = gameConfig.trading;
+const { fluxBaseRatio: rate, tradeDurationSeconds } = gameConfig.trading;
 type Resources = typeof rate;
 type Order = { planetId: string; fluxAmount: number };
 const materials = Object.keys(rate) as (keyof Resources)[];
 
-function quote(buildings: { type: string; level: number }[], stock: Resources, used: number) {
-  const tradingHubLevel = buildings.find((b) => b.type === "TRADING_HUB")?.level ?? 0;
-  const totalCapacity = tradingHubLevel * fluxCapacityPerLevel;
-  const availableCapacity = Math.max(0, totalCapacity - used);
-  const maxFlux = Math.min(
-    availableCapacity,
-    ...materials.map((key) => Math.floor(stock[key] / rate[key])),
-  );
-  return { tradingHubLevel, totalCapacity, availableCapacity, maxFlux };
-}
-
 export async function getTradingState(userId: string, planetId: string) {
-  const planets = await prisma.planet.findMany({
-    where: { ownerId: userId },
-    select: {
-      id: true,
-      storageCapacity: true,
-      owner: productionOwner,
-      buildings: { select: { type: true, level: true } },
-      spaceObject: {
-        select: { name: true, titanium: true, silicate: true, isotope: true, updatedAt: true },
+  const [owner, planets] = await Promise.all([
+    prisma.user.findUniqueOrThrow({ where: { id: userId }, ...productionOwner }),
+    prisma.planet.findMany({
+      where: { ownerId: userId },
+      select: {
+        id: true,
+        storageCapacity: true,
+        buildings: { select: { type: true, level: true } },
+        spaceObject: {
+          select: { name: true, titanium: true, silicate: true, isotope: true, updatedAt: true },
+        },
       },
-    },
-    orderBy: { id: "asc" },
-  });
+      orderBy: { id: "asc" },
+    }),
+  ]);
   const now = new Date();
   const [active, recentTrades] = await Promise.all([
     prisma.fluxTrade.findMany({
@@ -61,7 +54,7 @@ export async function getTradingState(userId: string, planetId: string) {
   const hubs = planets.map((p) => {
     const body = p.spaceObject;
     const hours = Math.max(0, now.getTime() - body.updatedAt.getTime()) / 3600000;
-    const production = planetProduction(p.buildings, p.owner).production;
+    const production = planetProduction(p.buildings, owner).production;
     const planetResources = { titanium: 0, silicate: 0, isotope: 0 };
     for (const key of materials) {
       planetResources[key] = Math.floor(
@@ -115,48 +108,32 @@ export async function exchangeFlux(userId: string, orders: Order[]) {
       ORDER BY p.id FOR UPDATE OF p,s`;
     if (locked.length !== orders.length) throw new Error("Planet not found or not owned by you");
     const now = new Date();
-    const active = await tx.fluxTrade.groupBy({
-      by: ["planetId"],
-      where: { planetId: { in: ids }, completesAt: { gt: now } },
-      _sum: { fluxGained: true },
-    });
-    const used = new Map(active.map((t) => [t.planetId, t._sum.fluxGained ?? 0]));
+    const { rows } = await holdings(userId, tx, ids, now);
+    const amounts = new Map(orders.map((o) => [o.planetId, o.fluxAmount]));
     let totalFluxGained = 0;
-    for (const { planetId, fluxAmount } of orders) {
-      const planet = await ResourceService.sync(planetId, tx);
-      const hub = quote(planet.buildings, planet.spaceObject, used.get(planetId) ?? 0);
-      if (!hub.tradingHubLevel) throw new Error("Build a Trading Hub on this planet first.");
-      if (fluxAmount > hub.availableCapacity)
+    const trades = rows.map((p) => {
+      const fluxAmount = amounts.get(p.id)!;
+      if (!p.buildings.TRADING_HUB) throw new Error("Build a Trading Hub on this planet first.");
+      if (fluxAmount > p.capacity)
         throw new Error("Not enough hub capacity. Wait for capacity to return.");
-      if (fluxAmount > hub.maxFlux)
-        throw new Error("Insufficient local resources. Review the exchange.");
-      const titaniumSpent = rate.titanium * fluxAmount;
-      const silicateSpent = rate.silicate * fluxAmount;
-      const isotopeSpent = rate.isotope * fluxAmount;
-      await tx.spaceObject.update({
-        where: { id: planetId },
-        data: {
-          titanium: { decrement: titaniumSpent },
-          silicate: { decrement: silicateSpent },
-          isotope: { decrement: isotopeSpent },
-        },
-      });
-      await tx.fluxTrade.create({
-        data: {
-          planetId,
-          userId,
-          fluxGained: fluxAmount,
-          titaniumSpent,
-          silicateSpent,
-          isotopeSpent,
-          multiplier: 1,
-          capacityUsed: fluxAmount,
-          tradeDurationSec: tradeDurationSeconds,
-          completesAt: new Date(now.getTime() + tradeDurationSeconds * 1000),
-        },
-      });
+      if (fluxAmount > p.flux) throw new Error("Insufficient local resources. Review the exchange.");
+      for (const k of materials) p[k] -= rate[k] * fluxAmount;
       totalFluxGained += fluxAmount;
-    }
+      return {
+        planetId: p.id,
+        userId,
+        fluxGained: fluxAmount,
+        titaniumSpent: rate.titanium * fluxAmount,
+        silicateSpent: rate.silicate * fluxAmount,
+        isotopeSpent: rate.isotope * fluxAmount,
+        multiplier: 1,
+        capacityUsed: fluxAmount,
+        tradeDurationSec: tradeDurationSeconds,
+        completesAt: new Date(+now + tradeDurationSeconds * 1000),
+      };
+    });
+    await saveStocks(tx, rows, now);
+    await tx.fluxTrade.createMany({ data: trades });
     const { flux } = await tx.user.update({
       where: { id: userId },
       data: { flux: { increment: totalFluxGained } },

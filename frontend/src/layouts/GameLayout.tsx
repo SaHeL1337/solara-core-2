@@ -13,7 +13,7 @@ import CoreOffline from "@/pages/game/CoreOffline";
 
 function GameContent() {
   const location = useLocation();
-  const { user, selectedPlanet, isLoading, isCoreOffline } = useGame();
+  const { user, selectedPlanet, switchingPlanet, isLoading, isCoreOffline } = useGame();
 
   if (isCoreOffline) {
     return <CoreOffline />;
@@ -45,7 +45,11 @@ function GameContent() {
           className={location.pathname === "/map" ? "map-space" : "game-space"}
           key={location.pathname}
         >
-          <Outlet key={planetView ? selectedPlanet?.id : undefined} />
+          {planetView && switchingPlanet ? (
+            <p role="status">Loading planet…</p>
+          ) : (
+            <Outlet key={planetView ? selectedPlanet?.id : undefined} />
+          )}
         </main>
       </div>
     </DefenseProvider>

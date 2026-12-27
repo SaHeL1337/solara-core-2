@@ -1,11 +1,5 @@
 import type { PlanetType } from "@/lib/planets";
-import {
-  createContext,
-  useContext,
-  useState,
-  useEffect,
-  ReactNode,
-} from "react";
+import { createContext, useContext, useState, useRef, useCallback, useEffect, ReactNode } from "react";
 import api from "@/lib/api";
 
 export interface Tag {
@@ -40,14 +34,17 @@ export interface Planet {
     silicate: number;
     isotope: number;
   };
-  productionBreakdown?: Record<keyof Planet["production"], {
-    type: string;
-    name: string;
-    level: number;
-    base: number;
-    sources: { label: string; percent: number; amount: number }[];
-    total: number;
-  }>;
+  productionBreakdown?: Record<
+    keyof Planet["production"],
+    {
+      type: string;
+      name: string;
+      level: number;
+      base: number;
+      sources: { label: string; percent: number; amount: number }[];
+      total: number;
+    }
+  >;
   population: number;
   populationCapacity: number;
   storageCapacity: number;
@@ -66,7 +63,9 @@ export interface UserState {
   id: string;
   username: string;
   flux: number;
-  planets: Planet[];
+  planets: Pick<Planet, "id" | "name" | "x" | "y" | "tags">[];
+  licenses: { total: number; owned: number; reserved: number; free: number; next: number };
+  researchedNodes: { nodeId: string }[];
   isSetupComplete: boolean;
   isDefeated: boolean;
   displayName: string | null;
@@ -79,6 +78,7 @@ interface GameContextType {
   user: UserState | null;
   selectedPlanet: Planet | null;
   isLoading: boolean;
+  switchingPlanet: boolean;
   isCoreOffline: boolean;
   refreshUser: () => Promise<void>;
   selectPlanet: (planetId: string) => void;
@@ -102,27 +102,66 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [isCoreOffline, setIsCoreOffline] = useState(false);
 
-  const fetchUser = async () => {
+  const desired = useRef<string | null>(null);
+  const version = useRef("");
+  const request = useRef(0);
+  const switching = useRef(false);
+  const [switchingPlanet, setSwitchingPlanet] = useState(false);
+  const activeId = useRef<string | null>(null);
+  const fetchUser = useCallback(async () => {
+    const current = ++request.current;
     try {
-      const { data } = await api.get<UserState>("/users/state");
-      setUser(data);
+      const { data } = await api.get<
+        Omit<UserState, "planets" | "templates"> & {
+          templates?: PlanetTemplate[];
+          active: Planet | null;
+          version: string;
+          planets?: (Omit<UserState["planets"][number], "tags"> & { tagIds: string[] })[];
+        }
+      >("/users/state", {
+        params: { view: "active", planetId: desired.current || undefined, version: version.current },
+      });
+      if (current !== request.current) return;
+      const { active, version: key, planets, ...account } = data;
+      if (desired.current === null) {
+        const saved = savedPlanet(data.id);
+        if (saved && saved !== active?.id && planets?.some((p) => p.id === saved)) {
+          desired.current = saved;
+          return await fetchUser();
+        }
+      }
+      version.current = key;
+      desired.current = active?.id ?? "";
+      activeId.current = desired.current;
+      setUser((prev) => ({
+        ...account,
+        templates: account.templates ?? prev?.templates ?? [],
+        planets:
+          planets?.map(({ tagIds, ...p }) => ({
+            ...p,
+            tags: account.tags.filter((t) => tagIds.includes(t.id)),
+          })) ??
+          prev?.planets ??
+          [],
+      }));
+      setSelectedPlanet(active);
       setIsCoreOffline(false);
-
-      // Keep this tab's selection during polling. Only restore planets we still own.
-      const savedId = savedPlanet(data.id);
-      setSelectedPlanet((prev) =>
-        data.planets.find((p) => p.id === (prev?.id ?? savedId)) ?? data.planets[0] ?? null,
-      );
     } catch (error: any) {
+      if (current !== request.current) return;
+      desired.current = activeId.current;
       console.error("Failed to fetch user state:", error);
       // Check if it's a network error or gateway status
       if (!error.response || [502, 503, 504].includes(error.response.status)) {
         setIsCoreOffline(true);
       }
     } finally {
-      setIsLoading(false);
+      if (current === request.current) {
+        switching.current = false;
+        setSwitchingPlanet(false);
+        setIsLoading(false);
+      }
     }
-  };
+  }, []);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -138,7 +177,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     fetchUser();
     const interval = setInterval(() => {
-      fetchUser();
+      if (!document.hidden && !switching.current) void fetchUser();
     }, 30000);
     return () => clearInterval(interval);
   }, []);
@@ -146,8 +185,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const selectPlanet = (planetId: string) => {
     if (!user) return;
     const planet = user.planets.find((p) => p.id === planetId);
-    if (planet) {
-      setSelectedPlanet(planet);
+    if (planet && desired.current !== planetId) {
+      desired.current = planetId;
+      switching.current = true;
+      setSwitchingPlanet(true);
+      void fetchUser();
     }
   };
 
@@ -157,6 +199,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         user,
         selectedPlanet,
         isLoading,
+        switchingPlanet,
         isCoreOffline,
         refreshUser: fetchUser,
         selectPlanet,

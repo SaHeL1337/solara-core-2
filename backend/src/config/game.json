@@ -2,6 +2,7 @@
   "gameAdmins": ["user_3FRlFiMM5RDJ3rUe5h0EuD6ojEN"],
   "buildSpeedMultiplier": 1,
   "resourceProductionMultiplier": 1,
+  "licensePrices": [[2,1],[3,10],[5,50],[10,250],[25,1000],[50,3000],[100,8000],[250,30000],[500,80000],[1000,220000]],
   "maxBuildQueue": 3,
   "newPlayerSetup": {
     "flux": 500,

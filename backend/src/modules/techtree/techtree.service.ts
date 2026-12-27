@@ -34,6 +34,7 @@ export class TechtreeService {
     if (!node) throw new Error("Invalid node ID");
 
     return await prisma.$transaction(async (tx: any) => {
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId} FOR UPDATE`;
       const user = await tx.user.findUnique({
         where: { id: userId },
         include: { researchedNodes: true, researchQueue: true },

@@ -4,7 +4,7 @@ import { prisma } from "../../lib/prisma";
 import { describe, it, expect, vi } from "vitest";
 
 describe("GET /api/map/objects", () => {
-  it("shows active fields and recent debris, with Legendaries and regional belts at galaxy zoom", async () => {
+  it("shows active fields and recent debris, with only regional belts at galaxy zoom", async () => {
     for (const [name, x, rarity, age] of [
       ["active", 1, 0, null],
       ["belt", 2, 5, null],
@@ -26,7 +26,7 @@ describe("GET /api/map/objects", () => {
     const system = await request(app).get(url + "system").expect(200);
     expect(system.body.data.map((o: { name: string }) => o.name).sort()).toEqual(["active", "belt", "debris", "legend"]);
     const galaxy = await request(app).get(url + "galaxy").expect(200);
-    expect(galaxy.body.data.map((o: { name: string }) => o.name).sort()).toEqual(["belt", "legend"]);
+    expect(galaxy.body.data.map((o: { name: string }) => o.name).sort()).toEqual(["belt"]);
   });
 
   it("should fetch space objects within the given bounding box", async () => {

@@ -70,7 +70,17 @@ export async function closeSiege(tx: Tx, c: any, reason: string, victory = false
   for (const f of fleets) await sendHome(tx, f);
   if (victory) {
     await ResourceService.sync(p.id, tx);
-    await tx.planet.update({ where: { id: p.id }, data: { ownerId: c.initiatorId } });
+    await tx.planet.update({
+      where: { id: p.id },
+      data: {
+        ownerId: c.initiatorId,
+        tags: { set: [] },
+        planId: null,
+        autoBuild: false,
+        autoShips: false,
+        nextAutomation: null,
+      },
+    });
     await tx.scanReport.deleteMany({ where: { planetId: p.id } });
     for (const s of await tx.planetShip.findMany({ where: { planetId: p.id } }))
       await release(tx, p.id, s.type, s.count);

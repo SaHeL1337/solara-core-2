@@ -37,6 +37,7 @@ export type SpaceObject = {
   y: number;
   size: number;
   owner?: string;
+  housing?: { free: number; capacity: number };
   npc?: { name: string; planets: number };
   planetType?: PlanetType;
   titanium?: number;
@@ -230,11 +231,11 @@ function ObjectPanel({
                 <strong>{scannersAvailable ?? "…"}</strong>
               </div>
             )}
-            {userPlanet && (
+            {userPlanet && object.housing && (
               <div className="intel-row">
                 <span>Population</span>
                 <strong>
-                  {formatNumber(userPlanet.population)} / {formatNumber(userPlanet.populationCapacity)}
+                  {formatNumber(object.housing.free)} / {formatNumber(object.housing.capacity)}
                 </strong>
               </div>
             )}

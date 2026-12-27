@@ -1,6 +1,6 @@
-import {shipArt} from "@/lib/shipArt";
+import { shipArt } from "@/lib/shipArt";
 import WikiLink from "@/wiki/WikiLink";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { useGame } from "@/context/GameContext";
 import { formatNumber } from "@/lib/utils";
 import api from "@/lib/api";
@@ -12,7 +12,9 @@ import {
   Sparkles,
   Plus,
   Trash2,
-  X, ChevronUp, ChevronDown,
+  X,
+  ChevronUp,
+  ChevronDown,
   AlertTriangle,
   ArrowLeft,
   Tag as TagIcon,
@@ -28,16 +30,7 @@ const BUILDING_NAMES: Record<string, string> = {
   GOVERNMENT_BUILDING: "Government Building",
   STORAGE: "Storage",
   TRADING_HUB: "Trading Hub",
-};
-
-const SHIP_NAMES: Record<string, string> = {
-  MINER: "Miner",
-  FIGHTER: "Fighter",
-  CRUISER: "Cruiser",
-  BATTLESHIP: "Battleship",
-  BOMBER: "Bomber",
-  COLONY_SHIP: "Colony Ship",
-  SCANNER: "Scanner Probe",
+  PLANETARY_DEFENSE: "Planetary Defense",
 };
 
 export default function Templates() {
@@ -48,20 +41,15 @@ export default function Templates() {
 
   const isNew = location.pathname.endsWith("/new");
   const isEditing = !!id || isNew;
+  const copyId = isNew ? new URLSearchParams(location.search).get("copy") : null;
 
   // Templates creator states
   const [templateName, setTemplateName] = useState("");
   const [templateTagId, setTemplateTagId] = useState<string | null>(null);
   const [templateBuildings, setTemplateBuildings] = useState<string[]>([]);
-  const [templateShips, setTemplateShips] = useState<Record<string, number>>({
-    MINER: 0,
-    FIGHTER: 0,
-    CRUISER: 0,
-    BATTLESHIP: 0,
-    BOMBER: 0,
-    COLONY_SHIP: 0,
-    SCANNER: 0,
-  });
+  const [templateShips, setTemplateShips] = useState<Record<string, number>>({});
+  const loaded = useRef("");
+  const [extra, setExtra] = useState(1);
 
   // Drag and Drop internal states
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
@@ -71,7 +59,8 @@ export default function Templates() {
   const [shipsConfig, setShipsConfig] = useState<Record<string, any>>({});
 
   useEffect(() => {
-    api.get("/templates/config")
+    api
+      .get("/templates/config")
       .then((res) => {
         setBuildingsConfig(res.data.data.buildings || {});
         setShipsConfig(res.data.data.ships || {});
@@ -81,39 +70,25 @@ export default function Templates() {
       });
   }, []);
 
-  // Hydrate form when ID or isNew path changes
+  const SHIP_NAMES = Object.fromEntries(
+    Object.entries(shipsConfig).map(([k, v]) => [k, String(v.name)]),
+  );
+  // Ignore polling updates while editing an unsaved draft.
   useEffect(() => {
-    if (id && user?.templates) {
-      const match = user.templates.find((t) => t.id === id);
-      if (match) {
-        setTemplateName(match.name);
-        setTemplateTagId(match.tagId);
-        setTemplateBuildings(match.buildings);
-        setTemplateShips({
-          MINER: match.ships.MINER || 0,
-          FIGHTER: match.ships.FIGHTER || 0,
-          CRUISER: match.ships.CRUISER || 0,
-          BATTLESHIP: match.ships.BATTLESHIP || 0,
-          BOMBER: match.ships.BOMBER || 0,
-          COLONY_SHIP: match.ships.COLONY_SHIP || 0,
-          SCANNER: match.ships.SCANNER || 0,
-        });
-      }
-    } else if (isNew) {
-      setTemplateName("");
-      setTemplateTagId(null);
-      setTemplateBuildings([]);
-      setTemplateShips({
-        MINER: 0,
-        FIGHTER: 0,
-        CRUISER: 0,
-        BATTLESHIP: 0,
-        BOMBER: 0,
-        COLONY_SHIP: 0,
-        SCANNER: 0,
-      });
+    if (!isEditing) {
+      loaded.current = "";
+      return;
     }
-  }, [id, isNew, user?.templates]);
+    const key = id || copyId || "new";
+    if (loaded.current === key) return;
+    const match = user?.templates.find((t) => t.id === (id || copyId));
+    if ((!isNew || copyId) && !match) return;
+    loaded.current = key;
+    setTemplateName(match?.name.replace(" (Predefined)", "") ?? "");
+    setTemplateTagId(match?.tagId ?? null);
+    setTemplateBuildings(match?.buildings ?? []);
+    setTemplateShips(match?.ships ?? {});
+  }, [id, copyId, isNew, isEditing, user?.templates]);
 
   // Live client-side simulation trace
   const simulation = useMemo(() => {
@@ -140,53 +115,25 @@ export default function Templates() {
     if (currentLevel >= max) return false;
 
     // Simulate appending this building to the current end
-    const tempSeq = [...templateBuildings, type];
+    const tempSeq = [...templateBuildings, ...Array(Math.min(extra, max - currentLevel)).fill(type)];
     const testSim = simulateTemplate(tempSeq, templateShips, buildingsConfig, shipsConfig);
-    const newStepIndex = tempSeq.length;
-    const hasNewError = testSim.errors.some((err) => err.startsWith(`Step ${newStepIndex}:`));
-    return !hasNewError;
+    return !testSim.errors.some((err) => {
+      const match = /^Step (\d+):/.exec(err);
+      return match && Number(match[1]) > templateBuildings.length;
+    });
   };
 
-  // theoretical limits based on available housing
   const maxShipsPossible = useMemo(() => {
-    if (Object.keys(buildingsConfig).length === 0 || Object.keys(shipsConfig).length === 0) {
-      return {
-        MINER: 0,
-        FIGHTER: 0,
-        CRUISER: 0,
-        BATTLESHIP: 0,
-        BOMBER: 0,
-        COLONY_SHIP: 0,
-        SCANNER: 0,
-      };
-    }
-    // Calculate remaining housing of the template *before* considering already selected ships
-    const testSimEmptyShips = simulateTemplate(templateBuildings, {
-      MINER: 0,
-      FIGHTER: 0,
-      CRUISER: 0,
-      BATTLESHIP: 0,
-      BOMBER: 0,
-      COLONY_SHIP: 0,
-      SCANNER: 0,
-    }, buildingsConfig, shipsConfig);
-
-    const housingSurplus = Math.max(0, testSimEmptyShips.theoreticalRemainingHousing);
-    const shipPopCosts: Record<string, number> = {
-      MINER: shipsConfig.MINER?.cost?.population || 1,
-      FIGHTER: shipsConfig.FIGHTER?.cost?.population || 1,
-      CRUISER: shipsConfig.CRUISER?.cost?.population || 5,
-      BATTLESHIP: shipsConfig.BATTLESHIP?.cost?.population || 20,
-      BOMBER: shipsConfig.BOMBER?.cost?.population || 20,
-      COLONY_SHIP: shipsConfig.COLONY_SHIP?.cost?.population || 50,
-      SCANNER: shipsConfig.SCANNER?.cost?.population || 1,
-    };
-
-    const maxes: Record<string, number> = {};
-    Object.entries(shipPopCosts).forEach(([type, cost]) => {
-      maxes[type] = Math.floor(housingSurplus / cost);
-    });
-    return maxes;
+    const housing = Math.max(
+      0,
+      simulateTemplate(templateBuildings, {}, buildingsConfig, shipsConfig).theoreticalRemainingHousing,
+    );
+    return Object.fromEntries(
+      Object.entries(shipsConfig).map(([type, c]) => [
+        type,
+        Math.floor(housing / Math.max(c.cost.population, 1)),
+      ]),
+    );
   }, [templateBuildings, buildingsConfig, shipsConfig]);
 
   const handleSaveTemplate = async () => {
@@ -247,7 +194,7 @@ export default function Templates() {
 
   const handleDrop = (e: React.DragEvent, targetIndex: number) => {
     e.preventDefault();
-    if (draggedIndex !== null) moveStep(draggedIndex,targetIndex);
+    if (draggedIndex !== null) moveStep(draggedIndex, targetIndex);
     setDraggedIndex(null);
   };
 
@@ -273,11 +220,12 @@ export default function Templates() {
       {/* List Mode */}
       {!isEditing && (
         <>
-          <div className="flex justify-between items-center border-b border-border pb-3">
+          <div className="flex flex-wrap gap-2 justify-between items-center border-b border-border pb-3">
             <h1 className="text-xl font-bold text-foreground tracking-wide uppercase flex items-center gap-2">
               <Wrench className="w-5 h-5 text-primary" />
               Templates
-            <WikiLink topic="management" section="templates"/></h1>
+              <WikiLink topic="management" section="templates" />
+            </h1>
             <button
               onClick={() => navigate("/templates/new")}
               className="flex items-center gap-1 px-3 py-1.5 bg-primary/10 text-primary border border-primary text-[13px] font-bold tracking-normal hover:bg-primary hover:text-primary-foreground transition-all"
@@ -303,7 +251,9 @@ export default function Templates() {
                     <div>
                       <div className="flex justify-between items-start gap-4">
                         <div>
-                          <h4 className="text-sm font-bold text-foreground tracking-normal">{template.name}</h4>
+                          <h4 className="text-sm font-bold text-foreground tracking-normal">
+                            {template.name}
+                          </h4>
                           <div className="flex items-center gap-1.5 mt-1">
                             <TagIcon className="w-3 h-3 text-subtle" />
                             {template.tag ? (
@@ -318,7 +268,9 @@ export default function Templates() {
                                 Tag: {template.tag.name}
                               </span>
                             ) : (
-                              <span className="text-[13px] font-medium text-subtle italic">Not tagged</span>
+                              <span className="text-[13px] font-medium text-subtle italic">
+                                Not tagged
+                              </span>
                             )}
                           </div>
                         </div>
@@ -339,9 +291,12 @@ export default function Templates() {
                             </button>
                           </div>
                         ) : (
-                          <span className="px-2 py-0.5 bg-primary/10 text-primary text-[13px] font-bold tracking-normal border border-primary/20">
-                            Predefined
-                          </span>
+                          <button
+                            onClick={() => navigate("/templates/new?copy=" + template.id)}
+                            className="px-3 py-1 bg-primary/10 text-primary text-sm font-bold border border-primary/20"
+                          >
+                            Customize
+                          </button>
                         )}
                       </div>
 
@@ -361,7 +316,9 @@ export default function Templates() {
                                 alt={type}
                                 className="w-4.5 h-4.5 object-cover"
                               />
-                              <span>{idx + 1}. {BUILDING_NAMES[type] || type}</span>
+                              <span>
+                                {idx + 1}. {BUILDING_NAMES[type] || type}
+                              </span>
                             </span>
                           ))}
                         </div>
@@ -376,7 +333,10 @@ export default function Templates() {
                           {Object.entries(template.ships)
                             .filter(([_, count]) => count > 0)
                             .map(([shipType, count]) => (
-                              <div key={shipType} className="flex items-center gap-1.5 text-[13px] text-muted-foreground uppercase font-bold">
+                              <div
+                                key={shipType}
+                                className="flex items-center gap-1.5 text-[13px] text-muted-foreground uppercase font-bold"
+                              >
                                 <img
                                   src={shipArt(shipType)}
                                   alt={shipType}
@@ -387,7 +347,9 @@ export default function Templates() {
                               </div>
                             ))}
                           {Object.values(template.ships).every((count) => count === 0) && (
-                            <span className="text-[13px] text-subtle font-medium italic">No fleet target</span>
+                            <span className="text-[13px] text-subtle font-medium italic">
+                              No fleet target
+                            </span>
                           )}
                         </div>
                       </div>
@@ -456,12 +418,27 @@ export default function Templates() {
               {/* Building sequence builder */}
               <div className="space-y-3">
                 <div>
-                  <h3 className="text-sm font-bold text-foreground tracking-normal">Construction order</h3>
+                  <h3 className="text-sm font-bold text-foreground tracking-normal">
+                    Construction order
+                  </h3>
                   <p className="text-[13px] text-subtle mt-0.5">
-                    Choose buildings in order. Storage and housing limit what you can add.
+                    Start with housing for workers. Each step raises the target by one level. Existing
+                    and queued levels are skipped.
                   </p>
                 </div>
 
+                <label className="text-sm">
+                  Levels per click{" "}
+                  <select
+                    className="bg-panel border p-1"
+                    value={extra}
+                    onChange={(e) => setExtra(+e.target.value)}
+                  >
+                    {[1, 5, 10].map((n) => (
+                      <option key={n}>{n}</option>
+                    ))}
+                  </select>
+                </label>
                 {/* Available buildings buttons with images, overall levels and conditional greyed-out state */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 min-[1550px]:grid-cols-3 gap-2">
                   {Object.entries(BUILDING_NAMES).map(([type, name]) => {
@@ -472,11 +449,19 @@ export default function Templates() {
                         key={type}
                         type="button"
                         disabled={!canAdd}
-                        onClick={() => setTemplateBuildings((prev) => [...prev, type])}
-                        className={`flex items-center gap-2.5 p-2 bg-panel border text-left transition-colors relative ${canAdd
-                          ? "border-border text-muted-foreground hover:border-primary/45 hover:text-foreground"
-                          : "border-red-950/20 text-subtle cursor-not-allowed opacity-35"
-                          }`}
+                        onClick={() =>
+                          setTemplateBuildings((prev) => [
+                            ...prev,
+                            ...Array(
+                              Math.min(extra, buildingsConfig[type].maxLevel - currentLevel),
+                            ).fill(type),
+                          ])
+                        }
+                        className={`flex items-center gap-2.5 p-2 bg-panel border text-left transition-colors relative ${
+                          canAdd
+                            ? "border-border text-muted-foreground hover:border-primary/45 hover:text-foreground"
+                            : "border-red-950/20 text-subtle cursor-not-allowed opacity-35"
+                        }`}
                       >
                         <div className="w-8 h-8 bg-inset border border-border overflow-hidden shrink-0">
                           <img
@@ -487,13 +472,17 @@ export default function Templates() {
                         </div>
                         <div className="min-w-0 flex-1 flex flex-col justify-center">
                           <div className="flex justify-between items-baseline gap-1.5 w-full">
-                            <span className="text-[13px] font-extrabold tracking-normal truncate">{name}</span>
+                            <span className="text-[13px] font-extrabold tracking-normal truncate">
+                              {name}
+                            </span>
                             <span className="text-[13px] font-mono font-bold text-primary shrink-0 bg-primary/10 px-1 border border-primary/20">
                               {currentLevel}
                             </span>
                           </div>
                           {!canAdd && (
-                            <div className="text-[7px] font-mono text-red-500 uppercase tracking-tight mt-0.5">Blocked</div>
+                            <div className="text-[11px] font-mono text-red-500 uppercase tracking-tight mt-0.5">
+                              Blocked
+                            </div>
                           )}
                         </div>
                       </button>
@@ -504,7 +493,9 @@ export default function Templates() {
                 {/* Selected Buildings Order list (VERTICAL LIST ONLY WITH DRAG AND DROP & IMAGES) */}
                 <div className="bg-inset border border-border p-4">
                   <div className="flex justify-between items-center mb-3">
-                    <span className="text-[13px] font-bold tracking-normal text-subtle">Build order</span>
+                    <span className="text-[13px] font-bold tracking-normal text-subtle">
+                      Build order
+                    </span>
                     {templateBuildings.length > 0 && (
                       <button
                         onClick={() => setTemplateBuildings([])}
@@ -517,7 +508,9 @@ export default function Templates() {
 
                   <div className="space-y-1.5 max-h-[360px] overflow-y-auto pr-1">
                     {templateBuildings.map((type, idx) => {
-                      const occurrences = templateBuildings.slice(0, idx + 1).filter((t) => t === type).length;
+                      const occurrences = templateBuildings
+                        .slice(0, idx + 1)
+                        .filter((t) => t === type).length;
                       return (
                         <div
                           key={idx}
@@ -528,7 +521,9 @@ export default function Templates() {
                           className="flex flex-wrap items-center justify-between p-2.5 bg-card border border-border hover:border-input transition-colors cursor-grab active:cursor-grabbing group select-none"
                         >
                           <div className="flex items-center gap-3 min-w-0">
-                            <span className="text-[13px] text-subtle font-mono font-bold shrink-0">[{idx + 1}]</span>
+                            <span className="text-[13px] text-subtle font-mono font-bold shrink-0">
+                              [{idx + 1}]
+                            </span>
                             <div className="w-8 h-8 bg-inset border border-border overflow-hidden shrink-0">
                               <img
                                 src={`/buildings/${type.toLowerCase()}.webp`}
@@ -546,15 +541,33 @@ export default function Templates() {
                             </div>
                           </div>
                           <div className="flex ml-auto">
-                          <button aria-label="Move step up" disabled={!idx} className="p-2 disabled:opacity-30" onClick={()=>moveStep(idx,idx-1)}><ChevronUp size={18}/></button>
-                          <button aria-label="Move step down" disabled={idx===templateBuildings.length-1} className="p-2 disabled:opacity-30" onClick={()=>moveStep(idx,idx+1)}><ChevronDown size={18}/></button>
-                          <button aria-label="Remove step"
-                            type="button"
-                            onClick={() => setTemplateBuildings((prev) => prev.filter((_, i) => i !== idx))}
-                            className="text-subtle hover:text-red-400 p-1 transition-colors shrink-0"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button></div>
+                            <button
+                              aria-label="Move step up"
+                              disabled={!idx}
+                              className="p-2 disabled:opacity-30"
+                              onClick={() => moveStep(idx, idx - 1)}
+                            >
+                              <ChevronUp size={18} />
+                            </button>
+                            <button
+                              aria-label="Move step down"
+                              disabled={idx === templateBuildings.length - 1}
+                              className="p-2 disabled:opacity-30"
+                              onClick={() => moveStep(idx, idx + 1)}
+                            >
+                              <ChevronDown size={18} />
+                            </button>
+                            <button
+                              aria-label="Remove step"
+                              type="button"
+                              onClick={() =>
+                                setTemplateBuildings((prev) => prev.filter((_, i) => i !== idx))
+                              }
+                              className="text-subtle hover:text-red-400 p-1 transition-colors shrink-0"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
                       );
                     })}
@@ -570,9 +583,9 @@ export default function Templates() {
               {/* Target Fleet */}
               <div className="space-y-3 pt-3 border-t border-border">
                 <div>
-                  <h3 className="text-sm font-bold text-foreground tracking-normal">Target Fleet Garrison</h3>
+                  <h3 className="text-sm font-bold text-foreground tracking-normal">Fleet targets</h3>
                   <p className="text-[13px] text-subtle mt-0.5">
-                    Specify target ship quantities. The diagnostic sidebar on the right will dynamically compute housing updates.
+                    Includes ships at home, on missions and in the queue.
                   </p>
                 </div>
 
@@ -583,7 +596,10 @@ export default function Templates() {
                     const meta = shipsConfig[type] || {};
                     const popCost = meta.cost?.population || 0;
                     return (
-                      <div key={type} className="bg-panel border border-border p-4 flex flex-col justify-between gap-3 shadow-md">
+                      <div
+                        key={type}
+                        className="bg-panel border border-border p-4 flex flex-col justify-between gap-3 shadow-md"
+                      >
                         <div className="flex justify-between items-center gap-3">
                           <div className="flex gap-3 items-center min-w-0">
                             <div className="w-12 h-12 bg-inset border border-border overflow-hidden shrink-0">
@@ -594,7 +610,9 @@ export default function Templates() {
                               />
                             </div>
                             <div className="min-w-0">
-                              <div className="text-sm uppercase font-extrabold tracking-wider text-foreground truncate">{name}</div>
+                              <div className="text-sm uppercase font-extrabold tracking-wider text-foreground truncate">
+                                {name}
+                              </div>
                               <div className="text-[13px] text-subtle mt-0.5">Crew: {popCost}</div>
                             </div>
                           </div>
@@ -641,9 +659,7 @@ export default function Templates() {
                           />
                           <button
                             type="button"
-                            onClick={() =>
-                              setTemplateShips((prev) => ({ ...prev, [type]: count + 1 }))
-                            }
+                            onClick={() => setTemplateShips((prev) => ({ ...prev, [type]: count + 1 }))}
                             className="w-8 h-8 flex items-center justify-center border border-border text-muted-foreground hover:text-primary hover:border-primary transition-colors bg-inset"
                           >
                             +
@@ -654,7 +670,8 @@ export default function Templates() {
                         <div className="text-[13px] flex justify-between items-center border-t border-secondary pt-2">
                           {maxVal > 0 ? (
                             <span className="text-subtle tracking-normal font-semibold">
-                              Surplus Max: <span className="text-emerald-400 font-mono font-bold">+{maxVal}</span>
+                              Surplus Max:{" "}
+                              <span className="text-emerald-400 font-mono font-bold">+{maxVal}</span>
                             </span>
                           ) : (
                             <span className="text-red-400 tracking-normal font-bold">
@@ -674,10 +691,11 @@ export default function Templates() {
                   type="button"
                   onClick={handleSaveTemplate}
                   disabled={!simulation.valid}
-                  className={`flex-1 py-3 text-sm font-bold tracking-normal transition-all ${simulation.valid
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-secondary text-subtle cursor-not-allowed border border-input"
-                    }`}
+                  className={`flex-1 py-3 text-sm font-bold tracking-normal transition-all ${
+                    simulation.valid
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-secondary text-subtle cursor-not-allowed border border-input"
+                  }`}
                 >
                   Save Template
                 </button>
@@ -709,14 +727,21 @@ export default function Templates() {
               {/* Simulation status bar info */}
               <div className="space-y-3 bg-inset border border-border p-4 text-[13px]">
                 <div className="flex justify-between items-center">
-                  <span className="text-subtle uppercase font-bold tracking-wider">Remaining Housing</span>
-                  <span className={`font-mono font-bold ${simulation.theoreticalRemainingHousing >= 0 ? "text-primary" : "text-red-400"
-                    }`}>
+                  <span className="text-subtle uppercase font-bold tracking-wider">
+                    Remaining Housing
+                  </span>
+                  <span
+                    className={`font-mono font-bold ${
+                      simulation.theoreticalRemainingHousing >= 0 ? "text-primary" : "text-red-400"
+                    }`}
+                  >
                     {simulation.theoreticalRemainingHousing.toLocaleString()}
                   </span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-subtle uppercase font-bold tracking-wider">Storage Capacity Achieved</span>
+                  <span className="text-subtle uppercase font-bold tracking-wider">
+                    Storage Capacity Achieved
+                  </span>
                   <span className="text-foreground font-mono font-bold">
                     {(simulation.trace[simulation.trace.length - 1]?.storage || 10000).toLocaleString()}
                   </span>
@@ -747,14 +772,17 @@ export default function Templates() {
                 </span>
                 <div className="max-h-72 overflow-y-auto space-y-1.5 pr-1 font-mono text-[13px]">
                   {simulation.trace.map((step) => {
-                    const isStepError = simulation.errors.some((err) => err.startsWith(`Step ${step.step}:`));
+                    const isStepError = simulation.errors.some((err) =>
+                      err.startsWith(`Step ${step.step}:`),
+                    );
                     return (
                       <div
                         key={step.step}
-                        className={`flex items-center justify-between p-2 border ${isStepError
-                          ? "bg-red-900/10 border-red-500/30 text-red-400"
-                          : "bg-panel border-secondary text-muted-foreground"
-                          }`}
+                        className={`flex items-center justify-between p-2 border ${
+                          isStepError
+                            ? "bg-red-900/10 border-red-500/30 text-red-400"
+                            : "bg-panel border-secondary text-muted-foreground"
+                        }`}
                       >
                         <div className="min-w-0">
                           <span className="text-subtle font-bold mr-1.5">[{step.step}]</span>

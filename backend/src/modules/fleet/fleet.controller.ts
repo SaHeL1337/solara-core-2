@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Request, Response } from "express";
 import { fleetService } from "./fleet.service";
 
@@ -44,6 +45,11 @@ export class FleetController {
 
       const movements = await fleetService.getMovementsForUser(userId);
 
+      // The map and dashboard already share incoming orders through DefenseProvider.
+      if (typeof req.query.version === "string") {
+        const version = createHash("sha256").update(JSON.stringify(movements)).digest("hex");
+        return res.json({ version, data: req.query.version === version ? undefined : movements });
+      }
       res.json({ data: movements, incoming: await fleetService.incoming(userId) });
     } catch (error: any) {
       console.error("Failed to fetch fleet movements:", error);

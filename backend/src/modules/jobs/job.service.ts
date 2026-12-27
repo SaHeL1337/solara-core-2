@@ -1,3 +1,6 @@
+import { returnEmptyFleets } from "./returns";
+import { finishShips, finishBuildings } from "./production";
+import { holdings, lockHoldings, saveStocks } from "../empire/holdings";
 import { affectsProduction } from "../resources/production";
 import { advanceMining, deliver } from "../mining/mining.service";
 import { resolveScan } from "../scans/scan.service";
@@ -6,7 +9,6 @@ import { closeSiege, release, notice, history, sendHome } from "../conquest/sieg
 import { interval, targets, volley, conquestChange, holdingPopulation } from "../conquest/progress";
 import { QueueStatus, FleetMovementStatus, MissionType, SpaceObjectType } from "../../generated/prisma";
 import { prisma } from "../../lib/prisma";
-import { getBuildingConfig } from "../buildings/buildings.config.service";
 
 import { getBuildingLevel } from "../buildings/buildings.service";
 
@@ -17,24 +19,7 @@ import shipConfigJson from "../../config/ships.json";
 
 export class JobService {
   async processCompletedBuildings() {
-    try {
-      // Find buildings that are 'BUILDING' and whose duration has passed
-      // We process them one by one to handle any subsequent queued items properly.
-      const completedQueues = await prisma.buildingQueue.findMany({
-        where: {
-          status: QueueStatus.BUILDING,
-          finishedAt: {
-            lte: new Date(),
-          },
-        },
-      });
-
-      for (const queueItem of completedQueues) {
-        await this.completeBuildingQueue(queueItem.id);
-      }
-    } catch (error) {
-      console.error("Error processing completed buildings:", error);
-    }
+    await finishBuildings();
   }
 
   async processCompletedResearch() {
@@ -56,9 +41,17 @@ export class JobService {
           // Settle elapsed time at the old rate before activating empire-wide bonuses.
           if (affectsProduction(item.nodeId)) {
             const planets = await tx.planet.findMany({
-              where: { ownerId: item.userId }, select: { id: true }, orderBy: { id: "asc" },
+              where: { ownerId: item.userId },
+              select: { id: true },
+              orderBy: { id: "asc" },
             });
-            for (const planet of planets) await ResourceService.sync(planet.id, tx);
+            if (planets.length) {
+              const ids = planets.map((p: { id: string }) => p.id);
+              await lockHoldings(tx, item.userId, ids);
+              const now = new Date();
+              const { rows } = await holdings(item.userId, tx, ids, now);
+              await saveStocks(tx, rows, now);
+            }
           }
           await tx.researchedNode.create({
             data: {
@@ -82,127 +75,7 @@ export class JobService {
   }
 
   async processCompletedShips() {
-    try {
-      // For ships, we process sequentially, one ship at a time based on durationSec.
-      // So if quantity is 5, and 1 has finished, we need to increment completedCount and planetShip count.
-      const buildingShipQueues = await prisma.shipQueue.findMany({
-        where: {
-          status: QueueStatus.BUILDING,
-          startedAt: {
-            not: null,
-          },
-        },
-      });
-
-      for (const queueItem of buildingShipQueues) {
-        await this.checkShipQueueProgress(queueItem.id);
-      }
-    } catch (error) {
-      console.error("Error processing running ships:", error);
-    }
-  }
-
-  private async checkShipQueueProgress(queueId: string) {
-    try {
-      await prisma.$transaction(async (tx: any) => {
-        await tx.$queryRaw`SELECT id FROM "Planet" WHERE id=(SELECT "planetId" FROM "ShipQueue" WHERE id=${queueId}) FOR UPDATE`;
-        const queueItem = await tx.shipQueue.findUnique({
-          where: { id: queueId },
-        });
-
-        if (
-          !queueItem ||
-          queueItem.pausedAt ||
-          queueItem.status !== QueueStatus.BUILDING ||
-          !queueItem.startedAt
-        ) {
-          return;
-        }
-
-        const now = Date.now();
-        const start = queueItem.startedAt.getTime();
-        const elapsedSec = Math.floor((now - start) / 1000);
-
-        if (elapsedSec >= queueItem.durationSec) {
-          // A ship has finished!
-          // Calculate how many ships finished (in case of long intervals)
-          const shipsFinished = Math.floor(elapsedSec / queueItem.durationSec);
-
-          let actualFinished = Math.min(shipsFinished, queueItem.quantity - queueItem.completedCount);
-          if (actualFinished <= 0) return;
-
-          // 1. Upsert PlanetShip
-          await tx.planetShip.upsert({
-            where: {
-              planetId_type: {
-                planetId: queueItem.planetId,
-                type: queueItem.shipType,
-              },
-            },
-            update: {
-              count: { increment: actualFinished },
-            },
-            create: {
-              planetId: queueItem.planetId,
-              type: queueItem.shipType,
-              count: actualFinished,
-            },
-          });
-
-          const newCompletedCount = queueItem.completedCount + actualFinished;
-
-          if (newCompletedCount >= queueItem.quantity) {
-            // Whole queue item is done
-            await tx.shipQueue.update({
-              where: { id: queueId },
-              data: {
-                status: QueueStatus.COMPLETED,
-                completedCount: newCompletedCount,
-              },
-            });
-
-            // Start next pending
-            const nextPending = await tx.shipQueue.findFirst({
-              where: {
-                planetId: queueItem.planetId,
-                status: QueueStatus.PENDING,
-              },
-              orderBy: {
-                position: "asc",
-              },
-            });
-
-            if (nextPending) {
-              // start exactly when the last individual ship finished to avoid losing time
-              const exactCompletionTime = new Date(
-                start + actualFinished * queueItem.durationSec * 1000,
-              );
-              await tx.shipQueue.update({
-                where: { id: nextPending.id },
-                data: {
-                  status: QueueStatus.BUILDING,
-                  startedAt: exactCompletionTime,
-                },
-              });
-            }
-          } else {
-            // Still building the remaining items in this queue batch
-            const exactCompletionTimeForThese = new Date(
-              start + actualFinished * queueItem.durationSec * 1000,
-            );
-            await tx.shipQueue.update({
-              where: { id: queueId },
-              data: {
-                completedCount: newCompletedCount,
-                startedAt: exactCompletionTimeForThese,
-              },
-            });
-          }
-        }
-      });
-    } catch (error) {
-      console.error(`Transaction failed for ship queue ${queueId}:`, error);
-    }
+    await finishShips();
   }
 
   async processFleetMovements() {
@@ -233,6 +106,7 @@ export class JobService {
       }
 
       // 2. Process RETURNING fleets that have arrived back home
+      await returnEmptyFleets(new Date());
       const returningFleets = await (prisma as any).fleetMovement.findMany({
         where: {
           status: FleetMovementStatus.RETURNING,
@@ -246,86 +120,6 @@ export class JobService {
       }
     } catch (error) {
       console.error("Error processing fleet movements:", error);
-    }
-  }
-
-  private async completeBuildingQueue(queueId: string) {
-    try {
-      // Use a transaction to ensure atomic updates
-      await prisma.$transaction(async (tx: any) => {
-        // 1. Fetch the queue item to ensure it's still BUILDING
-        const queueItem = await tx.buildingQueue.findUnique({
-          where: { id: queueId },
-        });
-
-        if (!queueItem || queueItem.status !== QueueStatus.BUILDING) {
-          return; // Already processed
-        }
-
-        // 2. Mark this item as COMPLETED
-        await tx.buildingQueue.update({
-          where: { id: queueId },
-          data: { status: QueueStatus.COMPLETED },
-        });
-
-        if (["TITANIUM_MINE", "SILICATE_MINE", "ISOTOPE_COLLECTOR", "STORAGE"].includes(queueItem.buildingType)) {
-          await ResourceService.sync(queueItem.planetId, tx);
-        }
-
-        // 3. Upsert the PlanetBuilding level
-        await tx.planetBuilding.upsert({
-          where: {
-            planetId_type: {
-              planetId: queueItem.planetId,
-              type: queueItem.buildingType,
-            },
-          },
-          update: {
-            level: queueItem.targetLevel,
-          },
-          create: {
-            planetId: queueItem.planetId,
-            type: queueItem.buildingType,
-            level: queueItem.targetLevel,
-          },
-        });
-
-        // 4. Update Population and Capacity if HOUSING_BLOCK
-        if (queueItem.buildingType === "HOUSING_BLOCK") {
-          const config = getBuildingConfig(
-            "HOUSING_BLOCK",
-            queueItem.targetLevel - 1,
-            queueItem.targetLevel,
-          );
-          const capacityIncrease = config.productionIncrease || 0;
-          if (capacityIncrease > 0) {
-            await tx.planet.update({
-              where: { id: queueItem.planetId },
-              data: {
-                populationCapacity: { increment: capacityIncrease },
-                population: { increment: capacityIncrease },
-              },
-            });
-          }
-        }
-
-        // 5. Update Storage Capacity if STORAGE
-        if (queueItem.buildingType === "STORAGE") {
-          const config = getBuildingConfig("STORAGE", queueItem.targetLevel - 1, queueItem.targetLevel);
-          const capacityIncrease = config.productionIncrease || 0;
-          if (capacityIncrease > 0) {
-            await tx.planet.update({
-              where: { id: queueItem.planetId },
-              data: {
-                storageCapacity: { increment: capacityIncrease },
-              },
-            });
-          }
-        }
-      });
-      console.log(`Successfully processed completion for queue ${queueId}`);
-    } catch (error) {
-      console.error(`Transaction failed for queue ${queueId}:`, error);
     }
   }
 
@@ -406,18 +200,21 @@ export class JobService {
   private async planetArrival(tx: any, fleet: any) {
     const { id, userId, targetId, missionType } = fleet;
     if (!targetId) return;
+    // Reinforcing a siege or guarding a quiet colony does not fight visitors.
+    // Avoid loading every previous wing again for each new arrival.
+    const needsVisitors = missionType !== "HOLD" && !(missionType === "SUPPORT" && !fleet.siegeId);
     const target = await tx.spaceObject.findUnique({
       where: { id: targetId },
       include: {
         planet: { include: { ships: true } },
         conquest: { where: { isActive: true } },
-        incomingFleets: { where: { status: "HOLDING" }, include: { ships: true } },
+        incomingFleets: needsVisitors && { where: { status: "HOLDING" }, include: { ships: true } },
       },
     });
     if (!target?.planet) return;
     const p = target.planet,
       c = target.conquest,
-      visitors = target.incomingFleets;
+      visitors = target.incomingFleets ?? [];
     const own = p.ownerId === userId;
     if (
       (fleet.targetOwner && fleet.targetOwner !== p.ownerId) ||
@@ -654,7 +451,12 @@ export class JobService {
             lootedResources,
           }),
           category: MessageCategory.ATTACK,
-          tags: ["attack", "combat", attackerWon ? "victory" : "defeat", ...(!isAttacker?["defense"]:[])],
+          tags: [
+            "attack",
+            "combat",
+            attackerWon ? "victory" : "defeat",
+            ...(!isAttacker ? ["defense"] : []),
+          ],
         },
       });
     }

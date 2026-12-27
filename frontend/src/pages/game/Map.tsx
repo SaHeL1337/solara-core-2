@@ -411,13 +411,15 @@ export default function GalaxyMap() {
 
   // Share one movement snapshot between the map, the activity list and the routes.
   const previous = useRef<Movement[]>([]);
+  const movementVersion = useRef("initial");
   useEffect(() => {
     let cancelled = false;
     let timer: number;
     const fetchMovements = async () => {
       try {
-        const { data } = await api.get("/fleet/movements");
-        if (cancelled) return;
+        const { data } = await api.get("/fleet/movements", { params: { version: movementVersion.current } });
+        if (cancelled || !data.data) return;
+        movementVersion.current = data.version;
         const list: Movement[] = Array.isArray(data.data) ? data.data : data.data.active || [];
         const statuses = new Map(list.map((m) => [m.id, m.status]));
         if (previous.current.some((m) => statuses.get(m.id) !== m.status))

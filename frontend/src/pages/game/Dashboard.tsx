@@ -4,7 +4,7 @@ import { useProduction } from "./useProduction";
 import { duration } from "./Mining";
 import { type ActiveConquest, conquestRole, outcome, timeLeft } from "./conquest";
 import "./conquest.css";
-import { lazy, Suspense, useState, useEffect, useCallback, useMemo } from "react";
+import { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { buildingArt } from "@/lib/buildingArt";
@@ -93,6 +93,9 @@ export default function Dashboard() {
   const [missionFilter, setMissionFilter] = useState<MissionFilter>("ALL");
   const [directionFilter, setDirectionFilter] = useState<DirectionFilter>("ALL");
   const [fleetExpanded, setFleetExpanded] = useState(false);
+  const [fleetPage, setFleetPage] = useState(0);
+  const movementVersion = useRef("initial");
+  const loadingMovements = useRef(false);
 
   // Activity feed state
   const [buildingQueue, setBuildingQueue] = useState<any[]>([]);
@@ -103,12 +106,20 @@ export default function Dashboard() {
   const [now, setNow] = useState(Date.now());
 
   const fetchDashboardData = useCallback(async () => {
+    if (loadingMovements.current) return;
+    loadingMovements.current = true;
     try {
-      const { data } = await api.get("/fleet/movements");
-      setMovements(data.data || []);
+      const { data } = await api.get("/fleet/movements", {
+        params: { version: movementVersion.current },
+      });
+      if (data.data) {
+        movementVersion.current = data.version;
+        setMovements(data.data);
+      }
     } catch (err) {
       console.error("Failed to fetch dashboard data", err);
     } finally {
+      loadingMovements.current = false;
       setIsLoading(false);
     }
   }, []);
@@ -194,8 +205,12 @@ export default function Dashboard() {
     return items;
   }, [movements, activeConquests, missionFilter, directionFilter]);
 
+  useEffect(() => setFleetPage(0), [missionFilter, directionFilter, fleetExpanded]);
+  const pageSize = 25;
+  const pages = Math.ceil(combinedOperations.length / pageSize);
+  const page = Math.max(0, Math.min(fleetPage, pages - 1));
   const visibleOperations = fleetExpanded
-    ? combinedOperations
+    ? combinedOperations.slice(page * pageSize, (page + 1) * pageSize)
     : combinedOperations.slice(0, FLEET_COLLAPSED_COUNT);
   const hiddenCount = combinedOperations.length - visibleOperations.length;
 
@@ -357,6 +372,23 @@ export default function Dashboard() {
                   )}
                 </div>
 
+                {fleetExpanded && pages > 1 && (
+                  <div className="flex items-center justify-between p-3">
+                    <button className="control" disabled={!page} onClick={() => setFleetPage(page - 1)}>
+                      Previous
+                    </button>
+                    <span>
+                      {page + 1} / {pages}
+                    </span>
+                    <button
+                      className="control"
+                      disabled={page + 1 >= pages}
+                      onClick={() => setFleetPage(page + 1)}
+                    >
+                      Next
+                    </button>
+                  </div>
+                )}
                 {combinedOperations.length > FLEET_COLLAPSED_COUNT && (
                   <button
                     onClick={() => setFleetExpanded(!fleetExpanded)}
@@ -448,7 +480,9 @@ function ProductionPanel({ planet, now }: { planet: Planet; now: number }) {
                         <dt>
                           {label} <span className="text-muted-foreground">{signedRate(percent)}%</span>
                         </dt>
-                        <dd className={amount < 0 ? "text-red-400" : "text-chart-4"}>{signedRate(amount)}</dd>
+                        <dd className={amount < 0 ? "text-red-400" : "text-chart-4"}>
+                          {signedRate(amount)}
+                        </dd>
                       </div>
                     ))}
                     <div className="border-t pt-2 font-semibold">
@@ -458,7 +492,9 @@ function ProductionPanel({ planet, now }: { planet: Planet; now: number }) {
                   </dl>
                 )}
                 {rate > 0 && full && (
-                  <p className="text-primary">Storage full · Spend {key} or upgrade Storage to collect more.</p>
+                  <p className="text-primary">
+                    Storage full · Spend {key} or upgrade Storage to collect more.
+                  </p>
                 )}
               </div>
             )}

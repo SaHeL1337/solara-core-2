@@ -115,6 +115,9 @@ export const getObjectsInBounds = async (req: Request, res: Response) => {
         size: mappedType === "planet" ? 1.5 : 1,
         planetType: obj.planet?.planetType,
         owner: obj.planet?.ownerId,
+        housing: obj.planet && obj.planet.ownerId === userId
+          ? { free: obj.planet.population, capacity: obj.planet.populationCapacity }
+          : undefined,
         npc: obj.planet?.owner.isNpc
           ? { name: obj.planet.owner.displayName, planets: obj.planet.owner._count.planets }
           : undefined,

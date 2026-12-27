@@ -4,7 +4,7 @@ Select a planet on the map. **Colonize** settles an uninhabited world. **Conquer
 
 ## Starting a siege
 
-Send exactly one Colony Ship. It stays behind your warships during the [opening battle](combat.md). Victory consumes it to establish a foothold. Defeat destroys the entire fleet. Withdrawing later does not refund it.
+Reserve one free [colony license](management.md#colony-licenses) and send exactly one Colony Ship. It stays behind your warships during the [opening battle](combat.md). Victory consumes it to establish a foothold. Defeat destroys the entire fleet. Withdrawing later does not refund it.
 
 Even an uninhabited world can have defenders. [Scan](scanning.md) for a garrison first. **Suggest fleet** keeps at least one fifth of each warship class home. Estimates use your last known garrison. New arrivals and temporary guards can surprise you.
 

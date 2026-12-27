@@ -1,3 +1,4 @@
+import { automate } from "./modules/empire/orders";
 import { initializeFieldTimers } from "./modules/mining/mining.service";
 import { fastRespawn, maintainFields } from "./modules/mining/spawn";
 import { advanceRifts, spawnRifts } from "./modules/rifts/events";
@@ -8,9 +9,24 @@ const POLL_INTERVAL_MS = 5000;
 async function startWorker() {
   console.log("Starting background worker...");
 
-  await initializeFieldTimers().catch(error => console.error("Asteroid timer initialization failed", error));
+  await initializeFieldTimers().catch((error) =>
+    console.error("Asteroid timer initialization failed", error),
+  );
   let nextFieldCheck = 0;
   let nextSpawnCheck = 0;
+  // Keep economic batches independent from combat and mining ticks.
+  let automating = false;
+  setInterval(async () => {
+    if (automating) return;
+    automating = true;
+    try {
+      await automate();
+    } catch (e) {
+      console.error("Administration failed", e);
+    } finally {
+      automating = false;
+    }
+  }, 5000);
   let running = false;
   setInterval(async () => {
     if (running) return;

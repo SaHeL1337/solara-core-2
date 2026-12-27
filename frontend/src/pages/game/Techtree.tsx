@@ -200,6 +200,11 @@ export default function Techtree() {
   }
   const selected = selectedNodeId && nodes[selectedNodeId];
   const art: Record<string, string> = {
+    PLANNING: "buildings/government_building",
+    AUTO_BUILD: "buildings/storage",
+    AUTO_SHIPS: "buildings/shipyard",
+    REGIONAL: "buildings/trading_hub",
+    LOGISTICS: "ships/battleship",
     EXCAVATION: "ships/miner",
     COMPRESSION: "buildings/storage",
     ANALYSIS: "buildings/isotope_collector",

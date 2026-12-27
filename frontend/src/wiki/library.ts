@@ -89,10 +89,10 @@ const topics = [
   [
     "Empire",
     "management",
-    "Organizing colonies and reports",
+    "Colony licenses, bulk orders and automation",
     "assets/map/planet_4.svg",
     "/planets",
-    "management messages",
+    "management messages groups plans expansion licenses administration logistics",
   ],
   [
     "Empire",

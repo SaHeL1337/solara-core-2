@@ -17,3 +17,9 @@ Distance is the straight line between coordinates. Divide it by the slowest ship
 ## Rift operations
 
 **Join operation** stations warships at a [wormhole](wormholes.md). They contribute until you recall them, the operation succeeds or the rift expires. Recall brings back all your fleets assigned to that rift.
+
+## Multiple origins
+
+Choose a planet and an attack, guard, reinforcement or relief mission. Open **Plan from multiple planets** to select origins by group and travel time. Select one origin, the current page or every match across pages. Percentages apply to each available warship type, with a minimum of one ship per type. Edit counts before dispatch. Ships from different planets fight separately and return to their own homes. If a reviewed fleet is unavailable, the whole launch is canceled.
+
+Advanced Logistics lets faster fleets match the slowest flight for a shared arrival. The longer flight time applies on both legs. Arriving together never combines fleets into one battle.

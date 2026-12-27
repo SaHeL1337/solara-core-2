@@ -19,7 +19,7 @@ it("mixes small colonies and regional empires across systems", () => {
   expect(plan.some((p) => p.ids.length >= 10)).toBe(true);
 });
 it("seeds once, skips human holdings, missions and settlements, and uses player conquest rules", async () => {
-  await prisma.user.createMany({ data: [{ id: "SYSTEM" }, { id: "human" }] });
+  await prisma.user.createMany({ data: [{ id: "SYSTEM" }, { id: "human", colonyLicenses: 3 }] });
   for (let i = 0; i < 10; i++) {
     await prisma.spaceObject.create({
       data: {

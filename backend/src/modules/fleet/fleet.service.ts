@@ -1,3 +1,4 @@
+import { licenses } from "../empire/licenses";
 import { holdingPopulation, minimum } from "../conquest/progress";
 import { miningOrder } from "../mining/mining.service";
 import { isMode, modes } from "../scans/rules";
@@ -123,6 +124,11 @@ export class FleetService {
           if (ships.COLONY_SHIP !== 1) throw new Error("Send exactly one Colony Ship.");
           if (owner !== "SYSTEM" && holdingPopulation([{ ships: units }]) < minimum)
             throw new Error("Send at least 10 military strength.");
+          await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId} FOR UPDATE`;
+          if (!(await licenses(userId, tx)).free)
+            throw new Error(
+              "No free colony license. Purchase one in Empire or wait for a reservation to clear.",
+            );
         }
       }
 
@@ -246,7 +252,7 @@ export class FleetService {
     });
   }
   async getMovementsForUser(userId: string) {
-    return await (prisma as any).fleetMovement.findMany({
+    return prisma.fleetMovement.findMany({
       where: {
         userId,
         status: {
@@ -259,12 +265,12 @@ export class FleetService {
         },
       },
       include: {
-        origin: true,
+        origin: { select: { id: true, name: true, x: true, y: true, type: true } },
         target: { select: { id: true, name: true, x: true, y: true, type: true } },
-        ships: true,
-        resources: true,
+        ships: { select: { type: true, count: true }, orderBy: { type: "asc" } },
+        resources: { select: { type: true, amount: true }, orderBy: { type: "asc" } },
       },
-      orderBy: { arrivalTime: "asc" },
+      orderBy: [{ arrivalTime: "asc" }, { id: "asc" }],
     });
   }
 }

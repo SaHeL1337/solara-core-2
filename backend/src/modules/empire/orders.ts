@@ -1,0 +1,273 @@
+import { Prisma } from "../../generated/prisma";
+import { prisma } from "../../lib/prisma";
+import { maxBuildQueue } from "../../config/game.json";
+import buildings from "../../config/buildings.json";
+import ships from "../../config/ships.json";
+import { getBuildingConfig } from "../buildings/buildings.config.service";
+import { getShipConfig } from "../ships/ships.config.service";
+import { materials } from "../mining/rules";
+import { getTemplates } from "../templates/templates.service";
+import { holdings, lockHoldings, saveStocks, type World } from "./holdings";
+
+export type Plan = {
+  id: string;
+  name: string;
+  tagId: string | null;
+  buildings: string[];
+  ships: Record<string, number>;
+};
+export function assignment(p: World, plans: Plan[]) {
+  if (p.planId) return plans.find((t) => t.id === p.planId);
+  const matches = plans.filter((t) => t.tagId && p.tagIds.includes(t.tagId));
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+function nextUpgrade(p: World, plan: Plan) {
+  const level = { ...p.buildings };
+  for (const item of p.construction) level[item.type] = item.level;
+  const seen: Record<string, number> = {};
+  return plan.buildings.find((type) => {
+    seen[type] = (seen[type] || 0) + 1;
+    return seen[type] > (level[type] || 0);
+  });
+}
+
+export type Action =
+  | { kind: "upgrade"; type: string }
+  | { kind: "ship"; type: string; quantity: number }
+  | { kind: "next" | "fill" | "rebuild" | "auto" };
+const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
+export async function order(
+  userId: string,
+  ids: string[],
+  action: Action,
+  preview = false,
+  expected?: Record<string, { queued: string[]; ships: Record<string, number> }>,
+) {
+  return prisma.$transaction(
+    async (tx) => {
+      if (!preview) await lockHoldings(tx, userId, ids);
+      const now = new Date();
+      const { rows, owner } = await holdings(userId, tx, ids, now);
+      const solo = action.kind === "upgrade" || action.kind === "ship";
+      const plans = solo ? [] : await getTemplates(userId, tx);
+      const tech = new Set(owner.researchedNodes.map((n) => n.nodeId));
+      if (action.kind === "fill" && !tech.has("PLANNING"))
+        throw new Error("Research Construction Planning first.");
+      const auto = action.kind === "auto";
+      const builds: Prisma.BuildingQueueCreateManyInput[] = [];
+      const batches: Prisma.ShipQueueCreateManyInput[] = [];
+      const changed: World[] = [];
+      let flux = 0;
+      const result = rows.map((p) => {
+        const plan = assignment(p, plans);
+        const notes: string[] = [];
+        const queued: string[] = [];
+        const before = { ...p };
+        const approved = expected?.[p.id];
+        const quantities: Record<string, number> = {};
+        const fail = (msg: string) => {
+          notes.push(msg);
+          return false;
+        };
+        function spend(
+          cost: { titanium: number; silicate: number; isotope: number; population?: number },
+          n: number,
+        ) {
+          if (p.population < (cost.population || 0) * n) return fail("Housing full");
+          for (const k of materials) if (p[k] < cost[k] * n) return fail("Not enough " + k);
+          for (const k of materials) p[k] -= cost[k] * n;
+          p.population -= (cost.population || 0) * n;
+          return true;
+        }
+        function build(type: string) {
+          if (!own(buildings, type)) return fail("Unknown building");
+          if (p.construction.length >= maxBuildQueue)
+            return fail(`Queue is full (max ${maxBuildQueue} buildings)`);
+          const current = p.buildings[type] || 0;
+          const level = current + 1 + p.construction.filter((b) => b.type === type).length;
+          const config = getBuildingConfig(type, current, level);
+          if (level > config.maxLevel) return fail("Max level reached");
+          if (config.requiredTech?.some((t) => !tech.has(t)))
+            return fail("Missing research for " + config.name);
+          const cost = config.cost;
+          if (auto && cost.flux) return fail("Manual Flux order required");
+          if (!spend(cost, 1)) return false;
+          flux += cost.flux;
+          const prev = p.construction[p.construction.length - 1];
+          const start = Math.max(+now, prev?.finish ?? 0);
+          const finish = start + config.buildTimeInSeconds * 1000;
+          const position = (prev?.position ?? -1) + 1;
+          p.construction.push({ type, level, finish, position });
+          builds.push({
+            planetId: p.id,
+            buildingType: type,
+            targetLevel: level,
+            costFlux: cost.flux,
+            costTitanium: cost.titanium,
+            costSilicate: cost.silicate,
+            costIsotope: cost.isotope,
+            durationSec: config.buildTimeInSeconds,
+            position,
+            status: "BUILDING",
+            startedAt: new Date(start),
+            finishedAt: new Date(finish),
+          });
+          queued.push(config.name + " " + level);
+          return true;
+        }
+        function train(type: string, target: number, exact: boolean) {
+          if (!own(ships, type) || !Number.isSafeInteger(target) || target < 1)
+            return fail("Invalid ship or quantity");
+          const missing = exact
+            ? target
+            : target - (p.home[type] || 0) - (p.away[type] || 0) - (p.pending[type] || 0);
+          if (missing <= 0) return;
+          if (p.siege) return fail("Shipyard paused during siege");
+          const yard = p.buildings.SHIPYARD || 0;
+          const config = getShipConfig(type, yard);
+          if (config.allowedClasses && !config.allowedClasses.includes(owner.playerClass || ""))
+            return fail("Class restricted · " + config.name);
+          if (config.requiredTech?.some((t) => !tech.has(t)))
+            return fail("Missing research for " + config.name);
+          if (yard < (config.requirements.SHIPYARD || 0)) return fail("Shipyard level too low");
+          const cost = config.cost;
+          // A stockpile may grow while the player studies the preview. Never
+          // spend the new materials on extra ships or newly affordable steps.
+          const limit = approved ? (approved.ships?.[type] ?? 0) : missing;
+          if (!Number.isSafeInteger(limit) || limit < 1) return;
+          let n = Math.min(missing, limit);
+          if (!exact) {
+            for (const k of [...materials, "population"] as const)
+              if (cost[k]) n = Math.min(n, Math.floor(p[k] / cost[k]!));
+            if (!n)
+              return fail(
+                p.population < (cost.population || 0) ? "Housing full" : "Insufficient resources",
+              );
+          }
+          if (!spend(cost, n)) return;
+          if (n < missing) fail("Partial rebuild");
+          const position = ++p.yardPosition;
+          batches.push({
+            planetId: p.id,
+            shipType: type,
+            quantity: n,
+            costTitanium: cost.titanium * n,
+            costSilicate: cost.silicate * n,
+            costIsotope: cost.isotope * n,
+            durationSec: config.buildTimeInSeconds,
+            position,
+            status: position ? "PENDING" : "BUILDING",
+            startedAt: position ? null : now,
+          });
+          quantities[type] = n;
+          queued.push(config.name + " ×" + n);
+        }
+
+        if (action.kind === "upgrade") build(action.type);
+        else if (action.kind === "ship") train(action.type, action.quantity, true);
+        else if (!plan) fail("Assign one template");
+        else {
+          if (
+            action.kind === "next" ||
+            action.kind === "fill" ||
+            (auto && p.autoBuild && tech.has("AUTO_BUILD"))
+          ) {
+            do {
+              if (approved && queued.length >= approved.queued?.length) break;
+              const type = nextUpgrade(p, plan);
+              if (!type) {
+                if (!queued.length) fail("Construction complete");
+                break;
+              }
+              if (!build(type)) break;
+            } while (action.kind !== "next" && p.construction.length < maxBuildQueue);
+          }
+          if (action.kind === "rebuild" || (auto && p.autoShips && tech.has("AUTO_SHIPS"))) {
+            for (const [type, count] of Object.entries(plan.ships))
+              if (count > 0) train(type, count, false);
+          }
+        }
+        if (queued.length) changed.push(p);
+        else if (!notes.length) fail("Fleet at target");
+        return {
+          id: p.id,
+          name: p.name,
+          queued,
+          ships: quantities,
+          notes: [...new Set(notes)],
+          cost: materials.map((k) => before[k] - p[k]),
+          crew: before.population - p.population,
+        };
+      });
+      if (
+        !preview &&
+        expected &&
+        result.some((r) => JSON.stringify(r.queued) !== JSON.stringify(expected[r.id]?.queued))
+      )
+        throw new Error("Queues or resources changed. Close this preview and review fresh orders.");
+      if (!preview) {
+        if (flux) {
+          if (
+            !(
+              await tx.user.updateMany({
+                where: { id: userId, flux: { gte: flux } },
+                data: { flux: { decrement: flux } },
+              })
+            ).count
+          )
+            throw new Error("Not enough Flux");
+        }
+        await saveStocks(tx, changed, now);
+        if (changed.length) {
+          const population = JSON.stringify(changed.map(({ id, population }) => ({ id, population })));
+          await tx.$executeRaw`UPDATE "Planet" p SET population=r.population FROM jsonb_to_recordset(${population}::jsonb) r(id text,population int) WHERE p.id=r.id`;
+        }
+        if (auto)
+          await tx.planet.updateMany({
+            where: { id: { in: ids }, ownerId: userId, OR: [{ autoBuild: true }, { autoShips: true }] },
+            data: { nextAutomation: new Date(+now + 60000) },
+          });
+      }
+      if (solo && !preview && !changed.length)
+        throw new Error(result[0]?.notes[0] || "Planet not available");
+      const single = solo && !preview && ids.length === 1;
+      const item = single
+        ? builds.length
+          ? await tx.buildingQueue.create({ data: builds[0] })
+          : await tx.shipQueue.create({ data: batches[0] })
+        : undefined;
+      if (!preview && !single) {
+        if (builds.length) await tx.buildingQueue.createMany({ data: builds });
+        if (batches.length) await tx.shipQueue.createMany({ data: batches });
+      }
+      return { result, item, flux };
+    },
+    { timeout: 20000 },
+  );
+}
+
+export async function automate() {
+  const due = await prisma.planet.findMany({
+    where: { nextAutomation: { lte: new Date() } },
+    select: { id: true, ownerId: true },
+    orderBy: [{ nextAutomation: "asc" }, { id: "asc" }],
+    take: 150,
+  });
+  const groups = new Map<string, string[]>();
+  for (const p of due) {
+    if (!groups.has(p.ownerId)) groups.set(p.ownerId, []);
+    groups.get(p.ownerId)!.push(p.id);
+  }
+  for (const [userId, ids] of groups) {
+    try {
+      await order(userId, ids, { kind: "auto" });
+    } catch (e) {
+      console.error("Automation deferred", e);
+      await prisma.planet.updateMany({
+        where: { ownerId: userId, id: { in: ids }, nextAutomation: { lte: new Date() } },
+        data: { nextAutomation: new Date(Date.now() + 60000) },
+      });
+    }
+  }
+}

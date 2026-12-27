@@ -19,14 +19,14 @@ export interface PredefinedTemplate {
   isPredefined: boolean;
 }
 
-const PREDEFINED_TEMPLATES: PredefinedTemplate[] = [
+export const PREDEFINED_TEMPLATES: PredefinedTemplate[] = [
   {
     id: "predefined-basic-outpost",
     name: "Basic Outpost (Predefined)",
     buildings: [
+      "HOUSING_BLOCK",
       "TITANIUM_MINE",
       "SILICATE_MINE",
-      "HOUSING_BLOCK",
       "TITANIUM_MINE",
       "ISOTOPE_COLLECTOR",
       "HOUSING_BLOCK",
@@ -43,9 +43,9 @@ const PREDEFINED_TEMPLATES: PredefinedTemplate[] = [
     id: "predefined-industrial-core",
     name: "Industrial Core (Predefined)",
     buildings: [
+      "HOUSING_BLOCK",
       "TITANIUM_MINE",
       "SILICATE_MINE",
-      "HOUSING_BLOCK",
       "TITANIUM_MINE",
       "SILICATE_MINE",
       "STORAGE",
@@ -84,6 +84,14 @@ export const simulateTemplate = (buildings: string[], ships: Record<string, numb
 
   const buildingLevels: Record<string, number> = {};
 
+  if (
+    !Array.isArray(buildings) ||
+    buildings.length > 1000 ||
+    !ships ||
+    typeof ships !== "object" ||
+    Array.isArray(ships)
+  )
+    throw new Error("Invalid template");
   // 1. Simulate Buildings Step-by-Step
   buildings.forEach((type, idx) => {
     const nextLevel = (buildingLevels[type] || 0) + 1;
@@ -91,20 +99,21 @@ export const simulateTemplate = (buildings: string[], ships: Record<string, numb
 
     try {
       const config = getBuildingConfig(type, nextLevel - 1, nextLevel);
+      if (nextLevel > config.maxLevel) errors.push("Maximum level exceeded for " + config.name);
       const { cost, productionIncrease } = config;
 
       // Check storage
       const maxCost = Math.max(cost.titanium, cost.silicate, cost.isotope);
       if (maxCost > storageCapacity) {
         errors.push(
-          `Step ${idx + 1}: ${config.name} L${nextLevel} cost (${maxCost.toLocaleString()} resources) exceeds storage capacity (${storageCapacity.toLocaleString()})`
+          `Step ${idx + 1}: ${config.name} L${nextLevel} cost (${maxCost.toLocaleString()} resources) exceeds storage capacity (${storageCapacity.toLocaleString()})`,
         );
       }
 
       // Check population
       if (currentPopulation + cost.population > populationCapacity) {
         errors.push(
-          `Step ${idx + 1}: ${config.name} L${nextLevel} requires ${cost.population} workforce. Housing is full (${currentPopulation}/${populationCapacity})`
+          `Step ${idx + 1}: ${config.name} L${nextLevel} requires ${cost.population} workforce. Housing is full (${currentPopulation}/${populationCapacity})`,
         );
       }
 
@@ -137,7 +146,8 @@ export const simulateTemplate = (buildings: string[], ships: Record<string, numb
   // 2. Simulate Ships Requirements & Housing
   let totalShipPopulation = 0;
   Object.entries(ships).forEach(([shipType, count]) => {
-    if (count <= 0) return;
+    if (!Number.isSafeInteger(count) || count < 0) throw new Error("Invalid fleet target");
+    if (count === 0) return;
 
     const shipInfo = (shipConfigJson as Record<string, any>)[shipType];
     if (!shipInfo) {
@@ -149,7 +159,7 @@ export const simulateTemplate = (buildings: string[], ships: Record<string, numb
     const reqShipyard = shipInfo.requirements?.SHIPYARD || 0;
     if (shipyardLevel < reqShipyard) {
       errors.push(
-        `Required shipyard level ${reqShipyard} for ${shipInfo.name} but only level ${shipyardLevel} is built`
+        `Required shipyard level ${reqShipyard} for ${shipInfo.name} but only level ${shipyardLevel} is built`,
       );
     }
 
@@ -162,17 +172,19 @@ export const simulateTemplate = (buildings: string[], ships: Record<string, numb
     errors.push(
       `Target ships require ${totalShipPopulation} housing, but only ${
         populationCapacity - currentPopulation
-      } available`
+      } available`,
     );
   }
 
   trace.push({
     step: buildings.length + 1,
     type: "SHIPS",
-    description: `Construct target ships (${Object.entries(ships)
-      .filter(([_, count]) => count > 0)
-      .map(([type, count]) => `${type} x${count}`)
-      .join(", ") || "None"})`,
+    description: `Construct target ships (${
+      Object.entries(ships)
+        .filter(([_, count]) => count > 0)
+        .map(([type, count]) => `${type} x${count}`)
+        .join(", ") || "None"
+    })`,
     housingLeft: populationCapacity - currentPopulation - totalShipPopulation,
     storage: storageCapacity,
   });
@@ -185,8 +197,11 @@ export const simulateTemplate = (buildings: string[], ships: Record<string, numb
   };
 };
 
-export const getTemplates = async (userId: string) => {
-  const customTemplates = await prisma.planetTemplate.findMany({
+export const getTemplates = async (
+  userId: string,
+  tx: import("../../generated/prisma").Prisma.TransactionClient = prisma,
+) => {
+  const customTemplates = await tx.planetTemplate.findMany({
     where: { userId },
     include: { tag: true },
   });
@@ -209,7 +224,7 @@ export const createTemplate = async (
   name: string,
   buildings: string[],
   ships: Record<string, number>,
-  tagId?: string | null
+  tagId?: string | null,
 ) => {
   const trimmedName = name.trim();
   if (trimmedName.length < 1 || trimmedName.length > 50) {
@@ -223,6 +238,8 @@ export const createTemplate = async (
   }
 
   const cleanTagId = tagId || null;
+  if (cleanTagId && !(await prisma.tag.count({ where: { id: cleanTagId, userId } })))
+    throw new Error("Unknown tag");
 
   return await prisma.planetTemplate.create({
     data: {
@@ -242,7 +259,7 @@ export const updateTemplate = async (
   name: string,
   buildings: string[],
   ships: Record<string, number>,
-  tagId?: string | null
+  tagId?: string | null,
 ) => {
   const trimmedName = name.trim();
   if (trimmedName.length < 1 || trimmedName.length > 50) {
@@ -265,6 +282,8 @@ export const updateTemplate = async (
   }
 
   const cleanTagId = tagId || null;
+  if (cleanTagId && !(await prisma.tag.count({ where: { id: cleanTagId, userId } })))
+    throw new Error("Unknown tag");
 
   return await prisma.planetTemplate.update({
     where: { id: templateId },
@@ -288,7 +307,11 @@ export const deleteTemplate = async (userId: string, templateId: string) => {
     throw new Error("Template not found");
   }
 
-  return await prisma.planetTemplate.delete({
-    where: { id: templateId },
+  return prisma.$transaction(async (tx) => {
+    await tx.planet.updateMany({
+      where: { ownerId: userId, planId: templateId },
+      data: { planId: null, autoShips: false, autoBuild: false, nextAutomation: null },
+    });
+    return tx.planetTemplate.delete({ where: { id: templateId, userId } });
   });
 };

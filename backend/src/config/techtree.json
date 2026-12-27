@@ -114,5 +114,65 @@
     ],
     "classes": [],
     "icon": "Pickaxe"
+  },
+  "PLANNING": {
+    "name": "Construction Planning",
+    "description": "Fill all open building queue slots from a template in one order.",
+    "benefits": "Fill all open building queue slots from a template in one order.",
+    "costFlux": 50,
+    "buildTimeInSeconds": 50,
+    "requirements": [
+      "PRODUCTION_1"
+    ],
+    "classes": [],
+    "icon": "Settings"
+  },
+  "AUTO_BUILD": {
+    "name": "Automated Construction",
+    "description": "Keep building toward an assigned template while offline.",
+    "benefits": "Keep building toward an assigned template while offline.",
+    "costFlux": 100,
+    "buildTimeInSeconds": 100,
+    "requirements": [
+      "PLANNING"
+    ],
+    "classes": [],
+    "icon": "Settings"
+  },
+  "AUTO_SHIPS": {
+    "name": "Fleet Replenishment",
+    "description": "Replace losses from local resources up to the assigned fleet targets.",
+    "benefits": "Replace losses from local resources up to the assigned fleet targets.",
+    "costFlux": 100,
+    "buildTimeInSeconds": 100,
+    "requirements": [
+      "PLANNING"
+    ],
+    "classes": [],
+    "icon": "Settings"
+  },
+  "REGIONAL": {
+    "name": "Regional Management",
+    "description": "Enable automation on multiple selected planets at once.",
+    "benefits": "Enable automation on multiple selected planets at once.",
+    "costFlux": 150,
+    "buildTimeInSeconds": 150,
+    "requirements": [
+      "PLANNING"
+    ],
+    "classes": [],
+    "icon": "Settings"
+  },
+  "LOGISTICS": {
+    "name": "Advanced Logistics",
+    "description": "Coordinate independent military fleets to arrive together.",
+    "benefits": "Coordinate independent military fleets to arrive together.",
+    "costFlux": 200,
+    "buildTimeInSeconds": 200,
+    "requirements": [
+      "REGIONAL"
+    ],
+    "classes": [],
+    "icon": "Settings"
   }
 }

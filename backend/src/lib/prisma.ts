@@ -9,7 +9,7 @@ const adapter = new PrismaPg(pool);
 
 const prismaOptions: Prisma.PrismaClientOptions = {
   // You can add logging here if you want to see SQL in your terminal
-  log: ["query", "info", "warn", "error"],
+  log: process.env.LOG_SQL === "true" ? ["query", "warn", "error"] : ["warn", "error"],
   adapter,
 };
 

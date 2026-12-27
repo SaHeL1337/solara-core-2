@@ -6,7 +6,7 @@ Select an asteroid on the [map](map.md) and choose Mine to send the suggested fl
 
 Metallic fields favor titanium, Crystalline fields favor silicate and Radioactive fields favor isotope. Mixed fields carry all three. Ancient deposits are especially rich. Use the pickaxe filter on the map to find a material, set a minimum rarity or avoid crowded fields.
 
-Galaxy zoom shows Legendary asteroids and massive regional belts. Zoom in for lower rarities. Every replacement rolls its own rarity, so a Legendary can be replaced by a Common field.
+At Galaxy zoom, only massive regional belts appear among mining targets. Zoom in to find individual asteroids, including Legendaries. Every replacement rolls its own rarity, so a Legendary can be replaced by a Common field.
 
 New fields roll Common (60%), Uncommon (25%), Rare (10%), Epic (4%) or Legendary (1%). Richer grades hold more ore. After depletion a replacement appears nearby, usually in 5–10 minutes for Common, 10–20 for Uncommon, 20–40 for Rare, 60–120 for Epic and 90–150 for Legendary. An inbound recovery fleet can delay replacement.
 
@@ -26,7 +26,7 @@ The displayed ore excludes a 10% debris reserve. Fleets still travelling at depl
 
 ## Regional belts
 
-Massive belts appear near settled systems. Follow the message to a peaceful shared deposit with millions of units. Belts disperse after four hours or at depletion. Miners take their cargo home. The region then rests for eight hours.
+Massive belts appear near player-settled systems independently of wormholes. Follow the message to a peaceful shared deposit with millions of units. Belts disperse after four hours or at depletion. Miners take their cargo home. The region then rests for eight hours. A new belt can appear at different coordinates.
 
 ## Discoveries
 

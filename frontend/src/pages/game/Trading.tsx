@@ -119,7 +119,10 @@ export default function Trading() {
   return (
     <div className="command exchange">
       <header className="page-title">
-        <h1>Flux exchange<WikiLink topic="trading"/></h1>
+        <h1>
+          Flux exchange
+          <WikiLink topic="trading" />
+        </h1>
         <Link to="/techtree" state={{ reviewNodeId: goal?.id }}>
           <FluxIcon />
           {formatNumber(user.flux)} Flux · Research <ChevronRight />
@@ -362,6 +365,7 @@ function OtherHubs({
   disabled: boolean;
   submit: (orders: Order[]) => Promise<boolean>;
 }) {
+  const [page, go] = useState(0);
   const [amounts, setAmounts] = useState<Record<string, number>>({});
   const orders = hubs
     .map(({ planetId }) => ({ planetId, fluxAmount: amounts[planetId] ?? 0 }))
@@ -386,7 +390,24 @@ function OtherHubs({
           {shortfall ? "Fill up to " + formatNumber(shortfall) + " Flux" : "Fill maximums"}
         </button>
       </div>
-      {hubs.map((h) => {
+      {hubs.length > 30 && (
+        <div>
+          <button className="control" disabled={!page} onClick={() => go(page - 1)}>
+            Previous
+          </button>
+          <small>
+            Page {page + 1} of {Math.ceil(hubs.length / 30)}
+          </small>
+          <button
+            className="control"
+            disabled={(page + 1) * 30 >= hubs.length}
+            onClick={() => go(page + 1)}
+          >
+            Next
+          </button>
+        </div>
+      )}
+      {hubs.slice(page * 30, page * 30 + 30).map((h) => {
         const qty = amounts[h.planetId] ?? 0;
         return (
           <div key={h.planetId}>

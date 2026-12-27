@@ -41,7 +41,7 @@ const groups = [
     links: [
       { icon: Orbit, label: "Fleet", path: "/fleet" },
       { icon: Map, label: "Map", path: "/map" },
-      { icon: Globe, label: "Planets", path: "/planets" },
+      { icon: Globe, label: "Empire", path: "/planets" },
       { icon: Radio, label: "Wormholes", path: "/wormholes" },
     ],
   },

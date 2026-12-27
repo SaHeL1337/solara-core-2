@@ -8,6 +8,7 @@ export class ResourceService {
    */
   static async sync(planetId: string, tx?: any) {
     const syncLogic = async (transaction: any) => {
+      await transaction.$queryRaw`SELECT id FROM "SpaceObject" WHERE id=${planetId} FOR UPDATE`;
       // 1. Fetch planet with building levels and its space object
       const {owner, ...planet} = await transaction.planet.findUniqueOrThrow({
         where: { id: planetId },
