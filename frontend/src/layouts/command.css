@@ -1,0 +1,1069 @@
+.game-space > .command {
+  max-width: 1180px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  font-size: 15px;
+  --pad: clamp(14px, 1.5vw, 22px);
+}
+.command svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+.command small {
+  font-size: 14px;
+  color: var(--muted-foreground);
+  display: block;
+  font-weight: 450;
+}
+.command strong {
+  font-weight: 650;
+}
+.command
+  :where(
+    .page-title,
+    .tools,
+    .sort,
+    .switches,
+    .page-title nav,
+    .page-title a,
+    .control,
+    .tools label,
+    .tools button,
+    .world footer > *,
+    .world footer,
+    .world-title,
+    .world-info a,
+    .world-info summary,
+    .tag-picker label,
+    .rift-id,
+    .rift-state a,
+    .cost,
+    .tech-info button,
+    .specialties summary,
+    .specialties span,
+    .specialties strong,
+    .technology small,
+    .tech-info header,
+    .plot > div,
+    .axes,
+    .axes label,
+    .quote > div,
+    .deal header,
+    .deal td span,
+    .trades strong
+  ) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.command .page-title,
+.command .tools {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+}
+.page-title > span,
+.command .empty {
+  color: var(--muted-foreground);
+}
+.command .page-title nav {
+  gap: 20px;
+}
+.command :is(.page-title a, .world footer > *, .world-info a, .tech-info button, .hangar h2 button) {
+  color: var(--primary);
+  font-weight: 600;
+  font-size: 14px;
+}
+.command .well {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  min-width: 0;
+}
+.command
+  :is(
+    input:not([type="checkbox"], [type="range"]),
+    select,
+    .control,
+    .switches button,
+    .sort button,
+    .missions button,
+    .search
+  ) {
+  min-width: 0;
+  min-height: 42px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  padding: 8px 12px;
+  color: var(--foreground);
+  font-size: 14px;
+}
+.command :is(button:disabled) {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+.command :is(.control, .switches button, .sort button, .missions button) {
+  justify-content: center;
+  font-weight: 600;
+}
+.command .control.primary,
+.command .primary:enabled:hover {
+  background: var(--primary);
+  border-color: transparent;
+  color: var(--primary-foreground);
+}
+.command .primary:enabled:hover {
+  background: #ffad70;
+}
+.command :is(.control, .technology, .tools button, .missions button):not(:disabled):hover {
+  border-color: var(--primary);
+}
+.command .warn,
+.command [role="alert"] {
+  color: #ff997e;
+}
+.command .empty {
+  padding: 42px 12px;
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+}
+.command .empty img {
+  width: 128px;
+  border-radius: 6px;
+}
+.command progress,
+.command meter {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 5px;
+  border: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--secondary);
+}
+.command progress::-webkit-progress-bar,
+.command meter::-webkit-meter-bar {
+  background: var(--secondary);
+  border: 0;
+}
+.command progress::-webkit-progress-value,
+.command meter::-webkit-meter-optimum-value {
+  background: var(--ink, var(--primary));
+}
+.command progress::-moz-progress-bar,
+.command meter::-moz-meter-bar {
+  background: var(--ink, var(--primary));
+}
+.command .titanium {
+  --ink: var(--chart-2);
+}
+.command .silicate {
+  --ink: var(--chart-3);
+}
+.command .isotope {
+  --ink: var(--chart-4);
+}
+.command :is(.titanium, .silicate, .isotope) svg {
+  color: var(--ink);
+}
+.command .switches,
+.command .sort {
+  gap: 0;
+}
+.command .switches > * + *,
+.command .sort button {
+  margin-left: -1px;
+}
+.command :is(.switches, .sort) > *:not(:last-child) {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.command :is(.switches, .sort) > *:not(:first-child) {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.command :is(.switches, .missions) button[aria-pressed="true"] {
+  background: #342922;
+  border-color: #c97a43;
+  color: var(--primary);
+  z-index: 1;
+}
+.command .search {
+  flex: 1 1 215px;
+  color: var(--subtle);
+  padding-block: 0;
+}
+.command .search input[type="search"] {
+  padding: 0;
+  min-height: 38px;
+  flex: 1;
+  border: 0;
+}
+.colonies-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(345px, 100%), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.world {
+  overflow: hidden;
+}
+.world[data-current="true"] {
+  border-color: #b57548;
+}
+.command .world-title {
+  gap: 14px;
+  width: 100%;
+  text-align: left;
+  background:
+    linear-gradient(100deg, #1231415e, #07121785),
+    url(/assets/map/stars.svg),
+    url(/assets/map/nebula.svg) center/cover;
+  padding: 17px var(--pad);
+}
+.world-title img {
+  width: 68px;
+  filter: drop-shadow(0 0 10px #ff8e4559);
+}
+.world-title strong {
+  display: block;
+  font-size: 19px;
+  overflow-wrap: anywhere;
+}
+.world-title span:last-child {
+  margin-left: auto;
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  font-size: 14px;
+  gap: 5px;
+}
+.world-title:hover strong {
+  color: var(--primary);
+}
+.stores {
+  padding: var(--pad);
+  display: grid;
+  gap: 10px;
+}
+.stores > div {
+  display: grid;
+  grid-template-columns: 95px minmax(0, 1fr) minmax(62px, auto);
+  align-items: center;
+  gap: 12px;
+}
+.stores div span {
+  text-transform: capitalize;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted-foreground);
+}
+.stores strong {
+  text-align: right;
+}
+.stores small,
+.world-info,
+.tag-picker {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 5px 12px;
+}
+.stores small {
+  padding-top: 5px;
+}
+.world-info:not(:empty),
+.tag-picker {
+  padding: 0 var(--pad) 14px;
+  justify-content: start;
+  font-size: 14px;
+}
+.world-info summary {
+  cursor: pointer;
+}
+.tag-picker {
+  padding-top: 12px;
+}
+.command .world footer {
+  justify-content: space-between;
+  border-top: 1px solid var(--border);
+  padding: 6px var(--pad);
+}
+.command .world footer > * {
+  min-height: 34px;
+}
+.command .world footer button {
+  color: var(--muted-foreground);
+}
+.colonies-list {
+  display: grid;
+  gap: 10px;
+}
+.colonies-list .world-title img {
+  width: 42px;
+}
+.colonies-list .world-title {
+  padding-block: 10px;
+}
+@media (min-width: 850px) {
+  .colonies-list .world {
+    display: grid;
+    grid-template-columns: 1fr 1.4fr auto;
+    align-items: center;
+  }
+  .colonies-list .world-title {
+    height: 100%;
+    background: var(--panel);
+  }
+  .colonies-list .world .stores {
+    gap: 4px;
+    padding-block: 10px;
+  }
+  .colonies-list .world footer {
+    grid-area: 1/3;
+    flex-direction: column;
+    border: none;
+  }
+  .colonies-list :is(.world-info, .tag-picker) {
+    grid-column: 1/-1;
+    padding-top: 10px;
+  }
+}
+.rift {
+  padding: var(--pad);
+  display: grid;
+  grid-template-columns: 1.5fr 0.75fr 1.2fr auto;
+  gap: 18px;
+  align-items: center;
+}
+.rift + .rift {
+  border-top: 1px solid var(--border);
+}
+.command .rift-id {
+  gap: 16px;
+}
+.rift-id img {
+  width: 70px;
+  filter: drop-shadow(0 0 10px #a060ff55);
+}
+.rift-state {
+  color: var(--chart-4);
+}
+.rift-state a {
+  color: var(--primary);
+  font-weight: 600;
+}
+.rift-state progress {
+  margin: 7px 0;
+}
+.rift[data-closed="true"] :is(.rift-id img, .danger, .rift-state) {
+  filter: grayscale(1);
+  opacity: 0.7;
+}
+.danger span {
+  display: flex;
+  gap: 4px;
+  margin-top: 5px;
+}
+.danger i {
+  width: 12px;
+  height: 10px;
+  background: var(--border);
+  transform: skew(-12deg);
+}
+.danger i[data-lit="true"] {
+  background: #c59afa;
+}
+.danger[data-high="true"] i[data-lit="true"] {
+  background: #ff8569;
+}
+.command .filters small {
+  color: inherit;
+  opacity: 0.8;
+}
+.command .specialties summary,
+.experiment,
+.tech-info header {
+  padding: 14px var(--pad);
+  gap: 16px;
+}
+.specialties summary {
+  cursor: pointer;
+  background: linear-gradient(90deg, transparent 30%, #0611169c), url(/assets/map/stars.svg);
+  border-radius: inherit;
+}
+.specialties summary > span,
+.tech-info header button,
+.tech-info button svg:last-child {
+  margin-left: auto;
+  color: var(--primary);
+}
+.specialties[open] summary > span svg {
+  transform: rotate(90deg);
+}
+.specialties img,
+.experiment img,
+.tech-info img {
+  width: 62px;
+  border-radius: 6px;
+}
+.specialties > div {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding: var(--pad);
+  border-top: 1px solid var(--border);
+}
+.specialties strong {
+  font-size: 17px;
+}
+.experiment {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+}
+.experiment progress {
+  grid-column: 1/-1;
+}
+.experiment strong {
+  color: var(--primary);
+}
+.command .dependencies {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--input);
+  stroke-width: 2;
+}
+.dependencies path[data-ready="true"] {
+  stroke: var(--chart-4);
+}
+.tech-tree {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 26px;
+  align-items: start;
+}
+.tech-tree section > div {
+  display: grid;
+  gap: 12px;
+}
+.tech-tree h2 {
+  color: var(--muted-foreground);
+  font-size: 15px;
+  margin-bottom: 12px;
+}
+.command .technology {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  text-align: left;
+  padding: 12px;
+  position: relative;
+}
+.technology img {
+  width: clamp(60px, 6vw, 86px);
+  border-radius: 5px;
+}
+.technology strong {
+  font-size: 16px;
+}
+.command .technology small {
+  display: flex;
+  margin: 3px 0 9px;
+  color: var(--primary);
+}
+.command .technology[data-state="Complete"] small,
+.tech-info article > strong {
+  color: var(--chart-4);
+}
+.technology[data-locked="true"] img {
+  filter: saturate(0.4);
+  opacity: 0.75;
+}
+.command .technology[data-locked="true"] small {
+  color: var(--muted-foreground);
+}
+.technology[data-state="Available"],
+.technology[data-state="Researching"] {
+  border-color: #bb7548;
+}
+.command .cost {
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+.cost svg:first-child,
+.trades strong svg {
+  color: var(--chart-5);
+}
+.cost svg + svg {
+  margin-left: 7px;
+  color: var(--subtle);
+}
+.tech-info article {
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+}
+.command .tech-info header {
+  padding: 0;
+}
+.tech-info button {
+  min-height: 38px;
+  width: 100%;
+}
+.tech-info header button {
+  width: auto;
+}
+.tech-info p {
+  color: var(--muted-foreground);
+}
+.plot {
+  display: grid;
+  grid-template-columns: 1fr 1.6fr;
+  overflow: hidden;
+}
+.command .origin {
+  background:
+    linear-gradient(90deg, transparent, #0b171f99),
+    url(/assets/map/stars.svg),
+    url(/assets/map/nebula.svg) center/cover;
+  padding: var(--pad);
+  gap: 16px;
+}
+.origin img {
+  width: 62px;
+}
+.command .destination {
+  padding: var(--pad);
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.destination > div:last-child {
+  color: var(--muted-foreground);
+}
+.destination strong {
+  color: var(--foreground);
+}
+.destination small::first-letter {
+  text-transform: uppercase;
+}
+.axes label {
+  color: var(--primary);
+  font-weight: 600;
+}
+.axes input {
+  width: 88px;
+}
+.command .missions {
+  grid-column: 1/-1;
+  border-top: 1px solid var(--border);
+  padding: 10px;
+}
+.missions button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hangar h2 {
+  padding: 14px var(--pad);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.command .fleet-options {
+  grid-template-columns: repeat(auto-fit, minmax(min(395px, 100%), 1fr));
+  gap: 1px;
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 8px 8px;
+  overflow: hidden;
+}
+.command .fleet-options > div.bg-panel.border {
+  outline: 1px solid var(--border);
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  border-radius: 0;
+  padding: 12px;
+  background: var(--card);
+}
+.command .fleet-options > div.bg-panel[data-picked="true"] {
+  box-shadow: inset 3px 0 var(--primary);
+  background: #192d33;
+}
+.command .fleet-options > div > div:first-child {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  gap: 11px;
+}
+.command .fleet-options > div > div:last-child {
+  margin: 0;
+  width: 118px;
+}
+.command .fleet-options input[type="number"] {
+  padding: 6px;
+  min-height: 40px;
+}
+.command .fleet-options img {
+  border-radius: 5px;
+  width: 58px;
+  height: 58px;
+}
+.command .fleet-options span:first-child {
+  font-size: 15px;
+  white-space: normal;
+  line-height: 1.2;
+}
+.command .fleet-options span:last-child {
+  color: var(--muted-foreground);
+}
+.command .fleet-options button {
+  background: var(--panel);
+  border-radius: 4px;
+  color: var(--primary);
+}
+.command .mission-confirm {
+  z-index: 2;
+  box-shadow: 0 -10px 24px #081216a0;
+  border-color: var(--input);
+}
+.command .mission-confirm button {
+  min-height: 42px;
+}
+.mission-confirm [role="status"] {
+  color: var(--chart-4);
+}
+.game-space > .exchange {
+  max-width: 720px;
+  gap: 14px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.exchange .deal {
+  padding: var(--pad);
+  display: grid;
+  gap: 16px;
+}
+.exchange .deal header {
+  margin: calc(-1 * var(--pad)) calc(-1 * var(--pad)) 0;
+  padding: var(--pad);
+  background:
+    linear-gradient(90deg, transparent, var(--panel)),
+    url(/assets/map/stars.svg),
+    url(/assets/map/nebula.svg) center/cover;
+  border-radius: 7px 7px 0 0;
+}
+.hub-limit > div,
+.exchange-goal,
+.trades > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.hub-limit progress {
+  margin: 8px 0;
+  height: 7px;
+}
+.hub-limit small {
+  color: var(--muted-foreground);
+}
+.exchange-goal {
+  padding: 12px var(--pad);
+}
+.exchange .control.primary {
+  font-size: 16px;
+  min-height: 46px;
+}
+.exchange .trades {
+  padding: 0 var(--pad);
+}
+.exchange .trades summary {
+  padding: 15px 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+.exchange .trades > div {
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+.exchange .trades small {
+  flex-basis: 100%;
+}
+.exchange .trades input {
+  width: 86px;
+}
+.exchange .trades > button {
+  width: 100%;
+  margin-bottom: var(--pad);
+}
+.exchange .quote input[type="number"] {
+  text-align: center;
+  appearance: textfield;
+}
+.exchange input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.exchange .quote input[type="range"] {
+  accent-color: var(--primary);
+  height: 32px;
+}
+.flux-presets {
+  display: flex;
+  gap: 8px;
+  margin-top: -6px;
+}
+.flux-presets .control {
+  flex: 1;
+}
+.command .flux-presets .control[aria-pressed="true"] {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.exchange .quote .control {
+  min-width: 42px;
+}
+.exchange .deal td:nth-child(3) {
+  font-weight: 650;
+}
+.exchange .deal td:last-child {
+  font-weight: 450;
+}
+@media (max-width: 490px) {
+  .command .quote > div {
+    display: grid;
+    grid-template-columns: 42px 1fr 42px auto;
+  }
+  .exchange .quote input[type="number"] {
+    width: 100%;
+  }
+  .exchange .quote input[type="range"] {
+    grid-column: 1/-1;
+    grid-row: 2;
+    width: 100%;
+  }
+  .exchange .hub-limit > div {
+    font-size: 14px;
+  }
+}
+.command .deal header {
+  gap: 16px;
+}
+.deal header img {
+  width: 84px;
+  border-radius: 6px;
+}
+.deal header div {
+  flex: 1;
+}
+.deal header small {
+  margin: 5px 0 10px;
+}
+.quote {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 8px;
+}
+.quote > div {
+  grid-column: 1/-1;
+}
+.quote label {
+  font-weight: 600;
+}
+.quote input[type="number"] {
+  width: 90px;
+}
+.quote input[type="range"] {
+  min-width: 0;
+  flex: 1;
+}
+.deal table {
+  font-size: 14px;
+  text-align: right;
+}
+.deal th {
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+.deal :is(td, th) {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border);
+}
+.deal :is(td, th):first-child {
+  text-align: left;
+  text-transform: capitalize;
+}
+.deal td:last-child {
+  font-weight: 650;
+}
+@media (max-width: 1100px) {
+  .rift {
+    gap: 14px;
+    grid-template-columns: 1.3fr 0.8fr 1fr auto;
+  }
+  .command .rift-id {
+    gap: 10px;
+  }
+  .rift-id img {
+    width: 52px;
+  }
+}
+@media (min-width: 1001px) and (max-width: 1160px), (min-width: 821px) and (max-width: 930px) {
+  .command .technology {
+    flex-direction: column;
+    align-items: start;
+  }
+  .technology img {
+    width: 74px;
+  }
+}
+@media (max-width: 820px) {
+  .plot,
+  .tech-tree {
+    grid-template-columns: 1fr;
+  }
+  .command .destination,
+  .command .origin {
+    padding: 12px 14px;
+    gap: 12px;
+  }
+  .origin img {
+    width: 46px;
+  }
+  .rift {
+    grid-template-columns: 1.6fr 1fr;
+  }
+  .rift .control,
+  .danger {
+    justify-self: end;
+  }
+  .command .filters {
+    flex: 1;
+    justify-content: stretch;
+  }
+  .command .filters button {
+    flex: 1;
+  }
+  .tech-tree {
+    gap: 16px;
+  }
+  .tech-tree section > div {
+    gap: 8px;
+  }
+  .technology img {
+    width: 64px;
+  }
+}
+@media (max-width: 600px) {
+  .game-space > .command {
+    gap: 14px;
+    font-size: 14px;
+  }
+  .command .page-title nav {
+    gap: 12px;
+  }
+  .command .page-title a,
+  .command small {
+    font-size: 13px;
+  }
+  .command .tools {
+    gap: 8px;
+  }
+  .command .filters {
+    flex-basis: 100%;
+  }
+  .command .filters button {
+    flex-direction: column;
+    gap: 0;
+    padding: 5px;
+  }
+  .command .sort {
+    flex: 1;
+  }
+  .command .sort select {
+    flex: 1;
+    width: 90px;
+  }
+  .command .world-title {
+    gap: 10px;
+  }
+  .world-title img {
+    width: 52px;
+  }
+  .world-title strong {
+    font-size: 17px;
+  }
+  .rift .control {
+    padding: 8px;
+  }
+  .command .rift-id {
+    gap: 8px;
+  }
+  .rift-id h2 {
+    font-size: 16px;
+  }
+  .rift-id img {
+    width: 43px;
+  }
+  .command .specialties summary {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 6px 12px;
+  }
+  .specialties summary > span {
+    grid-column: 2;
+    margin: 0;
+    font-size: 13px;
+  }
+  .specialties summary img {
+    grid-row: span 2;
+  }
+  .command .missions {
+    padding: 5px;
+    gap: 1px;
+  }
+  .missions button {
+    flex-direction: column;
+    gap: 4px;
+  }
+  .command .missions button {
+    padding: 7px 0;
+    font-size: 13px;
+  }
+  .command .fleet-options > div.bg-panel.border {
+    padding: 9px;
+  }
+  .command .fleet-options > div > div:first-child {
+    gap: 7px;
+  }
+  .command .fleet-options > div > div:last-child {
+    width: 103px;
+  }
+  .command .fleet-options img {
+    width: 46px;
+    height: 46px;
+  }
+  .command .hangar h2 {
+    padding-block: 6px;
+  }
+  .command .mission-confirm {
+    padding: 10px 12px;
+  }
+  .command .mission-confirm button {
+    padding: 0 12px;
+  }
+  .command .mission-confirm strong {
+    display: block;
+  }
+  .command input[type="number"],
+  .command .search input[type="search"] {
+    font-size: 16px;
+  }
+  .deal table {
+    font-size: 13px;
+  }
+  .command .deal td span {
+    gap: 4px;
+  }
+  .deal header img {
+    width: 62px;
+  }
+  .quote input[type="number"] {
+    width: 70px;
+  }
+}
+@media (max-width: 365px) {
+  .command .rift-id {
+    display: grid;
+  }
+  .command .rift .control {
+    white-space: nowrap;
+    padding-inline: 7px;
+    gap: 4px;
+  }
+  .command .missions {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 5px;
+  }
+  .command .missions button {
+    grid-column: span 2;
+    flex-direction: row;
+  }
+  .command .missions button:nth-last-child(-n + 2) {
+    grid-column: span 3;
+  }
+  .command .deal td svg {
+    display: none;
+  }
+  .deal table {
+    font-size: 12px;
+  }
+  .command .page-title nav {
+    gap: 8px;
+  }
+  .command .page-title nav svg {
+    display: none;
+  }
+  .command .technology {
+    gap: 8px;
+  }
+  .command .cost {
+    gap: 5px;
+  }
+}
+
+.command .tech-info .control.primary {
+  color: var(--primary-foreground);
+}
+.command .tech-info .control.primary:disabled {
+  background: var(--secondary);
+  border-color: var(--border);
+  color: var(--foreground);
+  opacity: 1;
+}
+.command .world-info a.warn {
+  color: #ff997e;
+}
+.command .deal td,
+.command .stores strong {
+  overflow-wrap: anywhere;
+}
+.command .deal table {
+  width: 100%;
+  table-layout: fixed;
+}
+.command .deal th:first-child {
+  width: 32%;
+}
+.command .deal td:not(:first-child) {
+  padding-left: 4px;
+}
+@media (max-width: 600px) {
+  .command .mission-confirm {
+    bottom: -12px;
+  }
+  .command .hangar .fleet-options {
+    grid-template-columns: 1fr;
+  }
+  .command .specialties summary > span {
+    display: flex;
+  }
+}

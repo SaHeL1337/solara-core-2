@@ -93,12 +93,12 @@ export default function Messages() {
     {
       id: "unread",
       label: "Unread",
-      icon: <Bell className="w-3.5 h-3.5 text-[#00E5FF]" />,
+      icon: <Bell className="w-3.5 h-3.5 text-primary" />,
     },
     {
       id: "MINING",
       label: "Mining",
-      icon: <Pickaxe className="w-3.5 h-3.5 text-[#00E5FF]" />,
+      icon: <Pickaxe className="w-3.5 h-3.5 text-primary" />,
     },
     {
       id: "ATTACK",
@@ -125,8 +125,8 @@ export default function Messages() {
   if (isLoading) {
     return (
       <div className="flex items-center justify-center p-12">
-        <div className="text-[#00E5FF] animate-pulse font-bold tracking-widest uppercase">
-          Accessing Neural Links...
+        <div className="text-primary animate-pulse font-bold tracking-normal">
+          Loading messages…
         </div>
       </div>
     );
@@ -135,41 +135,18 @@ export default function Messages() {
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
-        <div>
-          <h1 className="text-xl font-bold text-white tracking-wide uppercase">
-            Communication Center
-          </h1>
-          <p className="text-[#94a3b8] text-xs mt-1 uppercase tracking-wider font-bold">
-            Neural Messages & System Reports
-          </p>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          {categories.map((cat) => (
-            <button
-              key={cat.id}
-              onClick={() => setFilter(cat.id)}
-              className={`flex items-center gap-2 px-3 py-1.5 border transition-all ${
-                filter === cat.id
-                  ? "bg-[#00E5FF]/10 border-[#00E5FF] text-[#00E5FF]"
-                  : "bg-[#16181d] border-[#2a2e38] text-[#94a3b8] hover:border-[#3b4252]"
-              }`}
-            >
-              {cat.icon}
-              <span className="text-[10px] font-bold uppercase tracking-wider">
-                {cat.label}
-              </span>
-            </button>
-          ))}
-        </div>
+        <h1>Messages</h1>
+        <select aria-label="Filter messages" className="w-full sm:w-auto p-2.5 bg-card border border-border" value={filter} onChange={event => setFilter(event.target.value)}>
+          {categories.map(cat => <option key={cat.id} value={cat.id}>{cat.label}</option>)}
+        </select>
       </div>
 
       <div className="space-y-3">
         {filteredMessages.length === 0 ? (
-          <div className="bg-[#1a1d24] border border-dashed border-[#2a2e38] p-16 flex flex-col items-center justify-center opacity-50 text-center">
-            <MailOpen className="w-10 h-10 text-[#64748b] mb-4" />
-            <div className="text-[#94a3b8] text-xs font-bold tracking-widest uppercase">
-              No messages found in this frequency
+          <div className="bg-card border border-dashed border-border p-16 flex flex-col items-center justify-center opacity-50 text-center">
+            <MailOpen className="w-10 h-10 text-subtle mb-4" />
+            <div className="text-muted-foreground text-sm font-bold tracking-normal">
+              No messages in this category
             </div>
           </div>
         ) : (
@@ -208,7 +185,7 @@ function MessageItem({
   const categoryIcons: Record<string, JSX.Element> = {
     SYSTEM: <Info className="w-4 h-4 text-amber-400" />,
     PLAYER: <UserIcon className="w-4 h-4 text-purple-400" />,
-    MINING: <Pickaxe className="w-4 h-4 text-[#00E5FF]" />,
+    MINING: <Pickaxe className="w-4 h-4 text-primary" />,
     ATTACK: <Target className="w-4 h-4 text-red-500" />,
     EXPLORE: <MapIcon className="w-4 h-4 text-indigo-400" />,
     CONQUEST: <Crown className="w-4 h-4 text-amber-400" />,
@@ -216,23 +193,25 @@ function MessageItem({
 
   return (
     <div
-      className={`bg-[#1a1d24] border transition-all ${
+      className={`bg-card border transition-all ${
         isExpanded
-          ? "border-[#00E5FF] shadow-[0_0_15px_rgba(0,229,255,0.05)]"
+          ? "border-primary"
           : !message.isRead
-            ? "border-[#00E5FF]/30 bg-[#00E5FF]/5"
-            : "border-[#2a2e38] hover:border-[#3b4252]"
+            ? "border-primary/30 bg-primary/5"
+            : "border-border hover:border-input"
       }`}
     >
       <div
-        className="p-4 cursor-pointer flex items-center gap-4 select-none"
+        className="p-3 sm:p-4 cursor-pointer flex items-center gap-2 sm:gap-4"
+        role="button" tabIndex={0} aria-expanded={isExpanded}
+        onKeyDown={e => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggleExpand(); } }}
         onClick={toggleExpand}
       >
         <div
           className={`shrink-0 w-8 h-8 flex items-center justify-center border ${
             !message.isRead
-              ? "bg-[#00E5FF]/20 border-[#00E5FF] text-[#00E5FF]"
-              : "bg-[#16181d] border-[#2a2e38] text-[#64748b]"
+              ? "bg-primary/20 border-primary text-primary"
+              : "bg-panel border-border text-subtle"
           }`}
         >
           {categoryIcons[message.category] || <Mail className="w-4 h-4" />}
@@ -241,24 +220,24 @@ function MessageItem({
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-0.5">
             {!message.isRead && (
-              <span className="w-1.5 h-1.5 rounded-full bg-[#00E5FF] animate-pulse shrink-0" />
+              <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse shrink-0" />
             )}
             <h3
-              className={`text-sm font-bold truncate uppercase tracking-tight ${
-                !message.isRead ? "text-white" : "text-[#94a3b8]"
+              className={`text-sm font-bold break-words ${
+                !message.isRead ? "text-foreground" : "text-muted-foreground"
               }`}
             >
               {message.title}
             </h3>
           </div>
-          <div className="flex items-center gap-3">
-            <span className="text-[10px] text-[#64748b] font-bold uppercase tracking-widest">
+          <div className="flex flex-wrap items-center gap-x-3">
+            <span className="text-[13px] text-subtle font-bold tracking-normal">
               From:{" "}
               {message.senderId === "0"
                 ? "SYSTEM"
                 : `PLAYER_${message.senderId.slice(0, 4)}`}
             </span>
-            <span className="text-[10px] text-[#475569] font-mono whitespace-nowrap">
+            <span className="text-[13px] text-subtle font-mono whitespace-nowrap">
               {new Date(message.createdAt).toLocaleString()}
             </span>
           </div>
@@ -266,15 +245,16 @@ function MessageItem({
 
         <div className="flex items-center gap-2">
           <button
+            aria-label="Delete message"
             onClick={(e) => {
               e.stopPropagation();
               onDelete();
             }}
-            className="p-2 text-[#475569] hover:text-red-400 transition-colors"
+            className="p-2 text-subtle hover:text-red-400 transition-colors"
           >
             <Trash2 className="w-4 h-4" />
           </button>
-          <div className="shrink-0 text-[#475569]">
+          <div className="shrink-0 text-subtle">
             {isExpanded ? (
               <ChevronDown className="w-4 h-4" />
             ) : (
@@ -285,15 +265,15 @@ function MessageItem({
       </div>
 
       {isExpanded && (
-        <div className="px-4 pb-5 border-t border-[#2a2e38] bg-[#16181d]/30 animate-in slide-in-from-top-1 duration-200">
-          <div className="mt-4 text-[#e2e8f0] text-sm leading-relaxed font-medium">
+        <div className="px-4 pb-5 border-t border-border bg-panel/30 animate-in slide-in-from-top-1 duration-200">
+          <div className="mt-4 text-foreground text-sm leading-relaxed font-medium">
             <MessageBody body={message.body} />
           </div>
           <div className="mt-6 flex flex-wrap gap-2">
             {message.tags.map((tag) => (
               <span
                 key={tag}
-                className="px-2 py-0.5 border border-[#2a2e38] bg-[#1a1d24] text-[#64748b] text-[9px] font-bold uppercase tracking-widest"
+                className="px-2 py-0.5 border border-border bg-card text-subtle text-[13px] font-bold tracking-normal"
               >
                 #{tag}
               </span>
@@ -313,15 +293,15 @@ function MessageBody({ body }: { body: string }) {
       return (
         <div className="space-y-4">
           <div className="flex justify-between items-start gap-4">
-            <p className="border-l-2 border-[#00E5FF] pl-3 py-1 bg-[#00E5FF]/5 flex-1">
+            <p className="border-l-2 border-primary pl-3 py-1 bg-primary/5 flex-1">
               Fleet arrival at asteroid{" "}
-              <span className="text-[#00E5FF] font-bold">{data.targetName}</span>{" "}
+              <span className="text-primary font-bold">{data.targetName}</span>{" "}
               confirmed. Mining operation completed successfully.
             </p>
             {data.targetX !== undefined && data.targetY !== undefined && (
               <Link
                 to={`/map?x=${data.targetX}&y=${data.targetY}`}
-                className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 bg-[#00E5FF]/10 text-[#00E5FF] border border-[#00E5FF]/30 hover:bg-[#00E5FF]/20 hover:border-[#00E5FF] transition-all font-bold text-[10px] uppercase tracking-widest"
+                className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 bg-primary/10 text-primary border border-primary/30 hover:bg-primary/20 hover:border-primary transition-all font-bold text-[13px] tracking-normal"
               >
                 <MapIcon className="w-3.5 h-3.5" /> Loc: [{data.targetX}, {data.targetY}]
               </Link>
@@ -329,56 +309,56 @@ function MessageBody({ body }: { body: string }) {
           </div>
 
           <div className="grid md:grid-cols-2 gap-6">
-            <div className="bg-[#1a1d24] border border-[#2a2e38] p-4">
-              <div className="text-[10px] font-bold text-[#64748b] uppercase tracking-widest mb-3 flex items-center gap-1.5">
+            <div className="bg-card border border-border p-4">
+              <div className="text-[13px] font-bold text-subtle tracking-normal mb-3 flex items-center gap-1.5">
                 <Pickaxe className="w-3 h-3" /> Extracted Resources
               </div>
               <div className="space-y-2">
                 {Object.entries(data.collected).map(([res, amount]) => (
                   <div
                     key={res}
-                    className="flex justify-between items-center text-xs"
+                    className="flex justify-between items-center text-sm"
                   >
-                    <div className="flex items-center gap-2 uppercase tracking-wider font-bold text-[#e2e8f0]">
+                    <div className="flex items-center gap-2 tracking-normal font-bold text-foreground">
                       <ResourceIcon type={res} />
                       {res}
                     </div>
-                    <span className="font-mono text-[#00E5FF] font-bold">
+                    <span className="font-mono text-primary font-bold">
                       +{formatNumber(amount as number)}
                     </span>
                   </div>
                 ))}
                 {Object.values(data.collected).every((v) => v === 0) && (
-                  <div className="text-[10px] text-red-400 font-bold uppercase italic py-1">
+                  <div className="text-[13px] text-red-400 font-bold uppercase italic py-1">
                     No resources available for extraction
                   </div>
                 )}
               </div>
             </div>
 
-            <div className="bg-[#1a1d24] border border-[#2a2e38] p-4">
-              <div className="text-[10px] font-bold text-[#64748b] uppercase tracking-widest mb-3 flex items-center gap-1.5">
+            <div className="bg-card border border-border p-4">
+              <div className="text-[13px] font-bold text-subtle tracking-normal mb-3 flex items-center gap-1.5">
                 <Info className="w-3 h-3" /> Status
               </div>
               <div className="space-y-3">
                 <div className="flex justify-between items-center">
-                  <span className="text-[10px] font-bold text-[#475569] uppercase">
+                  <span className="text-[13px] font-bold text-subtle uppercase">
                     Remaining Resources
                   </span>
-                  <span className="text-xs font-mono text-[#e2e8f0]">
+                  <span className="text-sm font-mono text-foreground">
                     {formatNumber(data.remainingResources || 0)}
                   </span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-[10px] font-bold text-[#475569] uppercase">
+                  <span className="text-[13px] font-bold text-subtle uppercase">
                     Asteroid Status
                   </span>
                   {data.isDepleted ? (
-                    <span className="text-[10px] font-bold text-red-500 uppercase flex items-center gap-1 tracking-wider">
+                    <span className="text-[13px] font-bold text-red-500 uppercase flex items-center gap-1 tracking-wider">
                       <AlertTriangle className="w-3 h-3" /> DEPLETED / DESTROYED
                     </span>
                   ) : (
-                    <span className="text-[10px] font-bold text-green-500 uppercase flex items-center gap-1 tracking-wider">
+                    <span className="text-[13px] font-bold text-green-500 uppercase flex items-center gap-1 tracking-wider">
                       <CheckCircle2 className="w-3 h-3" /> DEPOSITS REMAIN
                     </span>
                   )}
@@ -400,7 +380,7 @@ function MessageBody({ body }: { body: string }) {
             {data.targetX !== undefined && data.targetY !== undefined && (
               <Link
                 to={`/map?x=${data.targetX}&y=${data.targetY}`}
-                className="absolute right-4 top-4 shrink-0 flex items-center gap-1.5 px-3 py-1 bg-red-500/10 text-red-400 border border-red-500/30 hover:bg-red-500/20 hover:border-red-500 transition-all font-bold text-[10px] uppercase tracking-widest"
+                className="absolute right-4 top-4 shrink-0 flex items-center gap-1.5 px-3 py-1 bg-red-500/10 text-red-400 border border-red-500/30 hover:bg-red-500/20 hover:border-red-500 transition-all font-bold text-[13px] tracking-normal"
               >
                 <MapIcon className="w-3.5 h-3.5" /> Loc: [{data.targetX}, {data.targetY}]
               </Link>
@@ -421,7 +401,7 @@ function MessageBody({ body }: { body: string }) {
             {data.targetX !== undefined && data.targetY !== undefined && (
               <Link
                 to={`/map?x=${data.targetX}&y=${data.targetY}`}
-                className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/20 hover:border-emerald-500 transition-all font-bold text-[10px] uppercase tracking-widest"
+                className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/20 hover:border-emerald-500 transition-all font-bold text-[13px] tracking-normal"
               >
                 <MapIcon className="w-3.5 h-3.5" /> Loc: [{data.targetX}, {data.targetY}]
               </Link>
@@ -429,14 +409,14 @@ function MessageBody({ body }: { body: string }) {
           </div>
 
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-            <div className="bg-[#1a1d24] border border-[#2a2e38] p-4">
-              <div className="text-[10px] font-bold text-[#64748b] uppercase tracking-widest mb-3 flex items-center gap-1.5">
+            <div className="bg-card border border-border p-4">
+              <div className="text-[13px] font-bold text-subtle tracking-normal mb-3 flex items-center gap-1.5">
                 <WifiHigh className="w-3 h-3" /> Surface Resources
               </div>
               <div className="space-y-2">
                 {Object.entries(report.resources || {}).map(([res, amount]) => (
-                  <div key={res} className="flex justify-between items-center text-xs">
-                    <div className="flex items-center gap-2 uppercase tracking-wider font-bold text-[#e2e8f0]">
+                  <div key={res} className="flex justify-between items-center text-sm">
+                    <div className="flex items-center gap-2 tracking-normal font-bold text-foreground">
                       <ResourceIcon type={res} />
                       {res}
                     </div>
@@ -449,15 +429,15 @@ function MessageBody({ body }: { body: string }) {
             </div>
 
             {report.buildings && report.buildings.length > 0 && (
-              <div className="bg-[#1a1d24] border border-[#2a2e38] p-4 text-zinc-300">
-                <div className="text-[10px] font-bold text-[#64748b] uppercase tracking-widest mb-3 flex items-center gap-1.5">
+              <div className="bg-card border border-border p-4 text-foreground">
+                <div className="text-[13px] font-bold text-subtle tracking-normal mb-3 flex items-center gap-1.5">
                   <Factory className="w-3 h-3" /> Structures
                 </div>
                 <div className="space-y-1.5">
                   {report.buildings.map((b: any) => (
-                    <div key={b.type} className="flex justify-between items-center text-[10px]">
-                      <span className="text-zinc-400 uppercase font-bold">{b.type.replace(/_/g, " ")}</span>
-                      <span className="text-[#00E5FF] font-mono font-bold">LV {b.level}</span>
+                    <div key={b.type} className="flex justify-between items-center text-[13px]">
+                      <span className="text-muted-foreground uppercase font-bold">{b.type.replace(/_/g, " ")}</span>
+                      <span className="text-primary font-mono font-bold">LV {b.level}</span>
                     </div>
                   ))}
                 </div>
@@ -465,15 +445,15 @@ function MessageBody({ body }: { body: string }) {
             )}
 
             {report.shipsOnPlanet && report.shipsOnPlanet.length > 0 && (
-              <div className="bg-[#1a1d24] border border-[#2a2e38] p-4 lg:col-span-1 md:col-span-2">
-                <div className="text-[10px] font-bold text-[#64748b] uppercase tracking-widest mb-3 flex items-center gap-1.5">
+              <div className="bg-card border border-border p-4 lg:col-span-1 md:col-span-2">
+                <div className="text-[13px] font-bold text-subtle tracking-normal mb-3 flex items-center gap-1.5">
                   <ShieldAlert className="w-3 h-3" /> Garrisoned Fleet
                 </div>
                 <div className="grid grid-cols-2 gap-x-4 gap-y-1.5">
                   {report.shipsOnPlanet.map((s: any) => (
-                    <div key={s.type} className="flex justify-between items-center text-[10px]">
+                    <div key={s.type} className="flex justify-between items-center text-[13px]">
                       <span className="text-red-400 uppercase font-bold">{s.type}</span>
-                      <span className="text-white font-mono font-bold">x{s.count}</span>
+                      <span className="text-foreground font-mono font-bold">x{s.count}</span>
                     </div>
                   ))}
                 </div>
@@ -498,7 +478,7 @@ function MessageBody({ body }: { body: string }) {
             {data.targetX !== undefined && data.targetY !== undefined && (
               <Link
                 to={`/map?x=${data.targetX}&y=${data.targetY}`}
-                className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 bg-[#00E5FF]/10 text-[#00E5FF] border border-[#00E5FF]/30 hover:bg-[#00E5FF]/20 transition-all font-bold text-[10px] uppercase tracking-widest"
+                className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 bg-primary/10 text-primary border border-primary/30 hover:bg-primary/20 transition-all font-bold text-[13px] tracking-normal"
               >
                 <MapIcon className="w-3.5 h-3.5" /> Loc: [{data.targetX}, {data.targetY}]
               </Link>
@@ -507,19 +487,19 @@ function MessageBody({ body }: { body: string }) {
 
           <div className="grid md:grid-cols-2 gap-4">
             {/* Attacker Stats */}
-            <div className="bg-[#1a1d24] border border-[#2a2e38] p-4">
-              <div className="text-xs font-bold text-red-400 uppercase tracking-widest mb-3 flex items-center gap-1.5">
+            <div className="bg-card border border-border p-4">
+              <div className="text-sm font-bold text-red-400 tracking-normal mb-3 flex items-center gap-1.5">
                 <Target className="w-3.5 h-3.5" /> Attacker Fleet (Offense: {formatNumber(data.totalAttackerOffense || 0)})
               </div>
-              <div className="space-y-1.5 font-mono text-xs">
+              <div className="space-y-1.5 font-mono text-sm">
                 {(data.attackerShipsBefore || []).map((s: any) => {
                   const after = (data.attackerShipsAfter || {})[s.type] ?? s.count;
                   return (
-                    <div key={s.type} className="flex justify-between items-center bg-[#16181d] p-2 border border-[#1e2028]">
-                      <span className="text-[#94a3b8] uppercase font-bold">{s.type}</span>
+                    <div key={s.type} className="flex justify-between items-center bg-panel p-2 border border-secondary">
+                      <span className="text-muted-foreground uppercase font-bold">{s.type}</span>
                       <span>
-                        <span className="text-white font-bold">{after}</span>
-                        <span className="text-[#64748b] ml-1">/ {s.count}</span>
+                        <span className="text-foreground font-bold">{after}</span>
+                        <span className="text-subtle ml-1">/ {s.count}</span>
                       </span>
                     </div>
                   );
@@ -528,22 +508,22 @@ function MessageBody({ body }: { body: string }) {
             </div>
 
             {/* Defender Stats */}
-            <div className="bg-[#1a1d24] border border-[#2a2e38] p-4">
-              <div className="text-xs font-bold text-emerald-400 uppercase tracking-widest mb-3 flex items-center gap-1.5">
+            <div className="bg-card border border-border p-4">
+              <div className="text-sm font-bold text-emerald-400 tracking-normal mb-3 flex items-center gap-1.5">
                 <Shield className="w-3.5 h-3.5" /> Defender Fleet (Defense: {formatNumber(data.totalDefenderDefense || 0)})
               </div>
-              <div className="space-y-1.5 font-mono text-xs">
+              <div className="space-y-1.5 font-mono text-sm">
                 {data.defenderShipsBefore?.length === 0 ? (
-                  <div className="text-[#64748b] italic py-2">No defending garrison or holding fleets</div>
+                  <div className="text-subtle italic py-2">No defending garrison or holding fleets</div>
                 ) : (
                   (data.defenderShipsBefore || []).map((s: any, idx: number) => {
                     const after = (data.defenderShipsAfter || {})[s.type] ?? 0;
                     return (
-                      <div key={`${s.type}-${idx}`} className="flex justify-between items-center bg-[#16181d] p-2 border border-[#1e2028]">
-                        <span className="text-[#94a3b8] uppercase font-bold">{s.type}</span>
+                      <div key={`${s.type}-${idx}`} className="flex justify-between items-center bg-panel p-2 border border-secondary">
+                        <span className="text-muted-foreground uppercase font-bold">{s.type}</span>
                         <span>
-                          <span className="text-white font-bold">{after}</span>
-                          <span className="text-[#64748b] ml-1">/ {s.count}</span>
+                          <span className="text-foreground font-bold">{after}</span>
+                          <span className="text-subtle ml-1">/ {s.count}</span>
                         </span>
                       </div>
                     );
@@ -555,15 +535,15 @@ function MessageBody({ body }: { body: string }) {
 
           {/* Looted Resources (if any) */}
           {data.lootedResources && Object.values(data.lootedResources).some((v: any) => v > 0) && (
-            <div className="bg-[#16181d] border border-[#00E5FF]/20 p-4">
-              <div className="text-xs font-bold text-[#00E5FF] uppercase tracking-widest mb-2 flex items-center gap-1.5">
+            <div className="bg-panel border border-primary/20 p-4">
+              <div className="text-sm font-bold text-primary tracking-normal mb-2 flex items-center gap-1.5">
                 <Pickaxe className="w-3.5 h-3.5" /> Looted Resources (Carried by Attacker)
               </div>
-              <div className="grid grid-cols-3 gap-3 font-mono text-xs">
+              <div className="grid grid-cols-3 gap-3 font-mono text-sm">
                 {Object.entries(data.lootedResources).map(([res, amount]) => (
-                  <div key={res} className="bg-[#1a1d24] border border-[#2a2e38] p-2 flex items-center justify-between">
-                    <span className="text-[#64748b] uppercase font-bold">{res}</span>
-                    <span className="text-[#00E5FF] font-bold">+{formatNumber(amount as number)}</span>
+                  <div key={res} className="bg-card border border-border p-2 flex items-center justify-between">
+                    <span className="text-subtle uppercase font-bold">{res}</span>
+                    <span className="text-primary font-bold">+{formatNumber(amount as number)}</span>
                   </div>
                 ))}
               </div>
@@ -589,16 +569,18 @@ function MessageBody({ body }: { body: string }) {
       const icon = isRed ? <ShieldAlert className="w-5 h-5" /> : isGreen ? <CheckCircle2 className="w-5 h-5" /> : <Crown className="w-5 h-5" />;
 
       let msgBody = data.message || "";
-      if (data.type === "CONQUEST_STARTED") {
-        msgBody = `Siege initiated at ${data.targetName}. Required conquest points: ${data.pointsRequired}. Send holding fleets to secure orbital position.`;
-      } else if (data.type === "PLANET_UNDER_SIEGE") {
-        msgBody = `WARNING: Your planet ${data.targetName} is under siege by player ${data.attackerId || 'unknown'}. Prepare orbital defenses immediately.`;
-      } else if (data.type === "FLEET_HOLDING") {
-        msgBody = `Your fleet has arrived and is now holding orbit at ${data.targetName}. Ready to assist in defensive or siege operations.`;
-      } else if (data.type === "CONQUEST_COMPLETE") {
-        msgBody = `VICTORY! Conquest of planet ${data.targetName} is complete. Control has been successfully transferred.`;
-      } else if (data.type === "WORMHOLE_CLOSED") {
-        msgBody = `SUCCESS! Wormhole ${data.targetName} has been successfully closed and deactivated. Threat eliminated.`;
+      if (!msgBody) {
+        if (data.type === "CONQUEST_STARTED") {
+          msgBody = `Attack successful, conquest has been started! Required conquest points: ${data.pointsRequired}. Send holding fleets to secure orbital position.`;
+        } else if (data.type === "PLANET_UNDER_SIEGE") {
+          msgBody = `WARNING: Your planet ${data.targetName} is under siege by player ${data.attackerId || 'unknown'}. Prepare orbital defenses immediately.`;
+        } else if (data.type === "FLEET_HOLDING") {
+          msgBody = `Your fleet has arrived and is now holding orbit at ${data.targetName}. Ready to assist in defensive or siege operations.`;
+        } else if (data.type === "CONQUEST_COMPLETE") {
+          msgBody = `VICTORY! Conquest of planet ${data.targetName} is complete. Control has been successfully transferred.`;
+        } else if (data.type === "WORMHOLE_CLOSED") {
+          msgBody = `SUCCESS! Wormhole ${data.targetName} has been successfully closed and deactivated. Threat eliminated.`;
+        }
       }
 
       return (
@@ -613,7 +595,7 @@ function MessageBody({ body }: { body: string }) {
             {data.targetX !== undefined && data.targetY !== undefined && (
               <Link
                 to={`/map?x=${data.targetX}&y=${data.targetY}`}
-                className={`absolute right-4 top-4 shrink-0 flex items-center gap-1.5 px-3 py-1 border transition-all font-bold text-[10px] uppercase tracking-widest ${
+                className={`absolute right-4 top-4 shrink-0 flex items-center gap-1.5 px-3 py-1 border transition-all font-bold text-[13px] tracking-normal ${
                   isRed
                     ? "bg-red-500/10 text-red-400 border-red-500/30 hover:bg-red-500/20 hover:border-red-500"
                     : isGreen
@@ -627,7 +609,7 @@ function MessageBody({ body }: { body: string }) {
             {data.spaceObjectId && (
               <Link
                 to={`/conquest/${data.spaceObjectId}`}
-                className={`absolute right-4 bottom-4 shrink-0 flex items-center gap-1.5 px-3 py-1 border transition-all font-bold text-[10px] uppercase tracking-widest ${
+                className={`absolute right-4 bottom-4 shrink-0 flex items-center gap-1.5 px-3 py-1 border transition-all font-bold text-[13px] tracking-normal ${
                   isRed
                     ? "bg-red-500/10 text-red-400 border-red-500/30 hover:bg-red-500/20 hover:border-red-500"
                     : isGreen
@@ -655,7 +637,7 @@ function MessageBody({ body }: { body: string }) {
             {data.targetX !== undefined && data.targetY !== undefined && (
               <Link
                 to={`/map?x=${data.targetX}&y=${data.targetY}`}
-                className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 bg-amber-500/10 text-amber-400 border border-amber-500/30 hover:bg-amber-500/20 hover:border-amber-500 transition-all font-bold text-[10px] uppercase tracking-widest"
+                className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 bg-amber-500/10 text-amber-400 border border-amber-500/30 hover:bg-amber-500/20 hover:border-amber-500 transition-all font-bold text-[13px] tracking-normal"
               >
                 <MapIcon className="w-3.5 h-3.5" /> Loc: [{data.targetX}, {data.targetY}]
               </Link>
@@ -676,24 +658,24 @@ function MessageBody({ body }: { body: string }) {
             {data.targetX !== undefined && data.targetY !== undefined && (
               <Link
                 to={`/map?x=${data.targetX}&y=${data.targetY}`}
-                className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 bg-amber-500/10 text-amber-400 border border-amber-500/30 hover:bg-amber-500/20 hover:border-amber-500 transition-all font-bold text-[10px] uppercase tracking-widest"
+                className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 bg-amber-500/10 text-amber-400 border border-amber-500/30 hover:bg-amber-500/20 hover:border-amber-500 transition-all font-bold text-[13px] tracking-normal"
               >
                 <MapIcon className="w-3.5 h-3.5" /> Loc: [{data.targetX}, {data.targetY}]
               </Link>
             )}
           </div>
-          <div className="bg-[#1a1d24] border border-[#2a2e38] p-4">
+          <div className="bg-card border border-border p-4">
             <div className="flex justify-between items-center mb-2">
-              <span className="text-[10px] font-bold uppercase tracking-widest text-[#94a3b8] flex items-center gap-1">
+              <span className="text-[13px] font-bold tracking-normal text-muted-foreground flex items-center gap-1">
                 <Shield className="w-3 h-3 text-amber-400" /> Remaining Sovereignty
               </span>
-              <span className={`text-xs font-mono font-bold ${
+              <span className={`text-sm font-mono font-bold ${
                 data.remainingSovereignty > 40 ? 'text-amber-400' : 'text-red-400'
               }`}>
                 {data.remainingSovereignty}/100
               </span>
             </div>
-            <div className="w-full h-2 bg-[#0a0b0e] border border-[#2a2e38] overflow-hidden">
+            <div className="w-full h-2 bg-inset border border-border overflow-hidden">
               <div
                 className={`h-full transition-all ${
                   data.remainingSovereignty > 40 ? 'bg-amber-500' : 'bg-red-500'
@@ -718,7 +700,7 @@ function MessageBody({ body }: { body: string }) {
             {data.targetX !== undefined && data.targetY !== undefined && (
               <Link
                 to={`/map?x=${data.targetX}&y=${data.targetY}`}
-                className="absolute right-4 top-4 shrink-0 flex items-center gap-1.5 px-3 py-1 bg-red-500/10 text-red-400 border border-red-500/30 hover:bg-red-500/20 hover:border-red-500 transition-all font-bold text-[10px] uppercase tracking-widest"
+                className="absolute right-4 top-4 shrink-0 flex items-center gap-1.5 px-3 py-1 bg-red-500/10 text-red-400 border border-red-500/30 hover:bg-red-500/20 hover:border-red-500 transition-all font-bold text-[13px] tracking-normal"
               >
                 <MapIcon className="w-3.5 h-3.5" /> Loc: [{data.targetX}, {data.targetY}]
               </Link>
@@ -742,7 +724,7 @@ function MessageBody({ body }: { body: string }) {
             {data.targetX !== undefined && data.targetY !== undefined && (
               <Link
                 to={`/map?x=${data.targetX}&y=${data.targetY}`}
-                className="absolute right-4 top-4 shrink-0 flex items-center gap-1.5 px-3 py-1 bg-amber-500/10 text-amber-400 border border-amber-500/30 hover:bg-amber-500/20 hover:border-amber-500 transition-all font-bold text-[10px] uppercase tracking-widest"
+                className="absolute right-4 top-4 shrink-0 flex items-center gap-1.5 px-3 py-1 bg-amber-500/10 text-amber-400 border border-amber-500/30 hover:bg-amber-500/20 hover:border-amber-500 transition-all font-bold text-[13px] tracking-normal"
               >
                 <MapIcon className="w-3.5 h-3.5" /> Loc: [{data.targetX}, {data.targetY}]
               </Link>
@@ -779,7 +761,7 @@ function MessageBody({ body }: { body: string }) {
             {data.targetX !== undefined && data.targetY !== undefined && (
               <Link
                 to={`/map?x=${data.targetX}&y=${data.targetY}`}
-                className="absolute right-4 top-4 shrink-0 flex items-center gap-1.5 px-3 py-1 bg-red-500/10 text-red-400 border border-red-500/30 hover:bg-red-500/20 hover:border-red-500 transition-all font-bold text-[10px] uppercase tracking-widest"
+                className="absolute right-4 top-4 shrink-0 flex items-center gap-1.5 px-3 py-1 bg-red-500/10 text-red-400 border border-red-500/30 hover:bg-red-500/20 hover:border-red-500 transition-all font-bold text-[13px] tracking-normal"
               >
                 <MapIcon className="w-3.5 h-3.5" /> Loc: [{data.targetX}, {data.targetY}]
               </Link>

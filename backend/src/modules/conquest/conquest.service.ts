@@ -1,3 +1,4 @@
+import { conquestForecast, holdingPopulation } from "../conquest/progress";
 import { prisma } from "../../lib/prisma";
 import { FleetMovementStatus, SpaceObjectType } from "../../generated/prisma";
 import gameConfig from "../../config/game.json";
@@ -15,6 +16,7 @@ export class ConquestService {
         ]
       },
       include: {
+        initiator: { select: { displayName: true } },
         spaceObject: {
           include: {
             planet: {
@@ -32,36 +34,7 @@ export class ConquestService {
       }
     });
 
-    const conquestConfig = (gameConfig as any).conquest;
-    const populationPerConquestPoint = conquestConfig.populationPerConquestPoint || 10;
-    const minimumPopulation = conquestConfig.minimumPopulationForConquest || 10;
-
     return conquests.map(c => {
-      const progress = c.conquestPointsRequired > 0
-        ? Math.min(100, Math.round((c.conquestPoints / c.conquestPointsRequired) * 100))
-        : 0;
-
-      let totalHoldingPopulation = 0;
-      if (c.spaceObject.incomingFleets) {
-        c.spaceObject.incomingFleets.forEach(f => {
-          f.ships.forEach(s => {
-            const shipCfg = (shipConfigJson as any)[s.type];
-            const populationCost = shipCfg?.cost?.population || 0;
-            totalHoldingPopulation += populationCost * s.count;
-          });
-        });
-      }
-
-      let pointsPerMinute = 0;
-      if (totalHoldingPopulation >= minimumPopulation) {
-        pointsPerMinute = totalHoldingPopulation / populationPerConquestPoint;
-      }
-
-      const remainingPoints = Math.max(0, c.conquestPointsRequired - c.conquestPoints);
-      const estimatedMinutesRemaining = pointsPerMinute > 0
-        ? Math.round(remainingPoints / pointsPerMinute)
-        : -1;
-
       return {
         id: c.id,
         spaceObjectId: c.spaceObjectId,
@@ -72,13 +45,13 @@ export class ConquestService {
         initiatorId: c.initiatorId,
         conquestPoints: c.conquestPoints,
         conquestPointsRequired: c.conquestPointsRequired,
-        progress,
+        initiatorName: c.initiator.displayName || "Unknown commander",
         startedAt: c.startedAt,
+        planetType: c.spaceObject.planet?.planetType,
         ownerId: c.spaceObject.planet?.ownerId,
-        ownerName: c.spaceObject.planet?.owner?.displayName || c.spaceObject.planet?.owner?.id || "SYSTEM",
+        ownerName: c.spaceObject.planet?.owner?.displayName || "Unclaimed",
         threatLevel: c.spaceObject.wormhole?.threatLevel,
-        totalHoldingPopulation,
-        estimatedMinutesRemaining
+        ...conquestForecast(c, holdingPopulation(c.spaceObject.incomingFleets))
       };
     });
   }
@@ -87,6 +60,7 @@ export class ConquestService {
     const conquest = await prisma.conquest.findFirst({
       where: { spaceObjectId, isActive: true },
       include: {
+        initiator: { select: { displayName: true } },
         spaceObject: {
           include: {
             planet: {
@@ -134,7 +108,7 @@ export class ConquestService {
       return {
         fleetId: f.id,
         userId: f.userId,
-        displayName: f.user.displayName || f.user.id,
+        displayName: f.user.displayName || "Unknown commander",
         username: f.user.id,
         ships: shipsBreakdown,
         totalPopulation: fleetPopulation
@@ -143,25 +117,7 @@ export class ConquestService {
 
     const totalPopulation = fleetsBreakdown.reduce((sum, f) => sum + f.totalPopulation, 0);
 
-    // Estimate time remaining
-    const conquestConfig = (gameConfig as any).conquest;
-    const populationPerConquestPoint = conquestConfig.populationPerConquestPoint || 10;
-    const minimumPopulation = conquestConfig.minimumPopulationForConquest || 10;
-    
-    let pointsPerMinute = 0;
-    if (totalPopulation >= minimumPopulation) {
-      pointsPerMinute = totalPopulation / populationPerConquestPoint;
-    }
-
-    const remainingPoints = Math.max(0, conquest.conquestPointsRequired - conquest.conquestPoints);
-    const estimatedMinutesRemaining = pointsPerMinute > 0 
-      ? remainingPoints / pointsPerMinute
-      : -1; // Indicates infinite/no progress (will decay)
-
-    const progress = conquest.conquestPointsRequired > 0
-      ? Math.min(100, Math.round((conquest.conquestPoints / conquest.conquestPointsRequired) * 100))
-      : 0;
-
+    const conquestConfig = gameConfig.conquest;
     // Defender specific data (planetary defense building)
     const isDefender = conquest.spaceObject.planet?.ownerId === userId;
     let defenseData = undefined;
@@ -196,10 +152,12 @@ export class ConquestService {
       initiatorId: conquest.initiatorId,
       conquestPoints: conquest.conquestPoints,
       conquestPointsRequired: conquest.conquestPointsRequired,
-      progress,
+      initiatorName: conquest.initiator.displayName || "Unknown commander",
+      planetType: conquest.spaceObject.planet?.planetType,
+      ownerId: conquest.spaceObject.planet?.ownerId,
+      ownerName: conquest.spaceObject.planet?.owner?.displayName,
+      ...conquestForecast(conquest, totalPopulation),
       startedAt: conquest.startedAt,
-      totalHoldingPopulation: totalPopulation,
-      estimatedMinutesRemaining,
       fleets: fleetsBreakdown,
       defense: defenseData,
       isClosed: conquest.spaceObject.wormhole?.isClosed || false,

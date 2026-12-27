@@ -1,3 +1,6 @@
+import {overview} from "../rifts/overview";
+import {tiers} from "../rifts/rules";
+import { conquestPercent } from "../conquest/progress";
 import { Request, Response } from "express";
 import * as mapService from "./map.service";
 import { SpaceObjectType } from "../../generated/prisma";
@@ -20,12 +23,16 @@ export const getObjectsInBounds = async (req: Request, res: Response) => {
       minY,
       maxY,
       userId,
+      req.query.view === "galaxy",
     );
 
     // Map database enum types to frontend Map object types expected
-    const formattedObjects = spaceObjects.map((obj: any) => {
+    const formattedObjects = spaceObjects.map((obj) => {
       let mappedType = "planet";
       switch (obj.type) {
+        case SpaceObjectType.STAR:
+          mappedType = "star";
+          break;
         case SpaceObjectType.PLANET:
           mappedType = "planet";
           break;
@@ -54,9 +61,7 @@ export const getObjectsInBounds = async (req: Request, res: Response) => {
       const conquest = obj.conquest;
       const conquestData = conquest ? {
         isActive: conquest.isActive,
-        progress: conquest.conquestPointsRequired > 0
-          ? Math.min(100, Math.round((conquest.conquestPoints / conquest.conquestPointsRequired) * 100))
-          : 0,
+        progress: conquestPercent(conquest.conquestPoints, conquest.conquestPointsRequired),
         conquestPoints: conquest.conquestPoints,
         conquestPointsRequired: conquest.conquestPointsRequired,
         initiatorId: conquest.initiatorId,
@@ -65,17 +70,29 @@ export const getObjectsInBounds = async (req: Request, res: Response) => {
       // Include wormhole data
       const wormholeData = obj.wormhole ? {
         threatLevel: obj.wormhole.threatLevel,
+        ...tiers[obj.wormhole.threatLevel-1],
         isClosed: obj.wormhole.isClosed,
       } : undefined;
 
+      const primary = obj.primaryOf;
+      const planets = primary?.members.filter(m=>m.type===SpaceObjectType.PLANET) ?? [];
+      const inhabited = planets.filter(m=>m.planet && m.planet.ownerId!=="SYSTEM");
       return {
+        system: obj.system ? {...obj.system.star, id:obj.systemId,legacy:obj.system.legacy} : undefined,
+        star: primary ? {
+          stellarClass:primary.stellarClass, legacy:primary.legacy,
+          planets:planets.length, inhabited:inhabited.length,
+          owned:inhabited.some(m=>m.planet?.ownerId===userId),
+          asteroids:primary.members.filter(m=>m.type===SpaceObjectType.ASTEROID).length,
+        } : undefined,
         id: obj.id,
         type: mappedType,
         name: obj.name,
         x: obj.x,
         y: obj.y,
         size: mappedType === "planet" ? 1.5 : 1,
-        owner: (obj as any).planet?.owner?.id || undefined,
+        planetType: obj.planet?.planetType,
+        owner: obj.planet?.ownerId,
         titanium: obj.titanium,
         silicate: obj.silicate,
         isotope: obj.isotope,
@@ -112,6 +129,9 @@ export const getTargetInfo = async (req: Request, res: Response) => {
 
     let mappedType = "planet";
     switch (obj.type) {
+      case SpaceObjectType.STAR:
+        mappedType = "star";
+        break;
       case SpaceObjectType.PLANET:
         mappedType = "planet";
         break;
@@ -129,9 +149,7 @@ export const getTargetInfo = async (req: Request, res: Response) => {
     const conquest = (obj as any).conquest;
     const conquestData = conquest ? {
       isActive: conquest.isActive,
-      progress: conquest.conquestPointsRequired > 0
-        ? Math.min(100, Math.round((conquest.conquestPoints / conquest.conquestPointsRequired) * 100))
-        : 0,
+      progress: conquestPercent(conquest.conquestPoints, conquest.conquestPointsRequired),
     } : undefined;
 
     const wormholeData = (obj as any).wormhole ? {
@@ -146,7 +164,8 @@ export const getTargetInfo = async (req: Request, res: Response) => {
       x: obj.x,
       y: obj.y,
       size: mappedType === "planet" ? 1.5 : 1,
-      owner: (obj as any).planet?.owner?.id || undefined,
+      planetType: obj.planet?.planetType,
+      owner: obj.planet?.ownerId,
       distance: Number(distance.toFixed(2)),
       titanium: obj.titanium,
       silicate: obj.silicate,
@@ -200,5 +219,18 @@ export const getSpaceObjectReport = async (req: Request, res: Response) => {
     });
   } catch (error: any) {
     return res.status(404).json({ error: error.message });
+  }
+};
+
+export const getWormholes = async (req: Request, res: Response) => {
+  try {
+    const planetId = req.query.planetId as string | undefined;
+    const report = await overview((req as any).auth.userId,planetId);
+    return res.status(200).json({
+      message: "Wormholes fetched successfully",
+      ...report,
+    });
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message });
   }
 };

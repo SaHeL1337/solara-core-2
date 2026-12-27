@@ -107,18 +107,19 @@ export default function Shipyard() {
 
   if (!selectedPlanet) {
     return (
-      <div className="p-4 text-slate-300">
+      <div className="p-4 text-foreground">
         Select a planet to view the shipyard.
       </div>
     );
   }
 
   if (isLoading) {
-    return <div className="p-4 text-slate-300">Loading shipyard...</div>;
+    return <div className="p-4 text-foreground">Loading shipyard...</div>;
   }
 
   return (
-    <div className="space-y-8">
+    <div className="orders space-y-4">
+      <h1>Shipyard</h1>
       <ShipQueueList queue={queue} availableShips={availableShips} now={now} />
       <ShipList
         selectedPlanet={selectedPlanet}

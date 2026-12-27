@@ -51,7 +51,7 @@ export default function ShipQueueList({
 
   return (
     <div className="mb-8">
-      <h2 className="text-[11px] font-bold text-[#00E5FF] tracking-widest uppercase mb-4">
+      <h2 className="text-[13px] font-bold text-primary tracking-normal mb-4">
         Shipyard Construction Queue ({queue.length})
       </h2>
       <div className="flex flex-col gap-4 mb-4">
@@ -60,7 +60,7 @@ export default function ShipQueueList({
           const shipName = config ? config.name : q.shipType;
           const isActive = q.status === "BUILDING";
           const isFirst = idx === 0;
-          const imgPath = `/ships/${q.shipType.toLowerCase()}.png`;
+          const imgPath = `/ships/${q.shipType.toLowerCase()}.webp`;
 
           let progress = 0;
           let timeRemaining = "";
@@ -140,44 +140,44 @@ export default function ShipQueueList({
             return (
               <React.Fragment key={q.id || idx}>
                 <div
-                  className="flex-1 bg-[#16181d] border-l-2 border-[#00E5FF] p-4 shadow-lg flex items-center gap-6"
+                  className="flex-1 bg-panel border-l-2 border-primary p-4 shadow-lg flex items-center gap-6"
                 >
                 <img
                   src={imgPath}
                   alt={shipName}
-                  className="w-16 h-16 object-cover border border-[#2a2e38]"
+                  className="w-16 h-16 object-cover border border-border"
                 />
                 <div className="flex-1">
-                  <div className="flex justify-between items-start mb-4">
+                  <div className="flex flex-wrap gap-2 justify-between items-start mb-4">
                     <div>
-                      <div className="text-lg font-bold text-white mb-1">
+                      <div className="text-lg font-bold text-foreground mb-1">
                         {shipName}
                       </div>
-                      <div className="text-xs text-[#94a3b8]">
+                      <div className="text-sm text-muted-foreground">
                         Building #{q.completedCount + 1}
                       </div>
                     </div>
-                    <div className="px-2 py-1 border border-[#00E5FF]/30 text-[#00E5FF] text-[10px] uppercase tracking-widest font-bold">
+                    <div className="px-2 py-1 border border-primary/30 text-primary text-[13px] tracking-normal font-bold">
                       {q.completedCount} / {q.quantity}
                     </div>
                   </div>
                   <div>
-                    <div className="flex justify-between text-xs mb-2">
-                      <span className="text-[#00E5FF] font-mono">
+                    <div className="flex flex-wrap justify-between text-sm mb-2">
+                      <span className="text-primary font-mono">
                         {progress.toFixed(1)}%
                       </span>
-                      <span className="text-[#e2e8f0] font-mono">
+                      <span className="text-foreground font-mono">
                         {timeRemaining}{" "}
                         {finishTimeString && (
-                          <span className="text-[#64748b]">
+                          <span className="text-subtle">
                             ({finishTimeString})
                           </span>
                         )}
                       </span>
                     </div>
-                    <div className="h-1.5 w-full bg-[#1e2028] overflow-hidden">
+                    <div className="h-1.5 w-full bg-secondary overflow-hidden">
                       <div
-                        className="h-full bg-[#00E5FF] transition-all duration-1000 ease-linear shadow-[0_0_10px_#00E5FF]"
+                        className="h-full bg-primary transition-all duration-1000 ease-linear"
                         style={{ width: `${progress}%` }}
                       />
                     </div>
@@ -186,11 +186,11 @@ export default function ShipQueueList({
               </div>
               {queue.length > 1 && (
                 <div
-                  className="flex items-center justify-between bg-[#1a1d24] border border-[#2a2e38] p-3 cursor-pointer hover:border-[#00E5FF]/50 transition-colors group"
+                  className="flex items-center justify-between bg-card border border-border p-3 cursor-pointer hover:border-primary/50 transition-colors group"
                   onClick={() => setIsExpanded(!isExpanded)}
                 >
                   <div className="flex items-center gap-3 overflow-hidden">
-                    <span className="text-xs text-[#94a3b8] font-bold uppercase tracking-wider whitespace-nowrap">
+                    <span className="text-sm text-muted-foreground font-bold tracking-normal whitespace-nowrap">
                       {queue.length - 1} Queued Orders
                     </span>
                     {!isExpanded && (
@@ -204,14 +204,14 @@ export default function ShipQueueList({
                         {queue.slice(1).map((waitQ, i) => (
                           <div
                             key={i}
-                            className="flex items-center gap-1.5 bg-[#16181d] px-2 py-1 border border-[#2a2e38] rounded-sm shrink-0"
+                            className="flex items-center gap-1.5 bg-panel px-2 py-1 border border-border rounded-sm shrink-0"
                           >
                             <img
-                              src={`/ships/${waitQ.shipType.toLowerCase()}.png`}
+                              src={`/ships/${waitQ.shipType.toLowerCase()}.webp`}
                               alt={waitQ.shipType}
                               className="w-4 h-4 object-cover"
                             />
-                            <span className="text-[10px] text-[#00E5FF] font-mono leading-none">
+                            <span className="text-[13px] text-primary font-mono leading-none">
                               {waitQ.quantity}
                             </span>
                           </div>
@@ -219,7 +219,7 @@ export default function ShipQueueList({
                       </div>
                     )}
                   </div>
-                  <div className="text-[#00E5FF] px-2 text-[10px] tracking-widest font-bold uppercase flex items-center gap-2 shrink-0">
+                  <div className="text-primary px-2 text-[13px] tracking-widest font-bold uppercase flex items-center gap-2 shrink-0">
                     {isExpanded ? "Collapse ▲" : "Expand ▼"}
                   </div>
                 </div>
@@ -234,24 +234,24 @@ export default function ShipQueueList({
         return (
             <div
               key={q.id || idx}
-              className="flex-1 bg-[#1a1d24] border border-[#2a2e38] p-4 flex items-center gap-6 opacity-70"
+              className="flex-1 bg-card border border-border p-4 flex items-center gap-6 opacity-70"
             >
               <img
                 src={imgPath}
                 alt={shipName}
-                className="w-16 h-16 object-cover border border-[#2a2e38]"
+                className="w-16 h-16 object-cover border border-border"
               />
-              <div className="flex-1 flex justify-between items-start">
+              <div className="flex-1 flex flex-wrap gap-2 justify-between items-start">
                 <div>
-                  <div className="text-sm font-bold text-white mb-1">
+                  <div className="text-sm font-bold text-foreground mb-1">
                     {shipName}
                   </div>
                 </div>
                 <div className="flex flex-col items-end gap-1">
-                  <div className="px-2 py-1 bg-[#2a2e38] text-[#94a3b8] text-[10px] uppercase tracking-widest font-bold">
+                  <div className="px-2 py-1 bg-border text-muted-foreground text-[13px] tracking-normal font-bold">
                     {q.quantity}
                   </div>
-                  <div className="text-[#64748b] text-[10px] font-mono">
+                  <div className="text-subtle text-[13px] font-mono">
                     {timeRemaining} | {finishTimeString}
                   </div>
                 </div>

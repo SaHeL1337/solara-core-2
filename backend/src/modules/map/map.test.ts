@@ -52,3 +52,71 @@ describe("GET /api/map/objects", () => {
     expect(types).toEqual(["asteroid", "planet"]);
   });
 });
+
+describe("GET /api/map/wormholes", () => {
+  it("should fetch wormholes sorted by distance to planet", async () => {
+    const user = await prisma.user.create({
+      data: { id: "test-wormhole-user", flux: 1000 },
+    });
+
+    const planetObj = await prisma.spaceObject.create({
+      data: {
+        type: "PLANET",
+        name: "Home Planet",
+        x: 0,
+        y: 0,
+        planet: {
+          create: {
+            ownerId: user.id,
+          },
+        },
+      },
+      include: { planet: true },
+    });
+
+    const wh1Obj = await prisma.spaceObject.create({
+      data: {
+        id: "wh-far",
+        type: "WORMHOLE",
+        name: "Far Wormhole",
+        x: 100,
+        y: 0,
+        wormhole: {
+          create: {
+            threatLevel: 4,
+            isClosed: false,
+          },
+        },
+      },
+    });
+
+    const wh2Obj = await prisma.spaceObject.create({
+      data: {
+        id: "wh-near",
+        type: "WORMHOLE",
+        name: "Near Wormhole",
+        x: 10,
+        y: 0,
+        wormhole: {
+          create: {
+            threatLevel: 2,
+            isClosed: false,
+          },
+        },
+      },
+    });
+
+    const res = await request(app)
+      .get(`/api/map/wormholes?planetId=${planetObj.planet!.id}`)
+      .set("Authorization", "Bearer mock-token");
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toBeDefined();
+    const wormholes = res.body.data;
+    expect(wormholes).toHaveLength(2);
+    expect(wormholes[0].id).toBe("wh-near");
+    expect(wormholes[0].distance).toBe(10);
+    expect(wormholes[1].id).toBe("wh-far");
+    expect(wormholes[1].distance).toBe(100);
+  });
+});

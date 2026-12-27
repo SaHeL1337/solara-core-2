@@ -1,51 +1,55 @@
+import { useState } from "react";
 import { Outlet, Link } from "react-router-dom";
-import { SignInButton, SignUpButton, SignedOut, SignedIn } from "@clerk/clerk-react";
-import { Button } from "@/components/ui/button";
+import { SignedIn, SignedOut, SignInButton, SignUpButton } from "@clerk/clerk-react";
+import { ArrowUpRight, Menu, X } from "lucide-react";
+import "./public.css";
+
+const access = { mode: "modal", afterSignInUrl: "/dashboard", afterSignUpUrl: "/dashboard" } as const;
+
+export function PlayButton() {
+  return (
+    <>
+      <SignedOut>
+        <SignUpButton {...access}>
+          <button className="action primary">Play now <ArrowUpRight /></button>
+        </SignUpButton>
+      </SignedOut>
+      <SignedIn>
+        <Link className="action primary" to="/dashboard">Enter game <ArrowUpRight /></Link>
+      </SignedIn>
+    </>
+  );
+}
 
 export default function PublicLayout() {
+  const [open, setOpen] = useState(false);
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col">
-      <header className="flex justify-between items-center p-6 border-b border-border bg-background/80 backdrop-blur-md sticky top-0 z-50">
-        <div className="text-2xl font-bold tracking-tighter text-primary">
-          SOLARA CORE
+    <div id="home" className="solara public-site">
+      <header onKeyDown={event => { if (event.key === "Escape") setOpen(false); }}>
+        <div className="wrap masthead">
+          <a className="brand" href="#home" onClick={() => setOpen(false)}>
+            <img src="/orbit.svg" alt="" width="50" /> Solara Core
+          </a>
+          <nav id="navigation" className={open ? "open" : ""} onClick={() => setOpen(false)}>
+            <a href="#home">Home</a>
+            <a href="#gameplay">Gameplay</a>
+            <a href="#about">About</a>
+            <a href="https://github.com/SaHeL1337/solara-core-2" target="_blank" rel="noreferrer">GitHub <ArrowUpRight size={15} /></a>
+          </nav>
+          <div className="account">
+            <SignedOut>
+              <SignInButton {...access}><button>Log in</button></SignInButton>
+              <SignUpButton {...access}><button className="register">Register</button></SignUpButton>
+            </SignedOut>
+            <SignedIn><Link className="register" to="/dashboard">Enter game</Link></SignedIn>
+            <button className="menu" aria-label="Toggle navigation" aria-controls="navigation" aria-expanded={open} onClick={() => setOpen(!open)}>
+              {open ? <X /> : <Menu />}
+            </button>
+          </div>
         </div>
-        <nav className="flex items-center gap-6">
-          <Link
-            to="/"
-            className="text-sm hover:text-primary transition-colors"
-          >
-            Home
-          </Link>
-          <SignedOut>
-            <SignInButton mode="modal" afterSignInUrl="/dashboard" afterSignUpUrl="/dashboard">
-              <Button
-                variant="ghost"
-                className="text-primary hover:text-primary/80"
-              >
-                Login
-              </Button>
-            </SignInButton>
-            <SignUpButton mode="modal" afterSignInUrl="/dashboard" afterSignUpUrl="/dashboard">
-              <Button className="bg-primary text-primary-foreground hover:bg-primary/90">
-                Register Now
-              </Button>
-            </SignUpButton>
-          </SignedOut>
-          <SignedIn>
-            <Link to="/dashboard">
-              <Button className="bg-primary text-primary-foreground hover:bg-primary/90">Enter Game</Button>
-            </Link>
-          </SignedIn>
-        </nav>
       </header>
-
-      <main className="flex-1">
-        <Outlet /> {/* Landing Page content goes here */}
-      </main>
-
-      <footer className="p-8 border-t border-border text-center text-muted-foreground text-sm bg-background">
-        © 2026 Solara Core - The Planet Management Simulator
-      </footer>
+      <main><Outlet /></main>
+      <footer className="wrap">© 2026 Solara Core <a href="#home">Back to top ↑</a></footer>
     </div>
   );
 }

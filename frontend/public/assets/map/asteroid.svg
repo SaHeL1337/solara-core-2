@@ -1,6 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-  <path d="M 50 10 L 80 30 L 90 70 L 60 90 L 20 80 L 10 40 Z" fill="none" stroke="#00E5FF" stroke-width="2" />
-  <path d="M 50 10 L 40 40 L 10 40" fill="none" stroke="#00E5FF" stroke-width="1" opacity="0.6" />
-  <path d="M 80 30 L 40 40 L 90 70" fill="none" stroke="#00E5FF" stroke-width="1" opacity="0.6" />
-  <path d="M 60 90 L 40 40 L 20 80" fill="none" stroke="#00E5FF" stroke-width="1" opacity="0.6" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144">
+  <defs>
+    <linearGradient id="stone" x2=".45" y2="1">
+      <stop stop-color="#fff0c7"/><stop offset=".27" stop-color="#b39a81"/><stop offset=".62" stop-color="#665b57"/><stop offset="1" stop-color="#23202c"/>
+    </linearGradient>
+    <g id="rock">
+      <path d="M9 43 21 21 42 13 63 17 89 39 85 61 66 87 45 90 18 77 11 67Z" fill="url(#stone)" stroke="#b09a80" stroke-width="1.5"/>
+      <path d="M9 43 21 21 42 13 60 17 39 20 29 32 23 32ZM14 64 16 42 34 33 29 46 21 48Z" fill="#fff1cc"/>
+      <path d="M11 68 25 51 35 62 56 55 71 33 63 17 89 39 85 61 66 87 45 90 18 77Z" fill="#4a4140"/>
+      <path d="M23 77 44 79 41 64 64 55 66 45 76 55 89 39 85 61 66 87 45 90Z" fill="#272837"/>
+      <path d="M33 46 37 29 51 24 61 32 55 48 43 53Z" fill="#66504a"/>
+      <path d="M35 42 42 30 55 29 51 24 37 29Z" fill="#3b363b"/>
+      <path d="M29 43 38 53 56 47 43 57ZM50 69 66 61 60 70 48 79ZM22 55 28 59 23 66Z" fill="#e7b56e"/>
+      <path d="M38 52 49 50 41 54ZM49 68 60 64 54 69Z" fill="#ffeac1"/>
+      <path d="M32 63 40 65 33 72 26 70ZM72 60 68 76 60 79 64 67ZM68 29 61 45 64 33Z" fill="#85715d"/>
+    </g>
+  </defs>
+  <use href="#rock" transform="translate(9 17) scale(1.09)"/>
+  <use href="#rock" transform="translate(82 -3) scale(.5)"/>
+  <use href="#rock" transform="translate(95 78) scale(.49)"/>
+  <use href="#rock" transform="translate(22 104) scale(.36)"/>
+  <use href="#rock" transform="translate(0 26) scale(.22)"/>
+  <g fill="#e7cda5"><path d="m50 11 6-4 4 7-6 4ZM10 85l4 4-6 4-3-4ZM120 59l7-1-2 7-6 2ZM87 119l5-3 4 4-6 6Z"/><circle cx="16" cy="109" r="2"/><circle cx="67" cy="130" r="3"/><circle cx="72" cy="19" r="2"/><circle cx="111" cy="47" r="2"/></g>
 </svg>

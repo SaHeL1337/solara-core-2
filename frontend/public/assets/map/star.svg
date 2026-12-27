@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-80 -80 160 160">
+ <defs>
+  <radialGradient id="a">
+   <stop offset=".25" stop-color="#fff5a8"/>
+   <stop offset=".48" stop-color="#ffb745"/>
+   <stop offset=".56" stop-color="#ff8d20" stop-opacity=".68"/>
+   <stop offset=".74" stop-color="#ff7100" stop-opacity=".21"/>
+   <stop offset="1" stop-color="#ff6920" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="b" cx=".41" cy=".35" r=".65">
+   <stop stop-color="#fffde1"/><stop offset=".5" stop-color="#ffe88a"/>
+   <stop offset=".79" stop-color="#ffbb3c"/><stop offset=".94" stop-color="#ff8119"/><stop offset="1" stop-color="#fff19c"/>
+  </radialGradient>
+  <filter id="plasma" x="-35%" y="-35%" width="170%" height="170%">
+   <feTurbulence type="fractalNoise" baseFrequency=".067" seed="41" numOctaves="4" result="cloud"/>
+   <feDisplacementMap in="SourceGraphic" in2="cloud" scale="17" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+  <path id="ray" d="M-1 -38 0 -79 1 -38M-3 -38 0 -63 3 -38" fill="#ffda79"/>
+  <g id="jet"><use href="#ray"/><use href="#ray" transform="rotate(12) scale(.8)"/><use href="#ray" transform="rotate(36) scale(.7)"/></g>
+  <g id="burst"><use href="#jet"/><use href="#jet" transform="rotate(61) scale(.8)"/><use href="#jet" transform="rotate(95) scale(.94)"/><use href="#jet" transform="rotate(145) scale(.86)"/></g>
+  <clipPath id="sphere"><circle r="41"/></clipPath>
+ </defs>
+ <circle r="80" fill="url(#a)"/>
+ <g opacity=".56" transform="rotate(23)"><use href="#burst"/><use href="#burst" transform="rotate(180)"/></g>
+ <g fill="none" stroke="#ffb22e" stroke-width="2" filter="url(#plasma)">
+  <circle r="44" stroke-width="7"/><path d="M-39 -8 C-68 -35 -25 -60 -19 -34M33 -13 Q64 -9 36 22M20 31 C31 55 -20 56 -14 36"/>
+ </g>
+ <circle r="41" fill="url(#b)"/>
+ <g clip-path="url(#sphere)">
+  <path d="M-37 -24 Q-7 -4 26 -36 M-40 1 Q-30 20 -8 12 T31 14 M-21 17 Q0 32 41 22 M-8 39 Q18 24 30 33 M-9 -5 Q-2 -15 12 -7T42 -18" stroke="#ff7819" stroke-width="5" filter="url(#plasma)" opacity=".49" fill="none"/>
+  <circle r="34" stroke="#fffacc" stroke-width="5" filter="url(#plasma)" opacity=".55" fill="none"/>
+ </g>
+ <circle r="41" fill="none" stroke="#fff7b2" stroke-width="1.5"/>
+</svg>

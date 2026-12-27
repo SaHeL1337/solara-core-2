@@ -21,6 +21,7 @@ import Tags from "@/pages/game/Tags";
 import Techtree from "@/pages/game/Techtree";
 import Trading from "@/pages/game/Trading";
 import ConquestOverview from "@/pages/game/ConquestOverview";
+import WormholeInvasions from "@/pages/game/WormholeInvasions";
 
 export default function App() {
   return (
@@ -48,6 +49,7 @@ export default function App() {
           <Route path="/fleet" element={<Fleet />} />
           <Route path="/map" element={<Map />} />
           <Route path="/trading" element={<Trading />} />
+          <Route path="/wormholes" element={<WormholeInvasions />} />
           <Route path="/messages" element={<Messages />} />
           <Route path="/planets" element={<Planets />} />
           <Route path="/templates" element={<Templates />} />

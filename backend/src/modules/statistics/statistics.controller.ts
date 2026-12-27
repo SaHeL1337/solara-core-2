@@ -2,19 +2,22 @@ import { Request, Response } from "express";
 import { statisticsService } from "./statistics.service";
 
 export class StatisticsController {
-  async getMiningStatistics(req: Request, res: Response) {
+  async getStatistics(req: Request, res: Response, view: "daily" | "mining") {
     try {
       const userId = (req as any).auth?.userId;
       if (!userId) {
         return res.status(401).json({ error: "Unauthorized" });
       }
 
-      const stats = await statisticsService.getMiningStatistics(userId);
+      const stats =
+        view === "daily"
+          ? await statisticsService.getDailyStatistics(userId)
+          : await statisticsService.getMiningStatistics(userId);
 
       res.json({ data: stats });
     } catch (error: any) {
-      console.error("Failed to fetch mining stats:", error);
-      res.status(500).json({ error: error.message });
+      console.error("Failed to fetch statistics:", error);
+      res.status(500).json({ error: "Could not load statistics" });
     }
   }
 }

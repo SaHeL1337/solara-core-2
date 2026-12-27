@@ -1,21 +1,32 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-  <g>
-    <animateTransform attributeName="transform" type="rotate" from="0 50 50" to="360 50 50" dur="240s" repeatCount="indefinite" />
-    <circle cx="50" cy="50" r="42" fill="none" stroke="#00E5FF" stroke-width="2.5" />
-    <circle cx="50" cy="50" r="6" fill="#00E5FF" />
-    <!-- City Clusters -->
-    <g>
-      <circle cx="30" cy="40" r="3" fill="#00E5FF" />
-      <circle cx="28" cy="38" r="1" fill="#00E5FF" />
-      <circle cx="33" cy="42" r="1" fill="#00E5FF" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160">
+  <defs>
+    <clipPath id="disc"><circle cx="80" cy="80" r="48"/></clipPath>
+    <radialGradient id="giant" cx=".23" cy=".2" r=".8">
+      <stop stop-color="#fffadf"/><stop offset=".33" stop-color="#ddbea4"/><stop offset=".64" stop-color="#ba7581"/><stop offset="1" stop-color="#392643"/>
+    </radialGradient>
+    <radialGradient id="shade" cx=".23" cy=".18" r=".81">
+      <stop stop-color="#fff1d2" stop-opacity=".5"/><stop offset=".45" stop-color="#fc9480" stop-opacity="0"/><stop offset=".92" stop-color="#100f2c" stop-opacity=".94"/>
+    </radialGradient>
+    <linearGradient id="dust"><stop stop-color="#fff9dc"/><stop offset=".36" stop-color="#f8cc94"/><stop offset=".78" stop-color="#bf887b"/><stop offset="1" stop-color="#f3b990"/></linearGradient>
+    <g id="rings" fill="none" stroke="url(#dust)">
+      <ellipse cx="80" cy="80" rx="60" ry="12" stroke-width="2"/>
+      <ellipse cx="80" cy="80" rx="69" ry="16" stroke-width="6"/>
+      <ellipse cx="80" cy="80" rx="76" ry="21" stroke-width="2.5"/>
+      <ellipse cx="80" cy="80" rx="83" ry="23" stroke-width="1"/>
     </g>
-    <g>
-      <circle cx="65" cy="60" r="3.5" fill="#00E5FF" />
-      <circle cx="68" cy="62" r="1.5" fill="#00E5FF" />
-      <circle cx="62" cy="58" r="1.5" fill="#00E5FF" />
+    <clipPath id="front"><path d="M-8 80H168V125H-8Z"/></clipPath>
+  </defs>
+  <g transform="rotate(-29 80 80)">
+    <use href="#rings" opacity=".8"/>
+    <g clip-path="url(#disc)">
+      <circle cx="80" cy="80" r="48" fill="url(#giant)"/>
+      <g fill="none">
+        <path stroke="#97627c" stroke-width="6" d="M33 40Q58 60 123 46M30 62Q64 82 128 67M30 99Q67 118 130 102"/>
+        <path stroke="#ffe0b9" stroke-width="3" d="M20 47Q54 69 132 54M24 55Q54 77 136 60M24 73Q62 87 134 76M22 109Q88 131 142 103"/>
+        <path stroke="#502744" stroke-width="7" d="M20 84Q66 102 130 90"/>
+      </g>
+      <circle cx="80" cy="80" r="48" fill="url(#shade)" stroke="#d7a4aa" stroke-width="2"/>
     </g>
-    <path d="M 10 50 A 40 40 0 0 1 90 50" fill="none" stroke="#00E5FF" stroke-width="0.5" opacity="0.3" />
-    <circle cx="50" cy="50" r="52" fill="none" stroke="#00E5FF" stroke-width="1.5" stroke-dasharray="10,10" />
-    <rect x="48" y="5" width="4" height="4" fill="none" stroke="#00E5FF" stroke-width="1" transform="rotate(45 50 10)" />
+    <use href="#rings" clip-path="url(#front)"/>
   </g>
 </svg>

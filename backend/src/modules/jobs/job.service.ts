@@ -1,3 +1,5 @@
+import {lockRift} from "../rifts/events";
+import { conquestChange, holdingPopulation } from "../conquest/progress";
 import {
   QueueStatus,
   FleetMovementStatus,
@@ -317,6 +319,17 @@ export class JobService {
 
     await prisma.$transaction(async (tx: any) => {
       const { id, missionType, targetId, ships } = fleet;
+
+      if(fleet.target?.type===SpaceObjectType.WORMHOLE && targetId){
+        const rift=await lockRift(tx,targetId);
+        // A closure or withdrawal may have recalled this fleet since the worker queried it.
+        await tx.fleetMovement.updateMany({where:{id,status:FleetMovementStatus.EN_ROUTE},data:
+          rift && !rift.isClosed && missionType===MissionType.HOLD
+            ? {status:FleetMovementStatus.HOLDING}
+            : {status:FleetMovementStatus.RETURNING,returnArrivalTime:new Date(Date.now()+fleet.arrivalTime.getTime()-fleet.startTime.getTime())}
+        });
+        return;
+      }
 
       if (missionType === MissionType.MINE) {
         if (!targetId) {
@@ -850,15 +863,47 @@ export class JobService {
       console.log(`  Garrison ships destroyed at ${target.name}`);
     }
 
-    // Consume colony ship (for planet conquests only)
+    // Check colony ship survival and consume colony ship (for planet conquests only)
     if (target.type === SpaceObjectType.PLANET) {
+      let colonyShipCount = 0;
+      if (combatResult) {
+        colonyShipCount = combatResult.attackerRemaining["COLONY_SHIP"] || 0;
+      } else {
+        const colonyShipRecord = (ships || []).find((s: any) => s.type === "COLONY_SHIP");
+        colonyShipCount = colonyShipRecord ? colonyShipRecord.count : 0;
+      }
+
+      if (colonyShipCount < 1) {
+        console.log(`  Combat won at ${target.name}, but no Colony Ship survived. Conquest cannot start.`);
+        await createMessage({
+          recipientId: userId,
+          title: `Conquest Failed: No Colony Ship`,
+          body: JSON.stringify({
+            type: "CONQUER_FAIL",
+            message: `Attack was successful at ${target.name}, but no Colony Ships survived the battle. Conquest could not be started.`,
+            targetName: target.name,
+            targetX: target.x,
+            targetY: target.y,
+            combat: combatResult,
+          }),
+          category: MessageCategory.CONQUEST,
+          tags: ["conquest", "failed"],
+        });
+        return; // Caller turns fleet around to return home
+      }
+
       const conquestCfg = (gameConfig as any).conquest;
       if (conquestCfg.colonyShipConsumed) {
-        await tx.fleetShip.updateMany({
+        const colonyFleetShip = await tx.fleetShip.findFirst({
           where: { fleetMovementId: id, type: "COLONY_SHIP" },
-          data: { count: 0 },
         });
-        console.log(`  Colony ship consumed.`);
+        if (colonyFleetShip) {
+          await tx.fleetShip.update({
+            where: { id: colonyFleetShip.id },
+            data: { count: Math.max(0, colonyShipCount - 1) },
+          });
+          console.log(`  1 Colony ship consumed.`);
+        }
       }
     }
 
@@ -869,18 +914,36 @@ export class JobService {
       pointsRequired = target.wormhole.threatLevel * conquestConfig.conquestPointsRequired * (conquestConfig.wormholeConquestPointsMultiplier || 1);
     }
 
-    // Create conquest record
-    await tx.conquest.create({
-      data: {
-        spaceObjectId: targetId,
-        initiatorId: userId,
-        conquestPoints: 0,
-        conquestPointsRequired: pointsRequired,
-        lastTickAt: new Date(),
-        startedAt: new Date(),
-        isActive: true,
-      },
+    // Create or update conquest record
+    const existingConquest = await tx.conquest.findUnique({
+      where: { spaceObjectId: targetId },
     });
+
+    if (existingConquest) {
+      await tx.conquest.update({
+        where: { id: existingConquest.id },
+        data: {
+          initiatorId: userId,
+          conquestPoints: 0,
+          conquestPointsRequired: pointsRequired,
+          lastTickAt: new Date(),
+          startedAt: new Date(),
+          isActive: true,
+        },
+      });
+    } else {
+      await tx.conquest.create({
+        data: {
+          spaceObjectId: targetId,
+          initiatorId: userId,
+          conquestPoints: 0,
+          conquestPointsRequired: pointsRequired,
+          lastTickAt: new Date(),
+          startedAt: new Date(),
+          isActive: true,
+        },
+      });
+    }
 
     // Set fleet to HOLDING
     await tx.fleetMovement.update({
@@ -907,6 +970,7 @@ export class JobService {
       title: `Conquest Initiated: ${target.name}`,
       body: JSON.stringify({
         type: "CONQUEST_STARTED",
+        message: `Attack successful, conquest has been started! Required conquest points: ${pointsRequired}.`,
         targetName: target.name,
         spaceObjectId: targetId,
         pointsRequired,
@@ -1314,37 +1378,10 @@ export class JobService {
           include: { ships: true },
         });
 
-        // Calculate total population from holding fleets
-        let totalPopulation = 0;
-        for (const fleet of holdingFleets) {
-          for (const ship of fleet.ships) {
-            const shipCfg = (shipConfigJson as any)[ship.type];
-            if (shipCfg?.cost?.population) {
-              totalPopulation += shipCfg.cost.population * ship.count;
-            }
-          }
-        }
-
-        let tickPoints = 0;
-        if (totalPopulation >= conquestConfig.minimumPopulationForConquest) {
-          tickPoints = (totalPopulation / conquestConfig.populationPerConquestPoint) * minutesElapsed;
-        }
-
-        let newPoints = fresh.conquestPoints;
-        let isAbandoned = false;
-
-        if (tickPoints === 0) {
-          // Decay
-          const decay = fresh.conquestPointsRequired * (conquestConfig.conquestDecayPercent / 100);
-          newPoints = fresh.conquestPoints - decay;
-          console.log(`  Conquest ${fresh.id}: decay -${decay.toFixed(1)}, now ${newPoints.toFixed(1)}/${fresh.conquestPointsRequired}`);
-          if (newPoints < 0) {
-            isAbandoned = true;
-          }
-        } else {
-          newPoints += tickPoints;
-          console.log(`  Conquest ${fresh.id}: +${tickPoints.toFixed(1)} points (${totalPopulation} pop), now ${newPoints.toFixed(1)}/${fresh.conquestPointsRequired}`);
-        }
+        const totalPopulation = holdingPopulation(holdingFleets);
+        const change = conquestChange(fresh.conquestPointsRequired, totalPopulation, minutesElapsed);
+        const newPoints = fresh.conquestPoints + change;
+        const isAbandoned = newPoints < 0;
 
         if (isAbandoned) {
           console.log(`  Conquest ${fresh.id} abandoned due to negative points (siege points < 0).`);

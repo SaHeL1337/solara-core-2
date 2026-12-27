@@ -1,133 +1,16 @@
-import { randomUUID } from "crypto";
+import { conquestPercent } from "../conquest/progress";
 import { prisma } from "../../lib/prisma";
 import { ResourceService } from "../resources/resourc.service";
-import { SpaceObjectType } from "../../generated/prisma";
-import { generateMapObjects } from "../map/map.generator";
+import { createSector, lockGalaxy } from "../map/sector.service";
 import gameConfig from "../../config/game.json";
 
-export const createUser = async (id: string) => {
-  // Ensure we have a SYSTEM user for NPC planets
-  const systemUser = await prisma.user.upsert({
-    where: { id: "SYSTEM" },
-    update: {},
-    create: {
-      id: "SYSTEM",
-      flux: 0,
-    },
-  });
-
-  // 1. Initialize the new Player User
-  var user = await prisma.user.upsert({
-    where: { id: id },
-    update: {},
-    create: {
-      id: id,
-      flux: gameConfig.newPlayerSetup.flux,
-    },
-  });
-
-  if (!user) {
-    throw new Error("Failed to create user");
-  }
-
-  // Find existing objects to determine spawn
-  const existingObjects = await prisma.spaceObject.findMany({
-    select: { x: true, y: true },
-  });
-  const isFirstPlayer = existingObjects.length === 0;
-
-  const newObjectsRaw = generateMapObjects(existingObjects, isFirstPlayer, id);
-
-  // Separate the player planet
-  const playerPlanetDataRaw = newObjectsRaw.shift();
-  if (!playerPlanetDataRaw) {
-    throw new Error("Failed to generate player planet data");
-  }
-
-  // Helper to process objects into lists for batch insertion
-  const spaceObjectsToCreate: any[] = [];
-  const planetsToCreate: any[] = [];
-  const planetBuildingsToCreate: any[] = [];
-  const planetShipsToCreate: any[] = [];
-  const wormholesToCreate: any[] = [];
-
-  // Function to process a raw object (from generator) into database-ready chunks
-  const processObject = (raw: any, ownerId: string) => {
-    const objectId = randomUUID();
-    spaceObjectsToCreate.push({
-      id: objectId,
-      type: raw.type,
-      name: raw.name,
-      titanium: raw.titanium,
-      silicate: raw.silicate,
-      isotope: raw.isotope,
-      x: raw.x,
-      y: raw.y,
-    });
-
-    if (raw.type === SpaceObjectType.PLANET) {
-      planetsToCreate.push({
-        id: objectId,
-        ownerId: ownerId,
-        population: 500,
-        populationCapacity: 1000,
-        storageCapacity: 10000,
-      });
-
-      if (raw.buildings) {
-        raw.buildings.forEach((b: any) => {
-          planetBuildingsToCreate.push({
-            planetId: objectId,
-            type: b.type,
-            level: b.level,
-          });
-        });
-      }
-
-      if (raw.ships) {
-        raw.ships.forEach((s: any) => {
-          planetShipsToCreate.push({
-            planetId: objectId,
-            type: s.type,
-            count: s.count,
-          });
-        });
-      }
-    } else if (raw.type === SpaceObjectType.WORMHOLE) {
-      wormholesToCreate.push({
-        id: objectId,
-        threatLevel: 1,
-        isClosed: false,
-      });
-    }
-  };
-
-  // Process player planet first
-  processObject(playerPlanetDataRaw, id);
-
-  // Process the rest as SYSTEM-owned
-  newObjectsRaw.forEach((raw) => processObject(raw, "SYSTEM"));
-
-  // Now bulk insert everything in order
-  console.log(`Creating ${spaceObjectsToCreate.length} objects...`);
-  await prisma.spaceObject.createMany({ data: spaceObjectsToCreate });
-  
-  console.log(`Creating ${planetsToCreate.length} planets...`);
-  await prisma.planet.createMany({ data: planetsToCreate });
-
-  console.log(`Creating ${planetBuildingsToCreate.length} buildings...`);
-  await prisma.planetBuilding.createMany({ data: planetBuildingsToCreate });
-
-  console.log(`Creating ${planetShipsToCreate.length} ships...`);
-  await prisma.planetShip.createMany({ data: planetShipsToCreate });
-
-  if (wormholesToCreate.length > 0) {
-    console.log(`Creating ${wormholesToCreate.length} wormholes...`);
-    await prisma.wormhole.createMany({ data: wormholesToCreate });
-  }
-
+export const createUser = (id: string) => prisma.$transaction(async tx=>{
+  await lockGalaxy(tx);
+  await tx.user.upsert({where:{id:"SYSTEM"},update:{},create:{id:"SYSTEM",flux:0}});
+  const user=await tx.user.upsert({where:{id},update:{},create:{id,flux:gameConfig.newPlayerSetup.flux}});
+  if (!user.isDefeated && !await tx.planet.findFirst({where:{ownerId:id}})) await createSector(tx,id);
   return user;
-};
+},{timeout:30000});
 
 export const getUserState = async (userId: string) => {
   const user = await prisma.user.findUnique({
@@ -136,7 +19,14 @@ export const getUserState = async (userId: string) => {
       planets: {
         include: {
           buildings: true,
-          spaceObject: true,
+          spaceObject: {
+            include: {
+              conquest: {
+                where: { isActive: true },
+                select: { isActive: true, conquestPoints: true, conquestPointsRequired: true, initiatorId: true },
+              },
+            },
+          },
           tags: true,
           queue: {
             where: {
@@ -178,7 +68,11 @@ export const getUserState = async (userId: string) => {
 
     return {
       ...rest,
-      ...spaceObject, // spread SpaceObject fields
+      ...spaceObject,
+      conquest: spaceObject?.conquest && {
+        ...spaceObject.conquest,
+        progress: conquestPercent(spaceObject.conquest.conquestPoints, spaceObject.conquest.conquestPointsRequired),
+      },
       titanium: newTitanium,
       silicate: newSilicate,
       isotope: newIsotope,
@@ -231,6 +125,7 @@ export const completePlayerSetup = async (
   await prisma.user.update({
     where: { id: userId },
     data: {
+      ...(!user.isSetupComplete ? { riftJoinedAt: new Date() } : {}),
       displayName: displayName.trim(),
       playerClass,
       isSetupComplete: true,
@@ -241,100 +136,9 @@ export const completePlayerSetup = async (
   return { success: true };
 };
 
-export const resetDefeatedPlayer = async (userId: string) => {
-  // Reset flux
-  await prisma.user.update({
-    where: { id: userId },
-    data: {
-      flux: gameConfig.newPlayerSetup.flux,
-    },
-  });
-
-  // Find existing objects to determine spawn location
-  const existingObjects = await prisma.spaceObject.findMany({
-    select: { x: true, y: true },
-  });
-
-  const newObjectsRaw = generateMapObjects(existingObjects, false, userId);
-
-  // Separate the player planet
-  const playerPlanetDataRaw = newObjectsRaw.shift();
-  if (!playerPlanetDataRaw) {
-    throw new Error("Failed to generate player planet data");
-  }
-
-  const { randomUUID } = await import("crypto");
-
-  const spaceObjectsToCreate: any[] = [];
-  const planetsToCreate: any[] = [];
-  const planetBuildingsToCreate: any[] = [];
-  const planetShipsToCreate: any[] = [];
-  const wormholesToCreate: any[] = [];
-
-  const processObject = (raw: any, ownerId: string) => {
-    const objectId = randomUUID();
-    spaceObjectsToCreate.push({
-      id: objectId,
-      type: raw.type,
-      name: raw.name,
-      titanium: raw.titanium,
-      silicate: raw.silicate,
-      isotope: raw.isotope,
-      x: raw.x,
-      y: raw.y,
-    });
-
-    if (raw.type === SpaceObjectType.PLANET) {
-      planetsToCreate.push({
-        id: objectId,
-        ownerId: ownerId,
-        population: 500,
-        populationCapacity: 1000,
-        storageCapacity: 10000,
-      });
-
-      if (raw.buildings) {
-        raw.buildings.forEach((b: any) => {
-          planetBuildingsToCreate.push({
-            planetId: objectId,
-            type: b.type,
-            level: b.level,
-          });
-        });
-      }
-
-      if (raw.ships) {
-        raw.ships.forEach((s: any) => {
-          planetShipsToCreate.push({
-            planetId: objectId,
-            type: s.type,
-            count: s.count,
-          });
-        });
-      }
-    } else if (raw.type === SpaceObjectType.WORMHOLE) {
-      wormholesToCreate.push({
-        id: objectId,
-        threatLevel: 1,
-        isClosed: false,
-      });
-    }
-  };
-
-  // Process player planet
-  processObject(playerPlanetDataRaw, userId);
-
-  // Process surrounding NPC objects
-  newObjectsRaw.forEach((raw) => processObject(raw, "SYSTEM"));
-
-  await prisma.spaceObject.createMany({ data: spaceObjectsToCreate });
-  await prisma.planet.createMany({ data: planetsToCreate });
-  await prisma.planetBuilding.createMany({ data: planetBuildingsToCreate });
-  await prisma.planetShip.createMany({ data: planetShipsToCreate });
-
-  if (wormholesToCreate.length > 0) {
-    await prisma.wormhole.createMany({ data: wormholesToCreate });
-  }
-
-  console.log(`[Users] Reset defeated player ${userId} with new planet and surroundings`);
-};
+export const resetDefeatedPlayer = (userId:string) => prisma.$transaction(async tx=>{
+  await lockGalaxy(tx);
+  if(await tx.planet.findFirst({where:{ownerId:userId}}))return;
+  await tx.user.update({where:{id:userId},data:{flux:gameConfig.newPlayerSetup.flux}});
+  await createSector(tx,userId);
+},{timeout:30000});

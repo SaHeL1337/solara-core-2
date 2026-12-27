@@ -1,0 +1,218 @@
+.orders {
+  container-type: inline-size;
+}
+.order-title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+.order-title span {
+  color: var(--muted-foreground);
+  font-size: 15px;
+}
+.order-list {
+  border: 1px solid var(--border);
+  background: var(--card);
+  border-radius: 7px;
+}
+.order {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) minmax(250px, 1.35fr) 98px 134px;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 18px 12px 12px;
+}
+.order + .order {
+  border-top: 1px solid var(--border);
+}
+.order:hover,
+.order:has([aria-expanded="true"]) {
+  background: #14272e;
+}
+.order-name {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+}
+.order-name > svg {
+  margin-left: auto;
+  color: var(--subtle);
+  flex: none;
+}
+.order-name img {
+  width: 68px;
+  height: 68px;
+  flex: none;
+  object-fit: cover;
+  background: var(--background);
+  border-radius: 5px;
+}
+.order-name strong {
+  font-size: 17px;
+  line-height: 1.2;
+  display: block;
+  margin-bottom: 4px;
+}
+.order-name:hover strong {
+  color: var(--primary);
+}
+.order-name > span > span {
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+.costs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.costs > span,
+.order-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 15px;
+}
+.order-time {
+  color: var(--muted-foreground);
+}
+.order-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+  align-items: center;
+}
+.order-actions button,
+.order-actions input,
+.order-actions a {
+  padding: 9px 10px;
+  min-height: 42px;
+  font-weight: 600;
+  font-size: 15px;
+  text-align: center;
+  border-radius: 4px;
+}
+.order-actions button:last-child {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  flex: 1;
+}
+.order-actions button:hover:not(:disabled) {
+  background: var(--ring);
+  color: var(--inset);
+}
+.order-actions button:last-child:disabled,
+.order-actions input,
+.order-actions button:not(:last-child) {
+  background: var(--panel);
+  color: var(--muted-foreground);
+  border: 1px solid var(--border);
+}
+.order-actions a {
+  color: var(--primary);
+  border: 1px solid var(--primary);
+  width: 100%;
+}
+.order-detail {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  grid-column: 1/-1;
+  padding: 8px;
+}
+.order-detail img {
+  width: min(30%, 196px);
+  border-radius: 5px;
+}
+.order-detail > div {
+  grid-column: 1/-1;
+  color: var(--muted-foreground);
+  padding: 0 6px 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  font-size: 15px;
+}
+.order-detail p {
+  width: 100%;
+}
+.order-list.ships .order {
+  grid-template-columns: minmax(228px, 1fr) minmax(190px, 1.2fr) 92px 270px;
+}
+.order-actions input {
+  width: 78px;
+  min-width: 0;
+}
+.construction {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.construction li {
+  padding: 12px 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.construction li:first-child {
+  border-color: #ff914a77;
+}
+@container (max-width: 930px) {
+  .order,
+  .order-list.ships .order {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+    padding: 14px;
+  }
+  .order-time {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .order-name {
+    gap: 10px;
+  }
+  .order-name img {
+    width: 56px;
+    height: 56px;
+  }
+  .order-actions {
+    min-width: 126px;
+  }
+}
+@container (max-width: 610px) {
+  .order-detail {
+    flex-direction: column;
+  }
+  .order-detail img {
+    width: min(94%, 240px);
+  }
+  .order,
+  .order-list.ships .order {
+    grid-template-columns: 1fr auto;
+  }
+  .order-name,
+  .costs {
+    grid-column: 1/-1;
+  }
+  .order-time {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .costs {
+    gap: 4px 12px;
+  }
+  .costs > span {
+    font-size: 14px;
+  }
+  .order-list.ships .order-time {
+    grid-column: 1/-1;
+  }
+  .order-list.ships .order-actions {
+    grid-column: 1/-1;
+    flex-wrap: wrap;
+  }
+}

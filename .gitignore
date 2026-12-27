@@ -29,3 +29,5 @@ Thumbs.db
 
 # Project Specific
 data/certbot/
+# Local database backups
+/data/backups/

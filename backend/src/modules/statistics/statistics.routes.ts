@@ -5,6 +5,7 @@ import { requireAuth } from "../../middleware/auth";
 const router = Router();
 
 router.use(requireAuth);
-router.get("/mining", (req, res) => statisticsController.getMiningStatistics(req, res));
+router.get("/mining", (req, res) => statisticsController.getStatistics(req, res, "mining"));
+router.get("/daily", (req, res) => statisticsController.getStatistics(req, res, "daily"));
 
 export default router;

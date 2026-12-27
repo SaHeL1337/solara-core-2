@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Tag as TagIcon, Trash2, AlertCircle, Globe } from "lucide-react";
 
 const PRESET_COLORS = [
+  { value: "#ff914a", name: "Solar" },
   { value: "#00E5FF", name: "Cyan" },
   { value: "#ef4444", name: "Red" },
   { value: "#10b981", name: "Green" },
@@ -50,7 +51,7 @@ export default function Tags() {
   };
 
   if (!user) {
-    return <div className="p-4 text-[#94a3b8]">Loading...</div>;
+    return <div className="p-4 text-muted-foreground">Loading...</div>;
   }
 
   const userTags = user.tags || [];
@@ -58,22 +59,22 @@ export default function Tags() {
   return (
     <div className="space-y-6 max-w-4xl mx-auto">
       {/* Header */}
-      <div className="flex justify-between items-center border-b border-[#2a2e38] pb-3">
-        <h1 className="text-xl font-bold text-white tracking-wide uppercase flex items-center gap-2">
-          <TagIcon className="w-5 h-5 text-[#00E5FF]" />
-          Planetary Tags Management
+      <div className="flex justify-between items-center border-b border-border pb-3">
+        <h1 className="text-xl font-bold text-foreground tracking-wide uppercase flex items-center gap-2">
+          <TagIcon className="w-5 h-5 text-primary" />
+          Tags
         </h1>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-[320px_1fr] gap-6 items-start">
         {/* Left: Create Tag Form */}
-        <form onSubmit={handleCreateTag} className="bg-[#1a1d24] border border-[#2a2e38] p-5 space-y-4 shadow-lg">
-          <h2 className="text-xs font-bold text-white uppercase tracking-widest border-b border-[#2a2e38] pb-2">
-            Create Custom Tag
+        <form onSubmit={handleCreateTag} className="bg-card border border-border p-5 space-y-4 shadow-lg">
+          <h2 className="text-sm font-bold text-foreground tracking-normal border-b border-border pb-2">
+            New tag
           </h2>
 
           <div>
-            <label className="block text-[9px] font-bold tracking-widest uppercase text-[#64748b] mb-1.5">
+            <label className="block text-[13px] font-bold tracking-normal text-subtle mb-1.5">
               Tag Name
             </label>
             <input
@@ -82,15 +83,15 @@ export default function Tags() {
               value={newTagName}
               onChange={(e) => setNewTagName(e.target.value)}
               maxLength={20}
-              className="w-full bg-[#0a0b0e] border border-[#2a2e38] px-3 py-2 text-xs text-white focus:outline-none focus:border-[#00E5FF] transition-colors"
+              className="w-full bg-inset border border-border px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary transition-colors"
             />
           </div>
 
           <div>
-            <label className="block text-[9px] font-bold tracking-widest uppercase text-[#64748b] mb-1.5">
+            <label className="block text-[13px] font-bold tracking-normal text-subtle mb-1.5">
               Tag Color
             </label>
-            <div className="grid grid-cols-6 gap-2">
+            <div className="grid grid-cols-7 gap-2">
               {PRESET_COLORS.map((color) => (
                 <button
                   key={color.value}
@@ -111,7 +112,7 @@ export default function Tags() {
           </div>
 
           {tagError && (
-            <div className="text-[10px] text-red-400 font-bold uppercase tracking-wider bg-red-900/10 border border-red-500/20 p-2.5 text-center flex items-center justify-center gap-1.5">
+            <div className="text-[13px] text-red-400 font-bold tracking-normal bg-red-900/10 border border-red-500/20 p-2.5 text-center flex items-center justify-center gap-1.5">
               <AlertCircle className="w-3.5 h-3.5 shrink-0" />
               {tagError}
             </div>
@@ -119,24 +120,24 @@ export default function Tags() {
 
           <button
             type="submit"
-            className="w-full py-2.5 bg-[#00E5FF]/10 text-[#00E5FF] border border-[#00E5FF] hover:bg-[#00E5FF] hover:text-black text-xs font-bold uppercase tracking-wider transition-all"
+            className="w-full py-2.5 bg-primary/10 text-primary border border-primary hover:bg-primary hover:text-primary-foreground text-sm font-bold tracking-normal transition-all"
           >
-            Create New Tag
+            Create tag
           </button>
         </form>
 
         {/* Right: Existing Tags */}
-        <div className="bg-[#1a1d24] border border-[#2a2e38] p-5 space-y-4">
-          <h2 className="text-xs font-bold text-white uppercase tracking-widest border-b border-[#2a2e38] pb-2">
-            Active Custom Tags ({userTags.length})
+        <div className="bg-card border border-border p-5 space-y-4">
+          <h2 className="text-sm font-bold text-foreground tracking-normal border-b border-border pb-2">
+            Planet tags ({userTags.length})
           </h2>
 
           {userTags.length === 0 ? (
-            <div className="text-center py-12 text-xs text-[#3b4252] italic uppercase">
-              No tags created yet. Fill the left form to initialize one.
+            <div className="text-center py-12 text-sm text-subtle italic">
+              Create a tag to group planets.
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
               {userTags.map((tag) => {
                 // Count planets with this tag
                 const planetsWithTag = user.planets?.filter((p) => p.tags?.some((t) => t.id === tag.id)) || [];
@@ -144,26 +145,26 @@ export default function Tags() {
                 return (
                   <div
                     key={tag.id}
-                    className="bg-[#16181d] border border-[#2a2e38] p-4 flex flex-col justify-between gap-3 shadow-md"
+                    className="bg-panel border border-border p-4 flex flex-col justify-between gap-3 shadow-md"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
                         <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: tag.color }} />
-                        <span className="text-xs font-bold uppercase text-white truncate tracking-wider">
+                        <span className="text-sm font-bold uppercase text-foreground truncate tracking-wider">
                           {tag.name}
                         </span>
                       </div>
                       <button
                         onClick={() => handleDeleteTag(tag.id)}
-                        className="text-[#64748b] hover:text-red-400 p-1 transition-colors shrink-0"
+                        className="text-subtle hover:text-red-400 p-1 transition-colors shrink-0"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
 
-                    <div className="text-[10px] text-[#64748b] flex items-center gap-1.5 border-t border-[#1e2028] pt-2 mt-1 uppercase font-semibold">
+                    <div className="text-[13px] text-subtle flex items-center gap-1.5 border-t border-secondary pt-2 mt-1 uppercase font-semibold">
                       <Globe className="w-3 h-3" />
-                      <span>Linked Planets: <span className="text-white font-mono">{planetsWithTag.length}</span></span>
+                      <span>Linked Planets: <span className="text-foreground font-mono">{planetsWithTag.length}</span></span>
                     </div>
                   </div>
                 );

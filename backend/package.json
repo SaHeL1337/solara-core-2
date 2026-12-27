@@ -4,6 +4,7 @@
   "description": "",
   "main": "/src/server.ts",
   "scripts": {
+    "galaxy:upgrade": "prisma generate && ts-node prisma/index-systems.ts",
     "start": "ts-node src/server.ts",
     "start:worker": "ts-node src/worker.ts",
     "test": "vitest",

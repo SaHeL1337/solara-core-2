@@ -1,10 +1,11 @@
-import { useState, useEffect, useRef } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { useLayoutEffect, useState, useEffect, useRef } from "react";
 import api from "@/lib/api";
 import { useGame } from "@/context/GameContext";
 import { formatTime, formatNumber } from "@/lib/utils";
-import { Settings, Coins, Swords, Shield, Rocket, ChevronRight, CheckCircle2 } from "lucide-react";
+import { Lock, CheckCircle2, X, Clock, ChevronRight } from "lucide-react";
 import { FluxIcon } from "@/components/ui/icons";
-import Xarrow, { Xwrapper } from "react-xarrows";
+import { toast } from "sonner";
 import { CLASSES } from "./PlayerSetup";
 
 type TechtreeNode = {
@@ -33,7 +34,19 @@ export default function Techtree() {
   const [researched, setResearched] = useState<string[]>([]);
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const [playerClass, setPlayerClass] = useState<string>("");
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const location = useLocation();
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(
+    location.state?.reviewNodeId ?? null,
+  );
+
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [pending, setPending] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [failure, setFailure] = useState("");
+  useEffect(() => {
+    if (selectedNodeId && nodes[selectedNodeId]) dialog.current?.showModal();
+    else dialog.current?.close();
+  }, [selectedNodeId, nodes]);
 
   const [now, setNow] = useState(Date.now());
   const lastFetchTriggerRef = useRef<number>(0);
@@ -47,6 +60,9 @@ export default function Techtree() {
       setPlayerClass(data.playerClass);
     } catch (err) {
       console.error("Failed to fetch techtree", err);
+      toast.error("Couldn’t load research.");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -67,10 +83,7 @@ export default function Techtree() {
       const start = new Date(q.startedAt).getTime();
       const elapsedSec = Math.floor((now - start) / 1000);
 
-      if (
-        elapsedSec === q.durationSec ||
-        (elapsedSec > q.durationSec && elapsedSec % 5 === 0)
-      ) {
+      if (elapsedSec === q.durationSec || (elapsedSec > q.durationSec && elapsedSec % 5 === 0)) {
         if (lastFetchTriggerRef.current !== elapsedSec) {
           lastFetchTriggerRef.current = elapsedSec;
           fetchTechtree();
@@ -81,22 +94,17 @@ export default function Techtree() {
   }, [now, queue, refreshUser]);
 
   const handleResearch = async (nodeId: string) => {
+    if (pending) return;
+    setPending(true);
     try {
       await api.post("/techtree/research", { nodeId });
+      setSelectedNodeId(null);
       await fetchTechtree();
       await refreshUser();
-    } catch (err) {
-      console.error("Failed to research", err);
-    }
-  };
-
-  const renderIcon = (iconName: string, className: string = "size-6") => {
-    switch (iconName) {
-      case "Settings": return <Settings className={className} />;
-      case "Coins": return <Coins className={className} />;
-      case "Swords": return <Swords className={className} />;
-      case "Shield": return <Shield className={className} />;
-      default: return <Rocket className={className} />;
+    } catch (err: any) {
+      setFailure(err.response?.data?.error || "Couldn’t start research.");
+    } finally {
+      setPending(false);
     }
   };
 
@@ -107,7 +115,11 @@ export default function Techtree() {
       finishDate.getDate() === nowObj.getDate() &&
       finishDate.getMonth() === nowObj.getMonth() &&
       finishDate.getFullYear() === nowObj.getFullYear();
-    const timeStr = finishDate.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    const timeStr = finishDate.toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
     if (!isSameDay) {
       const dateStr = finishDate.toLocaleDateString([], { month: "short", day: "numeric" });
       return `${dateStr} ${timeStr}`;
@@ -128,38 +140,15 @@ export default function Techtree() {
     const remSec = Math.max(0, q.durationSec - elapsedSec);
 
     return (
-      <div className="mb-8">
-        <h2 className="text-[11px] font-bold text-[#00E5FF] tracking-widest uppercase mb-4">
-          Active Research
-        </h2>
-        <div className="flex-1 bg-[#16181d] border-l-2 border-[#00E5FF] p-4 shadow-lg flex items-center gap-6">
-          <div className="w-16 h-16 bg-[#00E5FF]/10 flex items-center justify-center border border-[#00E5FF]/30 text-[#00E5FF]">
-            {renderIcon(nodeConfig.icon, "size-8")}
-          </div>
-          <div className="flex-1">
-            <div className="flex justify-between items-start mb-4">
-              <div className="text-lg font-bold text-white mb-1">
-                {nodeConfig.name}
-              </div>
-            </div>
-            <div>
-              <div className="flex justify-between text-xs mb-2">
-                <span className="text-[#00E5FF] font-mono">{progress.toFixed(1)}%</span>
-                <span className="text-[#e2e8f0] font-mono">
-                  {formatTime(remSec)}{" "}
-                  <span className="text-[#64748b]">({getFinishTimeString(finishTimeMs)})</span>
-                </span>
-              </div>
-              <div className="h-1.5 w-full bg-[#1e2028] overflow-hidden">
-                <div
-                  className="h-full bg-[#00E5FF] transition-all duration-1000 ease-linear shadow-[0_0_10px_#00E5FF]"
-                  style={{ width: `${progress}%` }}
-                />
-              </div>
-            </div>
-          </div>
+      <section className="well experiment">
+        <img src="/buildings/research_lab.webp" alt="" />
+        <div>
+          <h2>{nodeConfig.name}</h2>
+          <small>Finishes {getFinishTimeString(finishTimeMs)}</small>
         </div>
-      </div>
+        <strong>{formatTime(remSec)}</strong>
+        <progress aria-label="Research progress" max="100" value={progress} />
+      </section>
     );
   };
 
@@ -173,7 +162,7 @@ export default function Techtree() {
       const currentTier: string[] = [];
       Object.entries(nodes).forEach(([id, node]) => {
         if (!placed.has(id)) {
-          const reqsMet = node.requirements.every(req => placed.has(req));
+          const reqsMet = node.requirements.every((req) => placed.has(req));
           if (reqsMet) {
             currentTier.push(id);
           }
@@ -181,218 +170,252 @@ export default function Techtree() {
       });
       if (currentTier.length > 0) {
         tiers.push(currentTier);
-        currentTier.forEach(id => placed.add(id));
+        currentTier.forEach((id) => placed.add(id));
       } else {
         keepGoing = false;
         // Dump the rest (unreachable/cycles)
-        const remainder = Object.keys(nodes).filter(id => !placed.has(id));
+        const remainder = Object.keys(nodes).filter((id) => !placed.has(id));
         if (remainder.length > 0) {
-           tiers.push(remainder);
+          tiers.push(remainder);
         }
       }
     }
   }
 
+  function status(id: string) {
+    const node = nodes[id];
+    if (researched.includes(id)) return "Complete";
+    if (queue.some((q) => q.nodeId === id)) return "Researching";
+    if (node.classes?.length && !node.classes.includes(playerClass))
+      return node.classes.join(" / ") + " only";
+    if (!node.requirements.every((req) => researched.includes(req))) return "Locked";
+    if (queue.length) return "Lab busy";
+    if (!user || user.flux < node.costFlux) return "Need Flux";
+    return "Available";
+  }
+  function inspect(id: string) {
+    setFailure("");
+    setSelectedNodeId(id);
+  }
+  const selected = selectedNodeId && nodes[selectedNodeId];
+  const art: Record<string, string> = {
+    PRODUCTION_1: "buildings/titanium_mine",
+    PRODUCTION_2: "buildings/isotope_collector",
+    HARVESTER_PROD: "ships/miner",
+    BASTION_SHIELD_1: "ships/bulwark",
+    COMMANDER_ATTACK_1: "ships/battleship",
+  };
+  const image = (id: string) => "/" + (art[id] ?? "buildings/research_lab") + ".webp";
   return (
-    <div className="space-y-8 flex gap-8">
-      <div className="flex-1 min-w-0">
-        
-        {/* Class Core Benefits Panel */}
-        <div className="mb-8 bg-[#1a1d24] border border-[#2a2e38] p-6 shadow-md relative overflow-hidden">
-           <h2 className="text-[11px] font-bold text-[#00E5FF] tracking-widest uppercase mb-4">
-             Class Core Benefits
-           </h2>
-           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-             {CLASSES.map((cls) => {
-               const isMyClass = cls.id === playerClass;
-               const Icon = cls.icon;
-               return (
-                 <div key={cls.id} className={`p-4 border ${isMyClass ? 'bg-[#16181d] border-[#00E5FF]/50 shadow-[0_0_15px_rgba(0,229,255,0.1)]' : 'bg-[#111317] border-[#1e2028] opacity-60'}`}>
-                   <div className="flex items-center gap-3 mb-3">
-                     <div className={`p-2 border ${isMyClass ? 'bg-[#00E5FF]/10 border-[#00E5FF]/30' : 'bg-[#1a1d24] border-[#2a2e38]'}`}>
-                        <Icon className={`w-4 h-4 ${isMyClass ? 'text-[#00E5FF]' : 'text-[#64748b]'}`} />
-                     </div>
-                     <div>
-                       <h3 className={`text-sm font-bold tracking-wide ${isMyClass ? 'text-white' : 'text-[#94a3b8]'}`}>{cls.name}</h3>
-                       {!isMyClass && <span className="text-[9px] text-red-400 font-bold uppercase tracking-wider">Unobtainable</span>}
-                       {isMyClass && <span className="text-[9px] text-green-400 font-bold uppercase tracking-wider">Your Class</span>}
-                     </div>
-                   </div>
-                   <div className="space-y-1">
-                     {cls.benefits?.map((benefit, i) => (
-                       <div key={i} className={`text-xs font-mono ${isMyClass ? 'text-[#00E5FF]' : 'text-[#64748b]'}`}>
-                         + {benefit}
-                       </div>
-                     ))}
-                   </div>
-                 </div>
-               )
-             })}
-           </div>
-        </div>
-
-        {renderActiveResearch()}
-
-        <h2 className="text-[11px] font-bold text-[#00E5FF] tracking-widest uppercase mb-4">
-          Technology Tree
-        </h2>
-
-        {/* Techtree Map with Arrows */}
-        <div className="bg-[#111317] border border-[#1e2028] p-8 overflow-x-auto">
-          <Xwrapper>
-            <div className="flex gap-16 min-w-max">
-              {tiers.map((tierNodes, tierIdx) => (
-                <div key={tierIdx} className="flex flex-col gap-8 justify-center min-w-[280px]">
-                  {tierNodes.map((id) => {
-                    const node = nodes[id];
-                    const isResearched = researched.includes(id);
-                    const isResearching = queue.some(q => q.nodeId === id);
-                    const isWrongClass = node.classes && node.classes.length > 0 && !node.classes.includes(playerClass);
-                    
-                    // Check requirements
-                    const meetsReqs = node.requirements.every(req => researched.includes(req));
-                    const canAfford = user && user.flux >= node.costFlux;
-                    const canResearch = !isResearched && !isResearching && meetsReqs && canAfford && queue.length === 0 && !isWrongClass;
-
-                    let stateStyle = "bg-[#1a1d24] border-[#2a2e38]";
-                    let textStyle = "text-white";
-                    
-                    if (isWrongClass) {
-                      stateStyle = "bg-[#111317] border-[#1e2028] opacity-50";
-                      textStyle = "text-slate-500";
-                    } else if (isResearched) {
-                      stateStyle = "bg-[#16181d] border-green-500/50 shadow-[0_0_10px_rgba(34,197,94,0.1)]";
-                      textStyle = "text-green-400";
-                    } else if (isResearching) {
-                      stateStyle = "bg-[#16181d] border-[#00E5FF]/50 shadow-[0_0_10px_rgba(0,229,255,0.1)]";
-                      textStyle = "text-[#00E5FF]";
-                    } else if (!meetsReqs) {
-                      stateStyle = "bg-[#111317] border-[#1e2028] opacity-50";
-                      textStyle = "text-slate-500";
-                    }
-
-                    return (
-                      <div 
-                        id={`node-${id}`}
-                        key={id} 
-                        className={`border p-4 transition-all cursor-pointer hover:border-[#3b4252] flex flex-col ${stateStyle} ${selectedNodeId === id ? 'ring-2 ring-[#00E5FF] ring-offset-2 ring-offset-[#0a0b0e]' : ''}`}
-                        onClick={() => setSelectedNodeId(id)}
-                        style={{ width: '280px' }}
-                      >
-                        <div className="flex justify-between items-start mb-3">
-                          <div className={`w-10 h-10 flex items-center justify-center border shrink-0 ${isResearched ? 'bg-green-500/10 border-green-500/30' : 'bg-[#16181d] border-[#2a2e38]'}`}>
-                             {renderIcon(node.icon, isResearched ? "size-5 text-green-400" : isWrongClass ? "size-5 text-slate-500" : "size-5 text-[#94a3b8]")}
-                          </div>
-                          {isResearched && <div className="text-[9px] font-bold uppercase tracking-widest text-green-500">Researched</div>}
-                          {isResearching && <div className="text-[9px] font-bold uppercase tracking-widest text-[#00E5FF] animate-pulse">Researching</div>}
-                          {isWrongClass && <div className="text-[9px] font-bold uppercase tracking-widest text-slate-500">Locked Class</div>}
-                        </div>
-                        <div className="flex-1">
-                          <h3 className={`text-sm font-bold mb-1 truncate ${textStyle}`}>{node.name}</h3>
-                          <div className="flex items-center gap-1.5 text-[11px] text-yellow-400 font-mono mt-2">
-                            <FluxIcon className="size-3" /> {formatNumber(node.costFlux)} Flux
-                          </div>
-                        </div>
-                        
-                        {!isResearched && !isResearching && !isWrongClass && (
-                          <div className="mt-3 pt-3 border-t border-[#2a2e38]">
-                            <button
-                              disabled={!canResearch}
-                              onClick={(e) => { e.stopPropagation(); handleResearch(id); }}
-                              className={`w-full py-2 text-[9px] tracking-widest uppercase transition-all ${canResearch
-                                ? "bg-[rgba(0,229,255,0.1)] text-[#00E5FF] border border-[#00E5FF] hover:bg-[#00E5FF] hover:text-black hover:shadow-[0_0_15px_rgba(0,229,255,0.4)]"
-                                : "bg-[#16181d] text-[#64748b] border border-[#2a2e38] cursor-not-allowed"
-                                }`}
-                            >
-                              {meetsReqs ? (canAfford ? "Unlock" : "Insufficient Flux") : "Reqs Not Met"}
-                            </button>
-                          </div>
-                        )}
-                        {isWrongClass && (
-                          <div className="mt-3 pt-3 border-t border-[#2a2e38]/30">
-                            <div className="text-[9px] text-red-400 uppercase tracking-widest font-bold text-center">Requires {node.classes.join(", ")}</div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
+    <div className="command science">
+      <header className="page-title">
+        <h1>Research</h1>
+        <span>
+          {researched.length} / {Object.keys(nodes).length} complete
+        </span>
+      </header>
+      <details className="well specialties">
+        <summary>
+          <img src="/buildings/research_lab.webp" alt="" />
+          <div>
+            <strong>{playerClass}</strong>
+            <small>{CLASSES.find((c) => c.id === playerClass)?.benefits.join(" · ")}</small>
+          </div>
+          <span>
+            Class bonuses <ChevronRight />
+          </span>
+        </summary>
+        <div>
+          {CLASSES.map((c) => (
+            <div key={c.id}>
+              <strong>
+                <c.icon />
+                {c.name}
+              </strong>
+              {c.benefits.map((b) => (
+                <small key={b}>{b}</small>
               ))}
             </div>
-
-            {/* Draw Arrows */}
-            {Object.entries(nodes).map(([id, node]) => 
-              node.requirements.map(req => (
-                <Xarrow
-                  key={`${req}-${id}`}
-                  start={`node-${req}`}
-                  end={`node-${id}`}
-                  color={researched.includes(id) ? "#22c55e" : researched.includes(req) ? "#00E5FF" : "#2a2e38"}
-                  strokeWidth={2}
-                  path="smooth"
-                  dashness={!researched.includes(req)}
-                  headSize={4}
-                  startAnchor="right"
-                  endAnchor="left"
-                />
-              ))
-            )}
-          </Xwrapper>
+          ))}
         </div>
-      </div>
-
-      {/* Details Sidebar */}
-      {selectedNodeId && nodes[selectedNodeId] && (
-        <div className="w-80 bg-[#1a1d24] border-l border-[#2a2e38] p-6 shrink-0 h-fit sticky top-24">
-          <div className="mb-6 flex justify-between items-center">
-            <h3 className="text-[#00E5FF] text-[10px] font-bold uppercase tracking-widest">
-              Tech Details
-            </h3>
-            <button onClick={() => setSelectedNodeId(null)} className="text-[#64748b] hover:text-white">
-              ✕
-            </button>
-          </div>
-          <div className="flex flex-col gap-4">
-            <div className={`w-20 h-20 border flex items-center justify-center self-center mb-2 ${nodes[selectedNodeId].classes && nodes[selectedNodeId].classes.length > 0 && !nodes[selectedNodeId].classes.includes(playerClass) ? 'bg-red-500/10 border-red-500/30 text-red-500' : 'bg-[#16181d] border-[#2a2e38] text-[#00E5FF]'}`}>
-              {renderIcon(nodes[selectedNodeId].icon, "size-10")}
-            </div>
-            <h2 className="text-xl font-bold text-white text-center mb-2">
-              {nodes[selectedNodeId].name}
-            </h2>
-            <p className="text-sm text-[#94a3b8] leading-relaxed">
-              {nodes[selectedNodeId].description}
-            </p>
-            <div className="bg-[#111317] border border-[#1e2028] p-4 mt-2">
-              <h4 className="text-[10px] font-bold tracking-widest uppercase text-[#e2e8f0] mb-2">
-                Benefits
-              </h4>
-              <p className="text-xs text-green-400">
-                {nodes[selectedNodeId].benefits}
-              </p>
-            </div>
-            <div className="bg-[#111317] border border-[#1e2028] p-4 flex justify-between items-center">
-              <span className="text-[10px] font-bold tracking-widest uppercase text-[#64748b]">Research Time</span>
-              <span className="text-xs font-mono text-white">{formatTime(nodes[selectedNodeId].buildTimeInSeconds)}</span>
-            </div>
-
-            {nodes[selectedNodeId].requirements.length > 0 && (
-              <div className="mt-4">
-                <h4 className="text-[10px] font-bold tracking-widest uppercase text-[#e2e8f0] mb-2">
-                  Required Technologies
-                </h4>
-                <div className="flex flex-col gap-2">
-                  {nodes[selectedNodeId].requirements.map(req => (
-                    <div key={req} className="flex items-center gap-2 text-xs">
-                      {researched.includes(req) ? <CheckCircle2 className="size-3 text-green-500" /> : <ChevronRight className="size-3 text-[#64748b]" />}
-                      <span className={researched.includes(req) ? "text-green-500" : "text-[#94a3b8]"}>{nodes[req]?.name || req}</span>
-                    </div>
-                  ))}
-                </div>
+      </details>
+      {renderActiveResearch()}
+      {loading ? (
+        <p>Loading research…</p>
+      ) : !tiers.length ? (
+        <button className="control" onClick={fetchTechtree}>
+          Reload research
+        </button>
+      ) : (
+        <div className="tech-tree">
+          <Dependencies nodes={nodes} researched={researched} />
+          {tiers.map((ids, i) => (
+            <section key={i}>
+              <h2>Tier {i + 1}</h2>
+              <div>
+                {ids.map((id) => {
+                  const node = nodes[id],
+                    state = status(id);
+                  const locked = state === "Locked" || state.endsWith("only");
+                  return (
+                    <button
+                      id={"node-" + id}
+                      key={id}
+                      className="well technology"
+                      data-locked={locked}
+                      data-state={state}
+                      onClick={() => inspect(id)}
+                    >
+                      <img src={image(id)} alt="" />
+                      <span>
+                        <strong>{node.name}</strong>
+                        <small>
+                          {locked ? <Lock /> : state === "Complete" ? <CheckCircle2 /> : null}
+                          {state}
+                        </small>
+                        <span className="cost">
+                          <FluxIcon /> {formatNumber(node.costFlux)} <Clock />{" "}
+                          {formatTime(node.buildTimeInSeconds)}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
-            )}
-          </div>
+            </section>
+          ))}
         </div>
       )}
+      <dialog
+        ref={dialog}
+        className="tech-info"
+        aria-label="Technology details"
+        onCancel={() => setSelectedNodeId(null)}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) setSelectedNodeId(null);
+        }}
+      >
+        {selected && selectedNodeId && (
+          <article>
+            <header>
+              <img src={image(selectedNodeId)} alt="" />
+              <div>
+                <h2>{selected.name}</h2>
+                <small>{status(selectedNodeId)}</small>
+              </div>
+              <button aria-label="Close technology details" onClick={() => setSelectedNodeId(null)}>
+                <X />
+              </button>
+            </header>
+            <p>{selected.description}</p>
+            <strong>{selected.benefits}</strong>
+            {!!selected.requirements.length && (
+              <div>
+                <small>Requires</small>
+                {selected.requirements.map((req) => (
+                  <button key={req} disabled={!nodes[req]} onClick={() => inspect(req)}>
+                    {researched.includes(req) ? <CheckCircle2 /> : <Lock />}
+                    {nodes[req]?.name ?? req}
+                    <ChevronRight />
+                  </button>
+                ))}
+              </div>
+            )}
+            {Object.keys(nodes).some((key) => nodes[key].requirements.includes(selectedNodeId)) && (
+              <div>
+                <small>Unlocks</small>
+                {Object.keys(nodes)
+                  .filter((key) => nodes[key].requirements.includes(selectedNodeId))
+                  .map((key) => (
+                    <button key={key} onClick={() => inspect(key)}>
+                      {nodes[key].name}
+                      <ChevronRight />
+                    </button>
+                  ))}
+              </div>
+            )}
+            <span className="cost">
+              <FluxIcon />
+              {formatNumber(selected.costFlux)} Flux <Clock />
+              {formatTime(selected.buildTimeInSeconds)}
+            </span>
+            {failure && <p role="alert">{failure}</p>}
+            {status(selectedNodeId) === "Need Flux" && user ? (
+              <>
+                <p>
+                  {formatNumber(user.flux)} Flux available ·{" "}
+                  {formatNumber(selected.costFlux - user.flux)} more needed
+                </p>
+                <Link
+                  className="control primary"
+                  to="/trading"
+                  state={{
+                    research: { id: selectedNodeId, name: selected.name, cost: selected.costFlux },
+                  }}
+                >
+                  Exchange resources
+                </Link>
+              </>
+            ) : (
+              <button
+                className="control primary"
+                disabled={pending || status(selectedNodeId) !== "Available"}
+                onClick={() => handleResearch(selectedNodeId)}
+              >
+                {pending
+                  ? "Starting…"
+                  : status(selectedNodeId) === "Available"
+                    ? "Start research"
+                    : status(selectedNodeId)}
+              </button>
+            )}
+          </article>
+        )}
+      </dialog>
     </div>
+  );
+}
+
+// Measure the actual buttons so wrapped names and font scaling keep the links aligned.
+function Dependencies({
+  nodes,
+  researched,
+}: {
+  nodes: Record<string, TechtreeNode>;
+  researched: string[];
+}) {
+  const svg = useRef<SVGSVGElement>(null);
+  const [lines, setLines] = useState<{ path: string; from: string; to: string }[]>([]);
+  useLayoutEffect(() => {
+    const root = svg.current!.parentElement!;
+    const observer = new ResizeObserver(() => {
+      const origin = root.getBoundingClientRect();
+      const links = [];
+      for (const [to, node] of Object.entries(nodes)) {
+        const end = document.getElementById("node-" + to)?.getBoundingClientRect();
+        if (!end) continue;
+        for (const from of node.requirements) {
+          const start = document.getElementById("node-" + from)?.getBoundingClientRect();
+          if (!start || start.right >= end.left) continue;
+          const x = start.right - origin.left,
+            y = start.top - origin.top + start.height / 2;
+          const u = end.left - origin.left,
+            v = end.top - origin.top + end.height / 2;
+          const mid = (x + u) / 2;
+          links.push({ from, to, path: `M${x},${y} H${mid} V${v} H${u}` });
+        }
+      }
+      setLines(links);
+    });
+    observer.observe(root);
+    root.querySelectorAll("button").forEach((button) => observer.observe(button));
+    return () => observer.disconnect();
+  }, [nodes]);
+  return (
+    <svg ref={svg} aria-hidden="true" className="dependencies">
+      {lines.map(({ path, from, to }) => (
+        <path d={path} key={from + to} data-ready={researched.includes(from)} />
+      ))}
+    </svg>
   );
 }

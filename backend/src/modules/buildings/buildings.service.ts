@@ -88,155 +88,161 @@ export const getBuildings = async (userId: string, planetId: string) => {
   };
 };
 
+import gameConfig from "../../config/game.json";
+
 export const addToQueue = async (
   userId: string,
   planetId: string,
   buildingType: string,
 ) => {
-  // 1. Validate the queue limit (3 slots)
-  const currentQueueCount = await prisma.buildingQueue.count({
-    where: { planetId, status: { in: ["PENDING", "BUILDING"] } },
-  });
+  return await prisma.$transaction(async (tx) => {
+    const maxBuildQueue = gameConfig.maxBuildQueue || 3;
 
-  if (currentQueueCount >= 3) {
-    throw new Error("Queue is full (max 3 buildings)");
-  }
-
-  // 2. Determine target level
-  const existingBuilding = await prisma.planetBuilding.findUnique({
-    where: { planetId_type: { planetId, type: buildingType } },
-  });
-
-  const itemsInQueue = await prisma.buildingQueue.count({
-    where: { planetId, buildingType, status: { in: ["PENDING", "BUILDING"] } },
-  });
-
-  const currentLevel = existingBuilding?.level || 0;
-  const targetLevel = currentLevel + itemsInQueue + 1;
-
-  // 3. Game Math: Calculate costs and time (Scales with level) using config service
-  const calcConfig = getBuildingConfig(buildingType, currentLevel, targetLevel);
-
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    include: { researchedNodes: true }
-  });
-  const researchedNodes = user?.researchedNodes.map(r => r.nodeId) || [];
-  const missingTech = calcConfig.requiredTech?.filter(t => !researchedNodes.includes(t)) || [];
-  if (missingTech.length > 0) {
-    throw new Error(`Missing required tech: ${missingTech.join(", ")}`);
-  }
-
-  const costFlux = calcConfig.cost.flux;
-  const costTitanium = calcConfig.cost.titanium;
-  const costSilicate = calcConfig.cost.silicate;
-  const costIsotope = calcConfig.cost.isotope;
-  const costPopulation = calcConfig.cost.population || 0;
-  const durationSec = calcConfig.buildTimeInSeconds;
-
-  if (calcConfig.maxLevel < targetLevel) {
-    throw new Error("Max level reached");
-  }
-
-  //remove resources from the spaceObject if there is enough
-  const planetObj = await prisma.planet.findUnique({
-    where: { id: planetId },
-    include: { spaceObject: true },
-  });
-
-  if (!planetObj || !planetObj.spaceObject) {
-    throw new Error("Planet or SpaceObject not found");
-  }
-
-  const spaceObject = planetObj.spaceObject;
-
-  if (spaceObject.titanium < costTitanium) {
-    throw new Error("Not enough titanium");
-  }
-
-  if (spaceObject.silicate < costSilicate) {
-    throw new Error("Not enough silicate");
-  }
-
-  if (spaceObject.isotope < costIsotope) {
-    throw new Error("Not enough isotope");
-  }
-
-  if (planetObj.population < costPopulation) {
-    throw new Error("Not enough population");
-  }
-
-  const player = await prisma.user.findUnique({
-    where: { id: userId },
-  });
-
-  if (!player) {
-    throw new Error("Player not found");
-  }
-
-  //check if user has enough flux
-  if (player.flux < costFlux) {
-    throw new Error("Not enough flux");
-  }
-
-  await prisma.spaceObject.update({
-    where: { id: planetId },
-    data: {
-      titanium: spaceObject.titanium - costTitanium,
-      silicate: spaceObject.silicate - costSilicate,
-      isotope: spaceObject.isotope - costIsotope,
-    },
-  });
-
-  await prisma.planet.update({
-    where: { id: planetId },
-    data: {
-      population: planetObj.population - costPopulation,
-    },
-  });
-
-  await prisma.user.update({
-    where: { id: userId },
-    data: {
-      flux: player.flux - costFlux,
-    },
-  });
-
-  // 4. Create the record
-  const isFirstInQueue = currentQueueCount === 0;
-  
-  let startedAt = new Date();
-  let nextPosition = 0;
-  if (!isFirstInQueue) {
-    const lastQueueItem = await prisma.buildingQueue.findFirst({
+    // 1. Validate the queue limit (maxBuildQueue slots)
+    const currentQueueCount = await tx.buildingQueue.count({
       where: { planetId, status: { in: ["PENDING", "BUILDING"] } },
-      orderBy: { finishedAt: "desc" },
     });
-    if (lastQueueItem) {
-      nextPosition = lastQueueItem.position + 1;
-      if (lastQueueItem.finishedAt) {
-        startedAt = lastQueueItem.finishedAt > startedAt ? lastQueueItem.finishedAt : startedAt;
+
+    if (currentQueueCount >= maxBuildQueue) {
+      throw new Error(`Queue is full (max ${maxBuildQueue} buildings)`);
+    }
+
+    // 2. Determine target level
+    const existingBuilding = await tx.planetBuilding.findUnique({
+      where: { planetId_type: { planetId, type: buildingType } },
+    });
+
+    const itemsInQueue = await tx.buildingQueue.count({
+      where: { planetId, buildingType, status: { in: ["PENDING", "BUILDING"] } },
+    });
+
+    const currentLevel = existingBuilding?.level || 0;
+    const targetLevel = currentLevel + itemsInQueue + 1;
+
+    // 3. Game Math: Calculate costs and time (Scales with level) using config service
+    const calcConfig = getBuildingConfig(buildingType, currentLevel, targetLevel);
+
+    const user = await tx.user.findUnique({
+      where: { id: userId },
+      include: { researchedNodes: true }
+    });
+    const researchedNodes = user?.researchedNodes.map(r => r.nodeId) || [];
+    const missingTech = calcConfig.requiredTech?.filter(t => !researchedNodes.includes(t)) || [];
+    if (missingTech.length > 0) {
+      throw new Error(`Missing required tech: ${missingTech.join(", ")}`);
+    }
+
+    const costFlux = calcConfig.cost.flux;
+    const costTitanium = calcConfig.cost.titanium;
+    const costSilicate = calcConfig.cost.silicate;
+    const costIsotope = calcConfig.cost.isotope;
+    const costPopulation = calcConfig.cost.population || 0;
+    const durationSec = calcConfig.buildTimeInSeconds;
+
+    if (calcConfig.maxLevel < targetLevel) {
+      throw new Error("Max level reached");
+    }
+
+    //remove resources from the spaceObject if there is enough
+    const planetObj = await tx.planet.findUnique({
+      where: { id: planetId },
+      include: { spaceObject: true },
+    });
+
+    if (!planetObj || !planetObj.spaceObject) {
+      throw new Error("Planet or SpaceObject not found");
+    }
+
+    const spaceObject = planetObj.spaceObject;
+
+    if (spaceObject.titanium < costTitanium) {
+      throw new Error("Not enough titanium");
+    }
+
+    if (spaceObject.silicate < costSilicate) {
+      throw new Error("Not enough silicate");
+    }
+
+    if (spaceObject.isotope < costIsotope) {
+      throw new Error("Not enough isotope");
+    }
+
+    if (planetObj.population < costPopulation) {
+      throw new Error("Not enough population");
+    }
+
+    const player = await tx.user.findUnique({
+      where: { id: userId },
+    });
+
+    if (!player) {
+      throw new Error("Player not found");
+    }
+
+    //check if user has enough flux
+    if (player.flux < costFlux) {
+      throw new Error("Not enough flux");
+    }
+
+    await tx.spaceObject.update({
+      where: { id: planetId },
+      data: {
+        titanium: spaceObject.titanium - costTitanium,
+        silicate: spaceObject.silicate - costSilicate,
+        isotope: spaceObject.isotope - costIsotope,
+      },
+    });
+
+    await tx.planet.update({
+      where: { id: planetId },
+      data: {
+        population: planetObj.population - costPopulation,
+      },
+    });
+
+    await tx.user.update({
+      where: { id: userId },
+      data: {
+        flux: { decrement: costFlux },
+      },
+    });
+
+    // 4. Create the record
+    const isFirstInQueue = currentQueueCount === 0;
+    
+    let startedAt = new Date();
+    let nextPosition = 0;
+    if (!isFirstInQueue) {
+      const lastQueueItem = await tx.buildingQueue.findFirst({
+        where: { planetId, status: { in: ["PENDING", "BUILDING"] } },
+        orderBy: { finishedAt: "desc" },
+      });
+      if (lastQueueItem) {
+        nextPosition = lastQueueItem.position + 1;
+        if (lastQueueItem.finishedAt) {
+          startedAt = lastQueueItem.finishedAt > startedAt ? lastQueueItem.finishedAt : startedAt;
+        }
       }
     }
-  }
 
-  const finishedAt = new Date(startedAt.getTime() + durationSec * 1000);
+    const finishedAt = new Date(startedAt.getTime() + durationSec * 1000);
 
-  return await prisma.buildingQueue.create({
-    data: {
-      planetId,
-      buildingType,
-      targetLevel,
-      costFlux,
-      costTitanium,
-      costSilicate,
-      costIsotope,
-      durationSec,
-      position: nextPosition,
-      status: "BUILDING",
-      startedAt,
-      finishedAt,
-    },
+    return await tx.buildingQueue.create({
+      data: {
+        planetId,
+        buildingType,
+        targetLevel,
+        costFlux,
+        costTitanium,
+        costSilicate,
+        costIsotope,
+        durationSec,
+        position: nextPosition,
+        status: "BUILDING",
+        startedAt,
+        finishedAt,
+      },
+    });
   });
 };
 

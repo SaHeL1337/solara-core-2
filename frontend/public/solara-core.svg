@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 586 156" fill="#faf6ea" fill-rule="evenodd">
+  <defs>
+    <path id="o" d="M27 0h39Q93 0 93 26v18Q93 70 66 70H27Q0 70 0 44V26Q0 0 27 0M30 16Q20 16 20 26V44Q20 54 30 54H63Q73 54 73 44V26Q73 16 63 16Z"/>
+    <path id="a" d="M0 70 41 0H63L104 70H81L74 57H37L45 42H66L52 16L22 70Z"/>
+    <path id="r" d="M0 70V0H65Q88 0 88 21V26Q88 42 73 46L92 70H67L51 49H20V70ZM20 16V33H60Q68 33 68 26V23Q68 16 60 16Z"/>
+  </defs>
+  <path d="M87 0 78 16H26Q19 16 19 21Q19 26 26 26L65 28Q88 29 88 48Q88 70 65 70H0L9 54H62Q69 54 69 49Q69 44 62 44L23 42Q0 41 0 22Q0 0 23 0Z"/>
+  <use href="#o" x="98"/>
+  <path d="M203 0H223V53H275L265 70H203Z"/>
+  <use href="#a" x="272"/>
+  <use href="#r" x="383"/>
+  <use href="#a" x="482"/>
+  <g transform="translate(0 86)">
+    <path d="M88 0 79 16H30Q20 16 20 26V44Q20 54 30 54H88L79 70H27Q0 70 0 44V26Q0 0 27 0Z"/>
+    <use href="#o" x="96"/>
+    <use href="#r" x="201"/>
+    <path d="M303 0H388L379 16H323V27H379V42H323V54H388L379 70H303Z"/>
+  </g>
+</svg>

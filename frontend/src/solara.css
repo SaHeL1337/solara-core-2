@@ -1,0 +1,80 @@
+@font-face {
+  font-family: "Space Grotesk";
+  src: url("/fonts/space-grotesk-latin-wght-normal.woff2") format("woff2");
+  font-weight: 300 700;
+  font-display: swap;
+}
+
+:root {
+  --background: #081216;
+  --inset: #050d10;
+  --panel: #0c191e;
+  --card: #101f25;
+  --secondary: #1b3037;
+  --border: #304047;
+  --input: #50676e;
+  --foreground: #faf6ea;
+  --muted-foreground: #b6c3c6;
+  --subtle: #90a6ab;
+  --primary: #ff914a;
+  --primary-foreground: #111719;
+  --ring: #ffb27e;
+  --destructive: #bb3838;
+  --radius: 4px;
+  --instrument: ui-monospace, "Courier New", monospace;
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --secondary-foreground: var(--foreground);
+  --muted: var(--secondary);
+  --accent: var(--secondary);
+  --accent-foreground: var(--foreground);
+  --chart-1: var(--primary);
+  --chart-2: #83b9d1;
+  --chart-3: #c6a9dc;
+  --chart-4: #85d0ad;
+  --chart-5: #efc164;
+  --sidebar: var(--panel);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--secondary);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  color-scheme: dark;
+  accent-color: var(--primary);
+  scrollbar-color: var(--input) var(--background);
+  font-family: "Space Grotesk", system-ui, sans-serif;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 4px;
+}
+.solara .action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 0 28px;
+  height: 56px;
+  border: 1px solid #ffffff63;
+  background: #08121699;
+  color: var(--foreground);
+  border-radius: var(--radius);
+  font-weight: 600;
+  font-size: 17px;
+  white-space: nowrap;
+}
+.solara .action:hover { background: var(--card); border-color: var(--foreground); }
+.solara .primary {
+  background: var(--primary);
+  border-color: transparent;
+  color: var(--primary-foreground);
+  gap: 26px;
+  font-weight: 700;
+}
+.solara .primary:hover { background: var(--ring); border-color: transparent; }

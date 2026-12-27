@@ -1,3 +1,5 @@
+import {spec} from "../rifts/rules";
+import {lockRift} from "../rifts/events";
 import { prisma } from "../../lib/prisma";
 import { MissionType, FleetMovementStatus, SpaceObjectType } from "../../generated/prisma";
 import { getShipConfig } from "../ships/ships.config.service";
@@ -36,6 +38,18 @@ export class FleetService {
         throw new Error("Target space object not found");
       }
 
+      if (targetObject.type === SpaceObjectType.STAR) {
+        throw new Error("Stars cannot receive fleet missions");
+      }
+
+      if(targetObject.type===SpaceObjectType.WORMHOLE){
+        const rift=await lockRift(tx,targetId);
+        if(!rift||rift.isClosed)throw new Error("This wormhole is closed.");
+        if(missionType!=="HOLD")throw new Error("Use Join operation to close a wormhole.");
+        const entries=Object.entries(ships);
+        if(!entries.some(([,n])=>n>0)||entries.some(([type,n])=>!Number.isSafeInteger(n)||n<0||(n>0&&!(spec(type)?.offense>0))))
+          throw new Error("Send military ships with attack strength.");
+      }
       // 2b. Validate CONQUER mission requirements
       if (missionType === MissionType.CONQUER) {
         // Can only conquer planets and wormholes
@@ -98,7 +112,7 @@ export class FleetService {
 
         // Deduct ships
         await tx.planetShip.update({
-          where: { id: planetShip.id },
+          where: { id: planetShip.id, count:{gte:quantity} },
           data: { count: { decrement: quantity } }
         });
 

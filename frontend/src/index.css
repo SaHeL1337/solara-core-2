@@ -1,98 +1,15 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+@import "./solara.css";
+
 @custom-variant dark (&:is(.dark *));
-:root {
-  font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
-
-  color-scheme: light dark;
-  color: rgba(255, 255, 255, 0.87);
-  background-color: #242424;
-
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  --radius: 0.625rem;
-  --background: #111317;
-  --foreground: #e2e8f0;
-  --card: #1a1d24;
-  --card-foreground: #e2e8f0;
-  --popover: #1a1d24;
-  --popover-foreground: #e2e8f0;
-  --primary: #00e5ff;
-  --primary-foreground: #000000;
-  --secondary: #2a2e38;
-  --secondary-foreground: #e2e8f0;
-  --muted: #2a2e38;
-  --muted-foreground: #94a3b8;
-  --accent: #2a2e38;
-  --accent-foreground: #e2e8f0;
-  --destructive: #ef4444;
-  --border: #2a2e38;
-  --input: #2a2e38;
-  --ring: #00e5ff;
-  --chart-1: #00e5ff;
-  --chart-2: #2a2e38;
-  --chart-3: #94a3b8;
-  --chart-4: #e2e8f0;
-  --chart-5: #111317;
-  --sidebar: #16181d;
-  --sidebar-foreground: #e2e8f0;
-  --sidebar-primary: #00e5ff;
-  --sidebar-primary-foreground: #000000;
-  --sidebar-accent: #1a1d24;
-  --sidebar-accent-foreground: #e2e8f0;
-  --sidebar-border: #2a2e38;
-  --sidebar-ring: #00e5ff;
-}
-
-a {
-  font-weight: 500;
-  color: #00e5ff;
-  text-decoration: inherit;
-}
-a:hover {
-  color: #00b8cc;
-}
-
-body {
-  margin: 0;
-  min-width: 320px;
-  min-height: 100vh;
-  background-color: #111317;
-  color: #e2e8f0;
-}
-
-button {
-  border-radius: 8px;
-  border: 1px solid #005d68;
-  padding: 0.6em 1.2em;
-  font-size: 0.8em;
-  font-weight: 500;
-  font-family: inherit;
-  background-color: #1a1d24;
-  color: #e2e8f0;
-  cursor: pointer;
-  transition: border-color 0.25s;
-}
-button:disabled {
-  border-color: transparent;
-}
-button:disabled:hover {
-  border-color: transparent;
-}
-button:hover {
-  border-color: #00e5ff;
-}
-button:focus,
-button:focus-visible {
-  outline: 4px auto -webkit-focus-ring-color;
-}
 
 @theme inline {
+  --font-mono: var(--instrument);
+  --color-panel: var(--panel);
+  --color-inset: var(--inset);
+  --color-subtle: var(--subtle);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -133,46 +50,28 @@ button:focus-visible {
   --color-sidebar-ring: var(--sidebar-ring);
 }
 
-.dark {
-  --background: #111317;
-  --foreground: #e2e8f0;
-  --card: #1a1d24;
-  --card-foreground: #e2e8f0;
-  --popover: #1a1d24;
-  --popover-foreground: #e2e8f0;
-  --primary: #00e5ff;
-  --primary-foreground: #000000;
-  --secondary: #2a2e38;
-  --secondary-foreground: #e2e8f0;
-  --muted: #2a2e38;
-  --muted-foreground: #94a3b8;
-  --accent: #2a2e38;
-  --accent-foreground: #e2e8f0;
-  --destructive: #ef4444;
-  --border: #2a2e38;
-  --input: #2a2e38;
-  --ring: #00e5ff;
-  --chart-1: #00e5ff;
-  --chart-2: #2a2e38;
-  --chart-3: #94a3b8;
-  --chart-4: #e2e8f0;
-  --chart-5: #111317;
-  --sidebar: #16181d;
-  --sidebar-foreground: #e2e8f0;
-  --sidebar-primary: #00e5ff;
-  --sidebar-primary-foreground: #000000;
-  --sidebar-accent: #1a1d24;
-  --sidebar-accent-foreground: #e2e8f0;
-  --sidebar-border: #2a2e38;
-  --sidebar-ring: #00e5ff;
-}
-
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
   body {
     @apply bg-background text-foreground;
+    min-width: 320px;
+    min-height: 100vh;
+  }
+  button {
+    border-radius: var(--radius);
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  input, select, textarea {
+    border-radius: var(--radius);
+  }
+  ::selection {
+    background: var(--primary);
+    color: var(--primary-foreground);
   }
 }
 
@@ -188,4 +87,15 @@ button:focus-visible {
 }
 .custom-map-popup .leaflet-popup-tip-container {
   display: none;
+}
+
+main .leaflet-container {
+  font-family: inherit;
+}
+.leaflet-container .leaflet-control-attribution {
+  background: var(--panel);
+  color: var(--muted-foreground);
+}
+.leaflet-container .leaflet-control-attribution a {
+  color: var(--primary);
 }

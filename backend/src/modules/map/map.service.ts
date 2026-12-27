@@ -1,21 +1,30 @@
 import { prisma } from "../../lib/prisma";
-
+import { SpaceObjectType } from "../../generated/prisma";
 export const getObjectsInBounds = async (
   minX: number,
   maxX: number,
   minY: number,
   maxY: number,
   userId?: string,
+  galaxy = false,
 ) => {
   const spaceObjects = await prisma.spaceObject.findMany({
     where: {
+      ...(galaxy ? {type:{in:[SpaceObjectType.STAR,SpaceObjectType.WORMHOLE,SpaceObjectType.BLACK_HOLE]}} : {}),
+      NOT: {wormhole:{isClosed:true}},
       x: { gte: minX, lte: maxX },
       y: { gte: minY, lte: maxY },
     },
     include: {
+      primaryOf: {
+        select: {
+          stellarClass: true, legacy:true,
+          members: {select:{type:true,planet:{select:{ownerId:true}}}},
+        }
+      },
+      system: {select:{legacy:true, star:{select:{name:true,x:true,y:true}}}},
       planet: {
         include: {
-          owner: true,
           scanReports: {
             where: {
               userId: userId || "",
@@ -41,11 +50,7 @@ export const getTargetInfo = async (
   const targetObject = await prisma.spaceObject.findFirst({
     where: { x: targetX, y: targetY },
     include: {
-      planet: {
-        include: {
-          owner: true,
-        },
-      },
+      planet: { select: { ownerId: true, planetType: true } },
       wormhole: true,
       conquest: {
         where: { isActive: true },

@@ -10,7 +10,7 @@ import {
   Sparkles,
   Plus,
   Trash2,
-  X,
+  X, ChevronUp, ChevronDown,
   AlertTriangle,
   ArrowLeft,
   Tag as TagIcon,
@@ -245,18 +245,22 @@ export default function Templates() {
 
   const handleDrop = (e: React.DragEvent, targetIndex: number) => {
     e.preventDefault();
-    if (draggedIndex === null || draggedIndex === targetIndex) return;
-
-    const updated = [...templateBuildings];
-    const [draggedItem] = updated.splice(draggedIndex, 1);
-    updated.splice(targetIndex, 0, draggedItem);
-
-    setTemplateBuildings(updated);
+    if (draggedIndex !== null) moveStep(draggedIndex,targetIndex);
     setDraggedIndex(null);
   };
 
+  const moveStep = (from: number, targetIndex: number) => {
+    if (targetIndex < 0 || targetIndex >= templateBuildings.length || from === targetIndex) return;
+
+    const updated = [...templateBuildings];
+    const [draggedItem] = updated.splice(from, 1);
+    updated.splice(targetIndex, 0, draggedItem);
+
+    setTemplateBuildings(updated);
+  };
+
   if (!user) {
-    return <div className="p-4 text-[#94a3b8]">Loading...</div>;
+    return <div className="p-4 text-muted-foreground">Loading...</div>;
   }
 
   const userTags = user.tags || [];
@@ -267,14 +271,14 @@ export default function Templates() {
       {/* List Mode */}
       {!isEditing && (
         <>
-          <div className="flex justify-between items-center border-b border-[#2a2e38] pb-3">
-            <h1 className="text-xl font-bold text-white tracking-wide uppercase flex items-center gap-2">
-              <Wrench className="w-5 h-5 text-[#00E5FF]" />
-              Planet Build Templates
+          <div className="flex justify-between items-center border-b border-border pb-3">
+            <h1 className="text-xl font-bold text-foreground tracking-wide uppercase flex items-center gap-2">
+              <Wrench className="w-5 h-5 text-primary" />
+              Templates
             </h1>
             <button
               onClick={() => navigate("/templates/new")}
-              className="flex items-center gap-1 px-3 py-1.5 bg-[#00E5FF]/10 text-[#00E5FF] border border-[#00E5FF] text-[10px] font-bold uppercase tracking-wider hover:bg-[#00E5FF] hover:text-black transition-all"
+              className="flex items-center gap-1 px-3 py-1.5 bg-primary/10 text-primary border border-primary text-[13px] font-bold tracking-normal hover:bg-primary hover:text-primary-foreground transition-all"
             >
               <Plus className="w-3.5 h-3.5" /> New Template
             </button>
@@ -282,9 +286,9 @@ export default function Templates() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {userTemplates.length === 0 ? (
-              <div className="col-span-2 bg-[#1a1d24] border border-[#2a2e38] p-12 text-center">
-                <Wrench className="w-8 h-8 text-[#2a2e38] mx-auto mb-3" />
-                <p className="text-sm text-[#64748b] uppercase">No templates created yet. Click "New Template" above.</p>
+              <div className="col-span-2 bg-card border border-border p-12 text-center">
+                <Wrench className="w-8 h-8 text-border mx-auto mb-3" />
+                <p className="text-sm text-subtle">Save a build order to reuse it on other planets.</p>
               </div>
             ) : (
               userTemplates.map((template) => {
@@ -292,17 +296,17 @@ export default function Templates() {
                 return (
                   <div
                     key={template.id}
-                    className="bg-[#1a1d24] border border-[#2a2e38] p-5 flex flex-col justify-between gap-4 shadow-lg hover:border-[#3b4252] transition-colors"
+                    className="bg-card border border-border p-5 flex flex-col justify-between gap-4 shadow-lg hover:border-input transition-colors"
                   >
                     <div>
                       <div className="flex justify-between items-start gap-4">
                         <div>
-                          <h4 className="text-sm font-bold text-white uppercase tracking-wider">{template.name}</h4>
+                          <h4 className="text-sm font-bold text-foreground tracking-normal">{template.name}</h4>
                           <div className="flex items-center gap-1.5 mt-1">
-                            <TagIcon className="w-3 h-3 text-[#64748b]" />
+                            <TagIcon className="w-3 h-3 text-subtle" />
                             {template.tag ? (
                               <span
-                                className="text-[8px] font-bold uppercase tracking-widest px-1.5 py-0.5 border"
+                                className="text-[13px] font-bold tracking-normal px-1.5 py-0.5 border"
                                 style={{
                                   color: tagColor,
                                   borderColor: `${tagColor}30`,
@@ -312,7 +316,7 @@ export default function Templates() {
                                 Tag: {template.tag.name}
                               </span>
                             ) : (
-                              <span className="text-[8px] font-medium text-[#64748b] italic">Not tagged</span>
+                              <span className="text-[13px] font-medium text-subtle italic">Not tagged</span>
                             )}
                           </div>
                         </div>
@@ -321,19 +325,19 @@ export default function Templates() {
                           <div className="flex gap-1.5">
                             <button
                               onClick={() => navigate(`/templates/edit/${template.id}`)}
-                              className="px-2.5 py-1 bg-[#16181d] border border-[#2a2e38] text-[9px] font-bold uppercase tracking-widest text-[#94a3b8] hover:text-white hover:border-[#3b4252]"
+                              className="px-2.5 py-1 bg-panel border border-border text-[13px] font-bold tracking-normal text-muted-foreground hover:text-foreground hover:border-input"
                             >
                               Edit
                             </button>
                             <button
                               onClick={() => handleDeleteTemplate(template.id)}
-                              className="p-1 border border-[#2a2e38] hover:border-red-500 bg-[#16181d] text-[#64748b] hover:text-red-400 transition-colors"
+                              className="p-1 border border-border hover:border-red-500 bg-panel text-subtle hover:text-red-400 transition-colors"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </div>
                         ) : (
-                          <span className="px-2 py-0.5 bg-[#00E5FF]/10 text-[#00E5FF] text-[8px] font-bold uppercase tracking-widest border border-[#00E5FF]/20">
+                          <span className="px-2 py-0.5 bg-primary/10 text-primary text-[13px] font-bold tracking-normal border border-primary/20">
                             Predefined
                           </span>
                         )}
@@ -341,17 +345,17 @@ export default function Templates() {
 
                       {/* Template steps with tiny thumbnails */}
                       <div className="mt-4 space-y-2">
-                        <span className="block text-[8px] font-bold tracking-widest uppercase text-[#64748b]">
+                        <span className="block text-[13px] font-bold tracking-normal text-subtle">
                           Build Order ({template.buildings.length} steps)
                         </span>
                         <div className="flex flex-wrap gap-1 max-h-20 overflow-y-auto pr-1">
                           {template.buildings.map((type, idx) => (
                             <span
                               key={idx}
-                              className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[8px] bg-[#16181d] border border-[#2a2e38] text-[#94a3b8] uppercase font-bold"
+                              className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[13px] bg-panel border border-border text-muted-foreground uppercase font-bold"
                             >
                               <img
-                                src={`/buildings/${type.toLowerCase()}.png`}
+                                src={`/buildings/${type.toLowerCase()}.webp`}
                                 alt={type}
                                 className="w-4.5 h-4.5 object-cover"
                               />
@@ -363,25 +367,25 @@ export default function Templates() {
 
                       {/* Template fleet target with tiny thumbnails */}
                       <div className="mt-4 space-y-2">
-                        <span className="block text-[8px] font-bold tracking-widest uppercase text-[#64748b]">
+                        <span className="block text-[13px] font-bold tracking-normal text-subtle">
                           Fleet Target
                         </span>
                         <div className="flex flex-wrap gap-2.5">
                           {Object.entries(template.ships)
                             .filter(([_, count]) => count > 0)
                             .map(([shipType, count]) => (
-                              <div key={shipType} className="flex items-center gap-1.5 text-[10px] text-[#94a3b8] uppercase font-bold">
+                              <div key={shipType} className="flex items-center gap-1.5 text-[13px] text-muted-foreground uppercase font-bold">
                                 <img
-                                  src={`/ships/${shipType.toLowerCase()}.png`}
+                                  src={`/ships/${shipType.toLowerCase()}.webp`}
                                   alt={shipType}
-                                  className="w-4 h-4 object-cover border border-[#2a2e38]"
+                                  className="w-4 h-4 object-cover border border-border"
                                 />
-                                <span className="font-mono text-[#00E5FF]">{count}x</span>
+                                <span className="font-mono text-primary">{count}x</span>
                                 <span>{SHIP_NAMES[shipType] || shipType}</span>
                               </div>
                             ))}
                           {Object.values(template.ships).every((count) => count === 0) && (
-                            <span className="text-[8px] text-[#3b4252] font-medium italic">No fleet target</span>
+                            <span className="text-[13px] text-subtle font-medium italic">No fleet target</span>
                           )}
                         </div>
                       </div>
@@ -397,27 +401,27 @@ export default function Templates() {
       {/* Editor / Creator Mode */}
       {isEditing && (
         <div className="space-y-4 max-w-7xl mx-auto animate-in fade-in duration-200">
-          <div className="flex items-center justify-between border-b border-[#2a2e38] pb-3">
-            <h2 className="text-sm font-bold text-white tracking-widest uppercase flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 text-[#00E5FF]" />
-              {id ? "Adjust Build Template" : "Initialize Planet Template"}
+          <div className="flex items-center justify-between border-b border-border pb-3">
+            <h2 className="text-sm font-bold text-foreground tracking-normal flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4 text-primary" />
+              {id ? "Edit template" : "New template"}
             </h2>
             <button
               onClick={() => navigate("/templates")}
-              className="flex items-center gap-1.5 px-3 py-1 bg-[#1a1d24] border border-[#2a2e38] text-[9px] font-bold uppercase tracking-wider text-[#94a3b8] hover:text-white"
+              className="flex items-center gap-1.5 px-3 py-1 bg-card border border-border text-[13px] font-bold tracking-normal text-muted-foreground hover:text-foreground"
             >
               <ArrowLeft className="w-3 h-3" /> Back
             </button>
           </div>
 
           {/* Grid Layout: Config panel left, Simulation trace right */}
-          <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-6 items-start">
+          <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-6 items-start">
             {/* Left: Template Form configuration */}
-            <div className="space-y-6 bg-[#1a1d24] border border-[#2a2e38] p-5">
+            <div className="space-y-6 bg-card border border-border p-5">
               {/* Basic Fields */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-[9px] font-bold tracking-widest uppercase text-[#64748b] mb-1.5">
+                  <label className="block text-[13px] font-bold tracking-normal text-subtle mb-1.5">
                     Template Name
                   </label>
                   <input
@@ -425,17 +429,17 @@ export default function Templates() {
                     placeholder="E.g. Mineral Hub Base..."
                     value={templateName}
                     onChange={(e) => setTemplateName(e.target.value)}
-                    className="w-full bg-[#0a0b0e] border border-[#2a2e38] px-3 py-2 text-xs text-white focus:outline-none focus:border-[#00E5FF]"
+                    className="w-full bg-inset border border-border px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
                   />
                 </div>
                 <div>
-                  <label className="block text-[9px] font-bold tracking-widest uppercase text-[#64748b] mb-1.5">
+                  <label className="block text-[13px] font-bold tracking-normal text-subtle mb-1.5">
                     Link to Planet Tag
                   </label>
                   <select
                     value={templateTagId || "none"}
                     onChange={(e) => setTemplateTagId(e.target.value === "none" ? null : e.target.value)}
-                    className="w-full bg-[#0a0b0e] border border-[#2a2e38] px-3 py-2 text-xs text-[#94a3b8] focus:outline-none focus:border-[#00E5FF] uppercase font-bold"
+                    className="w-full bg-inset border border-border px-3 py-2 text-sm text-muted-foreground focus:outline-none focus:border-primary uppercase font-bold"
                   >
                     <option value="none">No tag connection</option>
                     {userTags.map((tag) => (
@@ -450,14 +454,14 @@ export default function Templates() {
               {/* Building sequence builder */}
               <div className="space-y-3">
                 <div>
-                  <h3 className="text-xs font-bold text-white uppercase tracking-wider">Building Build Order</h3>
-                  <p className="text-[10px] text-[#64748b] mt-0.5">
-                    Select a building to append. Buildings that cannot be built at the current stage due to resource storage or housing limitations are greyed out.
+                  <h3 className="text-sm font-bold text-foreground tracking-normal">Construction order</h3>
+                  <p className="text-[13px] text-subtle mt-0.5">
+                    Choose buildings in order. Storage and housing limit what you can add.
                   </p>
                 </div>
 
                 {/* Available buildings buttons with images, overall levels and conditional greyed-out state */}
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 min-[1550px]:grid-cols-3 gap-2">
                   {Object.entries(BUILDING_NAMES).map(([type, name]) => {
                     const canAdd = canAppendBuilding(type);
                     const currentLevel = templateBuildings.filter((b) => b === type).length;
@@ -467,22 +471,22 @@ export default function Templates() {
                         type="button"
                         disabled={!canAdd}
                         onClick={() => setTemplateBuildings((prev) => [...prev, type])}
-                        className={`flex items-center gap-2.5 p-2 bg-[#16181d] border text-left transition-colors relative ${canAdd
-                          ? "border-[#2a2e38] text-[#94a3b8] hover:border-[#00E5FF]/45 hover:text-white"
-                          : "border-red-950/20 text-[#3b4252] cursor-not-allowed opacity-35"
+                        className={`flex items-center gap-2.5 p-2 bg-panel border text-left transition-colors relative ${canAdd
+                          ? "border-border text-muted-foreground hover:border-primary/45 hover:text-foreground"
+                          : "border-red-950/20 text-subtle cursor-not-allowed opacity-35"
                           }`}
                       >
-                        <div className="w-8 h-8 bg-[#0a0b0e] border border-[#2a2e38] overflow-hidden shrink-0">
+                        <div className="w-8 h-8 bg-inset border border-border overflow-hidden shrink-0">
                           <img
-                            src={`/buildings/${type.toLowerCase()}.png`}
+                            src={`/buildings/${type.toLowerCase()}.webp`}
                             alt={name}
                             className="w-full h-full object-cover"
                           />
                         </div>
                         <div className="min-w-0 flex-1 flex flex-col justify-center">
                           <div className="flex justify-between items-baseline gap-1.5 w-full">
-                            <span className="text-[9px] font-extrabold uppercase tracking-wider truncate">{name}</span>
-                            <span className="text-[11px] font-mono font-bold text-[#00E5FF] shrink-0 bg-[#00E5FF]/10 px-1 border border-[#00E5FF]/20">
+                            <span className="text-[13px] font-extrabold tracking-normal truncate">{name}</span>
+                            <span className="text-[13px] font-mono font-bold text-primary shrink-0 bg-primary/10 px-1 border border-primary/20">
                               {currentLevel}
                             </span>
                           </div>
@@ -496,13 +500,13 @@ export default function Templates() {
                 </div>
 
                 {/* Selected Buildings Order list (VERTICAL LIST ONLY WITH DRAG AND DROP & IMAGES) */}
-                <div className="bg-[#0a0b0e] border border-[#2a2e38] p-4">
+                <div className="bg-inset border border-border p-4">
                   <div className="flex justify-between items-center mb-3">
-                    <span className="text-[9px] font-bold uppercase tracking-widest text-[#64748b]">Template Steps (Drag to re-order)</span>
+                    <span className="text-[13px] font-bold tracking-normal text-subtle">Build order</span>
                     {templateBuildings.length > 0 && (
                       <button
                         onClick={() => setTemplateBuildings([])}
-                        className="text-[9px] font-bold text-red-400 hover:text-red-300 uppercase tracking-widest"
+                        className="text-[13px] font-bold text-red-400 hover:text-red-300 tracking-normal"
                       >
                         Clear All
                       </button>
@@ -519,39 +523,42 @@ export default function Templates() {
                           onDragStart={(e) => handleDragStart(e, idx)}
                           onDragOver={handleDragOver}
                           onDrop={(e) => handleDrop(e, idx)}
-                          className="flex items-center justify-between p-2.5 bg-[#1a1d24] border border-[#2a2e38] hover:border-[#3b4252] transition-colors cursor-grab active:cursor-grabbing group select-none"
+                          className="flex flex-wrap items-center justify-between p-2.5 bg-card border border-border hover:border-input transition-colors cursor-grab active:cursor-grabbing group select-none"
                         >
                           <div className="flex items-center gap-3 min-w-0">
-                            <span className="text-[10px] text-[#64748b] font-mono font-bold shrink-0">[{idx + 1}]</span>
-                            <div className="w-8 h-8 bg-[#0a0b0e] border border-[#2a2e38] overflow-hidden shrink-0">
+                            <span className="text-[13px] text-subtle font-mono font-bold shrink-0">[{idx + 1}]</span>
+                            <div className="w-8 h-8 bg-inset border border-border overflow-hidden shrink-0">
                               <img
-                                src={`/buildings/${type.toLowerCase()}.png`}
+                                src={`/buildings/${type.toLowerCase()}.webp`}
                                 alt={BUILDING_NAMES[type] || type}
                                 className="w-full h-full object-cover"
                               />
                             </div>
                             <div className="truncate">
-                              <span className="mr-2 px-1.5 py-0.5 bg-[#00E5FF]/10 text-[#00E5FF] text-[14px] font-extrabold uppercase border border-[#00E5FF]/20">
+                              <span className="mr-2 px-1.5 py-0.5 bg-primary/10 text-primary text-[14px] font-extrabold uppercase border border-primary/20">
                                 {occurrences}
                               </span>
-                              <span className="text-[11px] uppercase font-bold text-white tracking-wider">
+                              <span className="text-[13px] uppercase font-bold text-foreground tracking-wider">
                                 {BUILDING_NAMES[type] || type}
                               </span>
                             </div>
                           </div>
-                          <button
+                          <div className="flex ml-auto">
+                          <button aria-label="Move step up" disabled={!idx} className="p-2 disabled:opacity-30" onClick={()=>moveStep(idx,idx-1)}><ChevronUp size={18}/></button>
+                          <button aria-label="Move step down" disabled={idx===templateBuildings.length-1} className="p-2 disabled:opacity-30" onClick={()=>moveStep(idx,idx+1)}><ChevronDown size={18}/></button>
+                          <button aria-label="Remove step"
                             type="button"
                             onClick={() => setTemplateBuildings((prev) => prev.filter((_, i) => i !== idx))}
-                            className="text-zinc-500 hover:text-red-400 p-1 transition-colors shrink-0"
+                            className="text-subtle hover:text-red-400 p-1 transition-colors shrink-0"
                           >
                             <X className="w-3.5 h-3.5" />
-                          </button>
+                          </button></div>
                         </div>
                       );
                     })}
                     {templateBuildings.length === 0 && (
-                      <div className="text-center py-8 text-xs text-[#3b4252] italic uppercase">
-                        Template contains no building actions. Append buildings above.
+                      <div className="text-center py-8 text-sm text-subtle italic uppercase">
+                        Choose a building to start.
                       </div>
                     )}
                   </div>
@@ -559,34 +566,34 @@ export default function Templates() {
               </div>
 
               {/* Target Fleet */}
-              <div className="space-y-3 pt-3 border-t border-[#2a2e38]">
+              <div className="space-y-3 pt-3 border-t border-border">
                 <div>
-                  <h3 className="text-xs font-bold text-white uppercase tracking-wider">Target Fleet Garrison</h3>
-                  <p className="text-[10px] text-[#64748b] mt-0.5">
+                  <h3 className="text-sm font-bold text-foreground tracking-normal">Target Fleet Garrison</h3>
+                  <p className="text-[13px] text-subtle mt-0.5">
                     Specify target ship quantities. The diagnostic sidebar on the right will dynamically compute housing updates.
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 min-[1550px]:grid-cols-3 gap-4">
                   {Object.entries(SHIP_NAMES).map(([type, name]) => {
                     const count = templateShips[type] || 0;
                     const maxVal = maxShipsPossible[type] || 0;
                     const meta = shipsConfig[type] || {};
                     const popCost = meta.cost?.population || 0;
                     return (
-                      <div key={type} className="bg-[#16181d] border border-[#2a2e38] p-4 flex flex-col justify-between gap-3 shadow-md">
+                      <div key={type} className="bg-panel border border-border p-4 flex flex-col justify-between gap-3 shadow-md">
                         <div className="flex justify-between items-center gap-3">
                           <div className="flex gap-3 items-center min-w-0">
-                            <div className="w-12 h-12 bg-[#0a0b0e] border border-[#2a2e38] overflow-hidden shrink-0">
+                            <div className="w-12 h-12 bg-inset border border-border overflow-hidden shrink-0">
                               <img
-                                src={`/ships/${type.toLowerCase()}.png`}
+                                src={`/ships/${type.toLowerCase()}.webp`}
                                 alt={name}
                                 className="w-full h-full object-cover"
                               />
                             </div>
                             <div className="min-w-0">
-                              <div className="text-xs uppercase font-extrabold tracking-wider text-white truncate">{name}</div>
-                              <div className="text-[10px] text-[#64748b] mt-0.5">Crew: {popCost}</div>
+                              <div className="text-sm uppercase font-extrabold tracking-wider text-foreground truncate">{name}</div>
+                              <div className="text-[13px] text-subtle mt-0.5">Crew: {popCost}</div>
                             </div>
                           </div>
 
@@ -602,7 +609,7 @@ export default function Templates() {
                                 [type]: Math.max(0, parseInt(e.target.value, 10) || 0),
                               }))
                             }
-                            className="w-16 bg-[#0a0b0e] border border-[#2a2e38] px-2 py-1 text-center text-[#00E5FF] font-mono text-xs font-bold focus:outline-none focus:border-[#00E5FF] select-none"
+                            className="w-16 bg-inset border border-border px-2 py-1 text-center text-primary font-mono text-sm font-bold focus:outline-none focus:border-primary select-none"
                           />
                         </div>
 
@@ -613,7 +620,7 @@ export default function Templates() {
                             onClick={() =>
                               setTemplateShips((prev) => ({ ...prev, [type]: Math.max(0, count - 1) }))
                             }
-                            className="w-8 h-8 flex items-center justify-center border border-[#2a2e38] text-[#94a3b8] hover:text-[#00E5FF] hover:border-[#00E5FF] transition-colors bg-[#0a0b0e]"
+                            className="w-8 h-8 flex items-center justify-center border border-border text-muted-foreground hover:text-primary hover:border-primary transition-colors bg-inset"
                           >
                             -
                           </button>
@@ -628,27 +635,27 @@ export default function Templates() {
                                 [type]: parseInt(e.target.value, 10) || 0,
                               }))
                             }
-                            className="flex-1 accent-[#00E5FF] h-1.5 bg-[#0a0b0e] rounded-full appearance-none cursor-pointer"
+                            className="flex-1 accent-primary h-1.5 bg-inset rounded-full appearance-none cursor-pointer"
                           />
                           <button
                             type="button"
                             onClick={() =>
                               setTemplateShips((prev) => ({ ...prev, [type]: count + 1 }))
                             }
-                            className="w-8 h-8 flex items-center justify-center border border-[#2a2e38] text-[#94a3b8] hover:text-[#00E5FF] hover:border-[#00E5FF] transition-colors bg-[#0a0b0e]"
+                            className="w-8 h-8 flex items-center justify-center border border-border text-muted-foreground hover:text-primary hover:border-primary transition-colors bg-inset"
                           >
                             +
                           </button>
                         </div>
 
                         {/* Helper text */}
-                        <div className="text-[10px] flex justify-between items-center border-t border-[#1e2028] pt-2">
+                        <div className="text-[13px] flex justify-between items-center border-t border-secondary pt-2">
                           {maxVal > 0 ? (
-                            <span className="text-[#64748b] uppercase tracking-wider font-semibold">
+                            <span className="text-subtle tracking-normal font-semibold">
                               Surplus Max: <span className="text-emerald-400 font-mono font-bold">+{maxVal}</span>
                             </span>
                           ) : (
-                            <span className="text-red-400 uppercase tracking-wider font-bold">
+                            <span className="text-red-400 tracking-normal font-bold">
                               Housing Capacity Full
                             </span>
                           )}
@@ -660,14 +667,14 @@ export default function Templates() {
               </div>
 
               {/* Action buttons */}
-              <div className="flex gap-3 pt-3 border-t border-[#2a2e38]">
+              <div className="flex gap-3 pt-3 border-t border-border">
                 <button
                   type="button"
                   onClick={handleSaveTemplate}
                   disabled={!simulation.valid}
-                  className={`flex-1 py-3 text-xs font-bold tracking-widest uppercase transition-all ${simulation.valid
-                    ? "bg-[#00E5FF] text-black hover:shadow-[0_0_20px_rgba(0,229,255,0.4)]"
-                    : "bg-zinc-800 text-zinc-500 cursor-not-allowed border border-zinc-700"
+                  className={`flex-1 py-3 text-sm font-bold tracking-normal transition-all ${simulation.valid
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-secondary text-subtle cursor-not-allowed border border-input"
                     }`}
                 >
                   Save Template
@@ -675,7 +682,7 @@ export default function Templates() {
                 <button
                   type="button"
                   onClick={() => navigate("/templates")}
-                  className="px-6 py-3 border border-[#2a2e38] text-[#64748b] hover:text-white text-xs font-bold uppercase tracking-wider"
+                  className="px-6 py-3 border border-border text-subtle hover:text-foreground text-sm font-bold tracking-normal"
                 >
                   Cancel
                 </button>
@@ -683,32 +690,32 @@ export default function Templates() {
             </div>
 
             {/* Right: Simulation diagnostics panel */}
-            <div className="space-y-4 bg-[#111317] border border-[#2a2e38] p-5 lg:sticky lg:top-24">
-              <div className="border-b border-[#2a2e38] pb-3 mb-2 flex items-center justify-between">
-                <h3 className="text-xs font-bold text-white uppercase tracking-widest">Template Diagnostics</h3>
+            <div className="space-y-4 bg-background border border-border p-5 lg:sticky lg:top-24">
+              <div className="border-b border-border pb-3 mb-2 flex items-center justify-between">
+                <h3 className="text-sm font-bold text-foreground tracking-normal">Requirements</h3>
                 {simulation.valid ? (
-                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 text-[8px] font-extrabold uppercase border border-emerald-500/30 shadow-[0_0_8px_rgba(16,185,129,0.2)] animate-pulse">
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 text-[13px] font-extrabold uppercase border border-emerald-500/30 shadow-[0_0_8px_rgba(16,185,129,0.2)] animate-pulse">
                     ✓ Valid
                   </span>
                 ) : (
-                  <span className="px-2 py-0.5 rounded-full bg-red-500/10 text-red-400 text-[8px] font-extrabold uppercase border border-red-500/30 shadow-[0_0_8px_rgba(239,68,68,0.2)]">
+                  <span className="px-2 py-0.5 rounded-full bg-red-500/10 text-red-400 text-[13px] font-extrabold uppercase border border-red-500/30 shadow-[0_0_8px_rgba(239,68,68,0.2)]">
                     × Invalid
                   </span>
                 )}
               </div>
 
               {/* Simulation status bar info */}
-              <div className="space-y-3 bg-[#0a0b0e] border border-[#2a2e38] p-4 text-[11px]">
+              <div className="space-y-3 bg-inset border border-border p-4 text-[13px]">
                 <div className="flex justify-between items-center">
-                  <span className="text-[#64748b] uppercase font-bold tracking-wider">Remaining Housing</span>
-                  <span className={`font-mono font-bold ${simulation.theoreticalRemainingHousing >= 0 ? "text-[#00E5FF]" : "text-red-400"
+                  <span className="text-subtle uppercase font-bold tracking-wider">Remaining Housing</span>
+                  <span className={`font-mono font-bold ${simulation.theoreticalRemainingHousing >= 0 ? "text-primary" : "text-red-400"
                     }`}>
                     {simulation.theoreticalRemainingHousing.toLocaleString()}
                   </span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-[#64748b] uppercase font-bold tracking-wider">Storage Capacity Achieved</span>
-                  <span className="text-white font-mono font-bold">
+                  <span className="text-subtle uppercase font-bold tracking-wider">Storage Capacity Achieved</span>
+                  <span className="text-foreground font-mono font-bold">
                     {(simulation.trace[simulation.trace.length - 1]?.storage || 10000).toLocaleString()}
                   </span>
                 </div>
@@ -717,13 +724,13 @@ export default function Templates() {
               {/* Errors container */}
               {simulation.errors.length > 0 && (
                 <div className="bg-red-950/20 border border-red-500/20 p-4 space-y-2">
-                  <div className="flex items-center gap-1.5 text-red-400 text-[10px] font-bold uppercase tracking-wider">
+                  <div className="flex items-center gap-1.5 text-red-400 text-[13px] font-bold tracking-normal">
                     <AlertTriangle className="w-3.5 h-3.5" /> Simulation Errors
                   </div>
-                  <div className="max-h-36 overflow-y-auto space-y-1.5 text-[10px] leading-relaxed text-red-300 font-medium">
+                  <div className="max-h-36 overflow-y-auto space-y-1.5 text-[13px] leading-relaxed text-red-300 font-medium">
                     {simulation.errors.map((err, idx) => (
                       <div key={idx} className="flex gap-1.5 items-start">
-                        <span className="text-[#64748b]">•</span>
+                        <span className="text-subtle">•</span>
                         <span>{err}</span>
                       </div>
                     ))}
@@ -733,10 +740,10 @@ export default function Templates() {
 
               {/* Trace log checklist */}
               <div className="space-y-2">
-                <span className="block text-[8px] font-bold tracking-widest uppercase text-[#64748b]">
+                <span className="block text-[13px] font-bold tracking-normal text-subtle">
                   Simulation Trace Log
                 </span>
-                <div className="max-h-72 overflow-y-auto space-y-1.5 pr-1 font-mono text-[9px]">
+                <div className="max-h-72 overflow-y-auto space-y-1.5 pr-1 font-mono text-[13px]">
                   {simulation.trace.map((step) => {
                     const isStepError = simulation.errors.some((err) => err.startsWith(`Step ${step.step}:`));
                     return (
@@ -744,21 +751,21 @@ export default function Templates() {
                         key={step.step}
                         className={`flex items-center justify-between p-2 border ${isStepError
                           ? "bg-red-900/10 border-red-500/30 text-red-400"
-                          : "bg-[#16181d] border-[#1e2028] text-[#94a3b8]"
+                          : "bg-panel border-secondary text-muted-foreground"
                           }`}
                       >
                         <div className="min-w-0">
-                          <span className="text-zinc-600 font-bold mr-1.5">[{step.step}]</span>
-                          <span className="text-zinc-300 font-bold">{step.description}</span>
+                          <span className="text-subtle font-bold mr-1.5">[{step.step}]</span>
+                          <span className="text-foreground font-bold">{step.description}</span>
                         </div>
-                        <div className="text-right shrink-0 text-zinc-500 text-[8px]">
+                        <div className="text-right shrink-0 text-subtle text-[13px]">
                           H: {step.housingLeft} | S: {formatNumber(step.storage)}
                         </div>
                       </div>
                     );
                   })}
                   {simulation.trace.length === 0 && (
-                    <div className="text-center text-zinc-600 italic py-4 uppercase">
+                    <div className="text-center text-subtle italic py-4 uppercase">
                       Trace empty. No steps simulated.
                     </div>
                   )}

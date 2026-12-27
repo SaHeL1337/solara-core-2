@@ -1,17 +1,21 @@
-import { SpaceObjectType } from "../../generated/prisma";
+import { SpaceObjectType, StellarClass } from "../../generated/prisma";
 import gameConfig from "../../config/game.json";
+import ships from "../../config/ships.json";
 
-type Point = { x: number; y: number };
-
-export const generateMapObjectsConfig = {
-  totalObjects: 500,
-  planetRatio: 0.4,
-  asteroidRatio: 0.5,
-  blackHoleRatio: 0.1,
-  minDistance: 3, // Euclidean/Chebyshev min distance (3 means 5x5 exclusion zone: max(abs(dx), abs(dy)) >= 3)
+export type Point = { x: number; y: number };
+export type Body = Point & {
+  type: SpaceObjectType;
+  name: string;
+  titanium: number;
+  silicate: number;
+  isotope: number;
+  buildings?: { type: string; level: number }[];
+  ships?: { type: string; count: number }[];
 };
-
-const BUILDING_TYPES = [
+export type SystemPlan = { star: Body; stellarClass: StellarClass; members: Body[] };
+const roman = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"];
+const starter = gameConfig.newPlayerSetup;
+const buildings = [
   "TITANIUM_MINE",
   "SILICATE_MINE",
   "ISOTOPE_COLLECTOR",
@@ -22,276 +26,181 @@ const BUILDING_TYPES = [
   "STORAGE",
   "TRADING_HUB",
 ];
+const zero = { titanium: 0, silicate: 0, isotope: 0 };
 
-const SHIP_TYPES = [
-  "MINER",
-  "FIGHTER",
-  "CRUISER",
-  "BATTLESHIP",
-  "BOMBER",
-  "COLONY_SHIP",
-  "SCANNER",
-];
-
-export const generateMapObjects = (
-  existingObjects: Point[],
-  isFirstPlayer: boolean,
-  ownerId: string,
-) => {
-  const occupied = new Set<string>();
-
-  // Mark all existing objects' exclusion zones (min distance 3)
-  for (const obj of existingObjects) {
-    for (
-      let dx = -(generateMapObjectsConfig.minDistance - 1);
-      dx <= generateMapObjectsConfig.minDistance - 1;
-      dx++
-    ) {
-      for (
-        let dy = -(generateMapObjectsConfig.minDistance - 1);
-        dy <= generateMapObjectsConfig.minDistance - 1;
-        dy++
-      ) {
-        occupied.add(`${obj.x + dx},${obj.y + dy}`);
-      }
-    }
-  }
-
-  let cx = 0;
-  let cy = 0;
-
-  if (isFirstPlayer) {
-    cx = 172; // Set precisely as hinted in previous conversation or just use random
-    cy = 255;
-  } else {
-    // Find outermost object
-    let maxDistSq = -1;
-    let outerX = 0;
-    let outerY = 0;
-    for (const obj of existingObjects) {
-      const distSq = obj.x * obj.x + obj.y * obj.y;
-      if (distSq > maxDistSq) {
-        maxDistSq = distSq;
-        outerX = obj.x;
-        outerY = obj.y;
-      }
-    }
-
-    // Determine direction from origin to outermost object. If at origin, default to X axis.
-    let dirX = outerX;
-    let dirY = outerY;
-    if (dirX === 0 && dirY === 0) {
-      dirX = 1;
-      dirY = 0;
-    }
-    const len = Math.sqrt(dirX * dirX + dirY * dirY);
-    const nX = dirX / len;
-    const nY = dirY / len;
-
-    // Try to find a valid spot next to it, moving outwards
-    let step = generateMapObjectsConfig.minDistance;
-    let placed = false;
-    while (!placed) {
-      const tryX = Math.round(outerX + nX * step);
-      const tryY = Math.round(outerY + nY * step);
-
-      if (!occupied.has(`${tryX},${tryY}`)) {
-        cx = tryX;
-        cy = tryY;
-        placed = true;
-      }
-      step++;
-    }
-  }
-
-  const newObjects: any[] = [];
-
-  // Place player planet — using newPlayerSetup from game config
-  const setup = gameConfig.newPlayerSetup;
-  const configBuildings = Object.entries(setup.buildings).map(([type, level]) => ({
-    type,
-    level,
-  }));
-  const configShips = setup.ships
-    ? Object.entries(setup.ships).map(([type, count]) => ({
-        type,
-        count,
-      }))
-    : [];
-
-  newObjects.push({
-    type: SpaceObjectType.PLANET,
-    name: "Home Planet",
-    titanium: setup.titanium,
-    silicate: setup.silicate,
-    isotope: setup.isotope,
-    x: cx,
-    y: cy,
-    buildings: configBuildings,
-    ships: configShips,
-  });
-
-  for (
-    let dx = -(generateMapObjectsConfig.minDistance - 1);
-    dx <= generateMapObjectsConfig.minDistance - 1;
-    dx++
-  ) {
-    for (
-      let dy = -(generateMapObjectsConfig.minDistance - 1);
-      dy <= generateMapObjectsConfig.minDistance - 1;
-      dy++
-    ) {
-      occupied.add(`${cx + dx},${cy + dy}`);
-    }
-  }
-
-  const wormholesPerPlayer = (gameConfig as any).wormholesPerPlayer || 5;
-
-  const targets = {
-    PLANET:
-      Math.floor(
-        generateMapObjectsConfig.totalObjects *
-          generateMapObjectsConfig.planetRatio,
-      ) - 1 - wormholesPerPlayer, // -1 for player planet, minus wormholes taken from planet pool
-    ASTEROID: Math.floor(
-      generateMapObjectsConfig.totalObjects *
-        generateMapObjectsConfig.asteroidRatio,
-    ),
-    BLACK_HOLE: Math.floor(
-      generateMapObjectsConfig.totalObjects *
-        generateMapObjectsConfig.blackHoleRatio,
-    ),
-    WORMHOLE: wormholesPerPlayer,
+// Local deterministic stream. Resource rolls and placement never depend on database row order.
+function stream(seed: string) {
+  let state = 17;
+  for (const char of seed) state = (Math.imul(state, 31) + char.charCodeAt(0)) >>> 0;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
   };
+}
+export function primary(center: Point, names: Set<string>) {
+  const random = stream("star/" + center.x + "/" + center.y);
+  const pick = (words: string) => {
+    const parts = words.split(" ");
+    return parts[Math.floor(random() * parts.length)];
+  };
+  const base =
+    pick("Au Bel Cy Da El Fa Gal Hel Io Ka Ly Mer Nor Or Py Qu Riv Sol Tal Ul Ves Xan Yl Ze") +
+    pick("ra la ve ne li ro ca ri me tha pe si va de") +
+    pick("ia on is a us ar os um es ea ian ora");
+  let name = base;
+  for (let n = 2; names.has(name); n++) name = base + "-" + n;
+  names.add(name);
+  const roll = random();
+  const stellarClass: StellarClass =
+    roll < 0.4
+      ? "YELLOW_DWARF"
+      : roll < 0.7
+        ? "RED_DWARF"
+        : roll < 0.87
+          ? "WHITE_STAR"
+          : roll < 0.97
+            ? "BLUE_GIANT"
+            : "NEUTRON_STAR";
+  return { star: { ...center, ...zero, type: SpaceObjectType.STAR, name }, stellarClass };
+}
 
-  // Create a pool of types to sample from
-  const typePool: SpaceObjectType[] = [];
-  for (let i = 0; i < targets.PLANET; i++)
-    typePool.push(SpaceObjectType.PLANET);
-  for (let i = 0; i < targets.ASTEROID; i++)
-    typePool.push(SpaceObjectType.ASTEROID);
-  for (let i = 0; i < targets.BLACK_HOLE; i++)
-    typePool.push(SpaceObjectType.BLACK_HOLE);
-  for (let i = 0; i < targets.WORMHOLE; i++)
-    typePool.push(SpaceObjectType.WORMHOLE);
-
-  // Shuffle type pool
-  for (let i = typePool.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [typePool[i], typePool[j]] = [typePool[j], typePool[i]];
-  }
-
-  // Now spawn objects in a circle around cx, cy
-  let radius = 1;
-  let typeIndex = 0;
-
-  while (
-    newObjects.length < generateMapObjectsConfig.totalObjects &&
-    typeIndex < typePool.length
-  ) {
-    // Get all coordinates on the current ring
-    const points: Point[] = [];
-    for (let x = -radius; x <= radius; x++) {
-      points.push({ x: cx + x, y: cy + radius }); // Top edge
-      points.push({ x: cx + x, y: cy - radius }); // Bottom edge
-    }
-    for (let y = -radius + 1; y <= radius - 1; y++) {
-      points.push({ x: cx + radius, y: cy + y }); // Right edge
-      points.push({ x: cx - radius, y: cy + y }); // Left edge
-    }
-
-    // Shuffle points to make it random within the ring
-    for (let i = points.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [points[i], points[j]] = [points[j], points[i]];
-    }
-
-    // Try placing objects
-    for (const p of points) {
-      if (typeIndex >= typePool.length) break;
-
-      if (!occupied.has(`${p.x},${p.y}`)) {
-        const objType = typePool[typeIndex++];
-
-        let name = "";
-        let buildings: any[] = [];
-        let ships: any[] = [];
-
-        if (objType === SpaceObjectType.PLANET) {
-          name = "Uncharted Planet";
-          // Add dummy buildings
-          BUILDING_TYPES.forEach((type) => {
-            if (Math.random() > 0.4) {
-              buildings.push({
-                type,
-                level: Math.floor(Math.random() * 10) + 1,
-              });
-            }
-          });
-          // Add dummy ships
-          SHIP_TYPES.forEach((type) => {
-            if (Math.random() > 0.6) {
-              ships.push({
-                type,
-                count: Math.floor(Math.random() * 20) + 1,
-              });
-            }
-          });
-        } else if (objType === SpaceObjectType.ASTEROID) {
-          name = "Asteroid Field";
-        } else if (objType === SpaceObjectType.WORMHOLE) {
-          name = "Wormhole";
-        } else {
-          name = "Black Hole";
-        }
-
-        newObjects.push({
-          type: objType,
-          name: name,
-          titanium:
-            objType === SpaceObjectType.PLANET
-              ? Math.floor(Math.random() * 5000) + 1000
-              : objType === SpaceObjectType.ASTEROID
-                ? Math.floor(Math.random() * 20000) + 5000
-                : 0,
-          silicate:
-            objType === SpaceObjectType.PLANET
-              ? Math.floor(Math.random() * 5000) + 1000
-              : objType === SpaceObjectType.ASTEROID
-                ? Math.floor(Math.random() * 15000) + 3000
-                : 0,
-          isotope:
-            objType === SpaceObjectType.PLANET
-              ? Math.floor(Math.random() * 5000) + 1000
-              : objType === SpaceObjectType.ASTEROID
-                ? Math.floor(Math.random() * 8000) + 1000
-                : 0,
-          x: p.x,
-          y: p.y,
-          buildings,
-          ships,
-        });
-
-        // Mark as occupied
-        for (
-          let dx = -(generateMapObjectsConfig.minDistance - 1);
-          dx <= generateMapObjectsConfig.minDistance - 1;
-          dx++
-        ) {
-          for (
-            let dy = -(generateMapObjectsConfig.minDistance - 1);
-            dy <= generateMapObjectsConfig.minDistance - 1;
-            dy++
-          ) {
-            occupied.add(`${p.x + dx},${p.y + dy}`);
-          }
-        }
+// Allocate whole sectors in expanding rings. Leave a margin for the outermost orbit.
+function sector(existing: Point[]) {
+  for (let r = 0; ; r++) {
+    for (let i = -r; i <= r; i++) {
+      const sites =
+        r === 0
+          ? [[0, 0]]
+          : [
+              [r, i],
+              [-r, i],
+              ...(Math.abs(i) < r
+                ? [
+                    [i, r],
+                    [i, -r],
+                  ]
+                : []),
+            ];
+      for (const [x, y] of sites) {
+        const center = { x: 166 + x * 166, y: 255 + y * 142 };
+        if (!existing.some((p) => Math.abs(p.x - center.x) < 83 && Math.abs(p.y - center.y) < 70))
+          return center;
       }
     }
-
-    radius++;
   }
+}
 
-  return newObjects;
-};
-
+export function generateSector(existing: Point[], ownerId: string, names = new Set<string>()) {
+  const origin = sector(existing);
+  const random = stream(ownerId + "/" + origin.x + "/" + origin.y);
+  const int = (n: number) => Math.floor(random() * n);
+  const systems: SystemPlan[] = [];
+  const deepSpace: Body[] = [];
+  const used: Point[] = [];
+  const clear = (p: Point) => used.every((q) => Math.max(Math.abs(p.x - q.x), Math.abs(p.y - q.y)) >= 4);
+  const home: Body = {
+    x: origin.x + 6,
+    y: origin.y,
+    type: "PLANET",
+    name: "Home Planet",
+    titanium: starter.titanium,
+    silicate: starter.silicate,
+    isotope: starter.isotope,
+    buildings: Object.entries(starter.buildings).map(([type, level]) => ({ type, level })),
+    ships: Object.entries(starter.ships).map(([type, count]) => ({ type, count })),
+  };
+  const sites = [[0, 0]];
+  for (let row = -2; row <= 2; row++)
+    for (let col = -2; col <= 2; col++) {
+      if (Math.abs(row) + Math.abs(col) <= 2 && (row || col)) sites.push([col, row]);
+    }
+  for (const [col, row] of sites) {
+    const first = !row && !col;
+    const center = first
+      ? origin
+      : { x: origin.x + col * 32 + (row % 2) * 8 + int(5) - 2, y: origin.y + row * 27 + int(5) - 2 };
+    const system: SystemPlan = { ...primary(center, names), members: [] };
+    systems.push(system);
+    used.push(center);
+    if (first) {
+      system.members.push(home);
+      used.push(home);
+    }
+    const planets = first ? Math.min(8, gameConfig.npcPlanetsPerPlayer) : 1 + int(9);
+    const rocks = first ? gameConfig.asteroidsPerPlayer : int(6);
+    // Inclined orbits projected onto the integer coordinate grid. Reuse an orbit
+    // at a different phase for richer systems and keep rocks on the outer belt.
+    const phase = random() * Math.PI * 2;
+    for (let i = 0; i < planets + rocks; i++) {
+      const rock = i >= planets;
+      const radius = rock ? 12 : 4 + 2 * ((i + (first ? 2 : 0)) % 5);
+      let point: Point | undefined;
+      for (let j = 0; j < 320; j++) {
+        const angle = phase + (i + j) * 2.399963;
+        const r = j < 48 ? radius : 4 + int(9);
+        const p = {
+          x: center.x + Math.round(r * Math.cos(angle)),
+          y: center.y + Math.round(0.8 * r * Math.sin(angle)),
+        };
+        if (clear(p)) {
+          point = p;
+          break;
+        }
+      }
+      if (!point) throw new Error("Unable to place system member");
+      used.push(point);
+      system.members.push(
+        rock
+          ? {
+              ...point,
+              type: "ASTEROID",
+              name: "Asteroid Field",
+              titanium: 5000 + int(20000),
+              silicate: 3000 + int(15000),
+              isotope: 1000 + int(8000),
+            }
+          : {
+              ...point,
+              type: "PLANET",
+              name: "",
+              titanium: 1000 + int(5000),
+              silicate: 1000 + int(5000),
+              isotope: 1000 + int(5000),
+              buildings: buildings
+                .filter(() => random() > 0.4)
+                .map((type) => ({ type, level: 1 + int(10) })),
+              ships: Object.keys(ships)
+                .filter(() => random() > 0.6)
+                .map((type) => ({ type, count: 1 + int(20) })),
+            },
+      );
+    }
+    const distance = (p: Point) => Math.hypot(p.x - center.x, (p.y - center.y) / 0.8);
+    system.members
+      .filter((p) => p.type === "PLANET")
+      .sort((a, b) => distance(a) - distance(b))
+      .forEach((p, i) => {
+        if (p !== home) p.name = system.star.name + " " + roman[i];
+      });
+  }
+  const holes = gameConfig.blackHolesPerPlayer;
+  for (let i = 0; i < holes + gameConfig.wormholesPerPlayer; i++) {
+    let placed = false;
+    for (let j = 0; j < 1000; j++) {
+      const p = { x: origin.x + int(139) - 69, y: origin.y + int(115) - 57 };
+      if (!clear(p) || systems.some(({ star }) => Math.hypot(p.x - star.x, (p.y - star.y) / 0.8) < 16))
+        continue;
+      used.push(p);
+      deepSpace.push({
+        ...p,
+        ...zero,
+        type: i < holes ? "BLACK_HOLE" : "WORMHOLE",
+        name: i < holes ? "Black Hole" : "Wormhole",
+      });
+      placed = true;
+      break;
+    }
+    if (!placed) throw new Error("Unable to place deep-space object");
+  }
+  return { home, systems, deepSpace };
+}

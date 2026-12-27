@@ -1,3 +1,4 @@
+import type { PlanetType } from "@/lib/planets";
 import {
   createContext,
   useContext,
@@ -26,6 +27,7 @@ export interface PlanetTemplate {
 
 // Define strict types for our resources and state
 export interface Planet {
+  planetType?: PlanetType;
   id: string;
   name: string;
   titanium: number;

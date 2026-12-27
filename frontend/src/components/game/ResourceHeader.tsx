@@ -1,16 +1,12 @@
-import { useState, useEffect } from "react";
+import { PlanetSelector } from "./PlanetSelector";
+import { useState, useEffect, useRef } from "react";
 import { useGame } from "@/context/GameContext";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { formatNumber, formatTime } from "@/lib/utils";
 
-import { Bell, Settings, User, Swords, Shield, Coins } from "lucide-react";
-import {
-  TitaniumIcon,
-  SilicateIcon,
-  IsotopeIcon,
-  FluxIcon,
-} from "@/components/ui/icons";
+import { Mail, User, X } from "lucide-react";
+import { TitaniumIcon, SilicateIcon, IsotopeIcon, FluxIcon } from "@/components/ui/icons";
 
 const getIconForResource = (name: string, className?: string) => {
   switch (name.toLowerCase()) {
@@ -78,18 +74,15 @@ export default function ResourceHeader() {
         return {
           titanium: Math.min(
             capacity,
-            prev.titanium +
-              (selectedPlanet.production.titanium / 3600) * deltaSeconds,
+            prev.titanium + (selectedPlanet.production.titanium / 3600) * deltaSeconds,
           ),
           silicate: Math.min(
             capacity,
-            prev.silicate +
-              (selectedPlanet.production.silicate / 3600) * deltaSeconds,
+            prev.silicate + (selectedPlanet.production.silicate / 3600) * deltaSeconds,
           ),
           isotope: Math.min(
             capacity,
-            prev.isotope +
-              (selectedPlanet.production.isotope / 3600) * deltaSeconds,
+            prev.isotope + (selectedPlanet.production.isotope / 3600) * deltaSeconds,
           ),
         };
       });
@@ -98,20 +91,12 @@ export default function ResourceHeader() {
     return () => clearInterval(interval);
   }, [selectedPlanet]);
 
-  const getCapacityColor = (percent: number) => {
-    if (percent >= 98) return "bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)]";
-    if (percent >= 80)
-      return "bg-orange-500 shadow-[0_0_8px_rgba(249,115,22,0.8)]";
-    if (percent >= 50)
-      return "bg-yellow-400 shadow-[0_0_8px_rgba(250,204,21,0.6)]";
-    return "bg-[#00E5FF] shadow-[0_0_8px_rgba(0,229,255,0.4)]";
-  };
-
   const capacity = selectedPlanet?.storageCapacity || 10000;
 
   const planetResources = [
     {
       name: "Titanium",
+      color: "text-chart-2",
       value: formatNumber(Math.floor(visualResources.titanium)),
       raw: visualResources.titanium,
       percentage: Math.min(100, (visualResources.titanium / capacity) * 100),
@@ -119,6 +104,7 @@ export default function ResourceHeader() {
     },
     {
       name: "Silicate",
+      color: "text-chart-3",
       value: formatNumber(Math.floor(visualResources.silicate)),
       raw: visualResources.silicate,
       percentage: Math.min(100, (visualResources.silicate / capacity) * 100),
@@ -126,6 +112,7 @@ export default function ResourceHeader() {
     },
     {
       name: "Isotope",
+      color: "text-chart-4",
       value: formatNumber(Math.floor(visualResources.isotope)),
       raw: visualResources.isotope,
       percentage: Math.min(100, (visualResources.isotope / capacity) * 100),
@@ -136,137 +123,98 @@ export default function ResourceHeader() {
   const userResources = [
     {
       name: "Flux",
+      raw: user?.flux || 0,
+      percentage: 0,
       value: user?.flux != null ? formatNumber(user.flux) : "0",
-      color: "text-yellow-400",
+      color: "text-chart-5",
     },
     {
       name: "Population",
+      raw: selectedPlanet?.population || 0,
+      percentage: 0,
       value: selectedPlanet
         ? `${formatNumber(selectedPlanet.population)} / ${formatNumber(selectedPlanet.populationCapacity)}`
         : "0 / 0",
-      color: "text-purple-400",
+      color: "text-muted-foreground",
     },
   ];
 
+  const dialog = useRef<HTMLDialogElement>(null);
+  const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
   return (
-    <header className="h-20 bg-[#16181d] flex items-center px-8 justify-between sticky top-0 z-10">
-      {/* Left side spacer to help centering if we want */}
-      <div className="flex-1"></div>
-
-      {/* Center: Resources */}
-      <div className="flex items-center justify-center gap-8 text-[14px] font-bold tracking-widest uppercase">
-        {planetResources.map((r) => (
-          <div
-            key={r.name}
-            className="flex flex-col relative group cursor-default"
-          >
-            <div className="flex items-center gap-1.5 text-[#94a3b8] mb-1">
-              {getIconForResource(r.name, "size-3.5")}
-              <span
-                className={`font-mono tracking-normal ${r.percentage >= 98 ? "text-red-400" : "text-[#e2e8f0]"}`}
-              >
-                {r.value}
-              </span>
-            </div>
-
-            {/* Storage Capacity Bar */}
-            <div className="absolute -bottom-1 left-0 right-0 h-[2px] bg-slate-800 rounded-full overflow-hidden">
-              <div
-                className={`h-full ${getCapacityColor(r.percentage)} transition-all duration-1000`}
-                style={{ width: `${r.percentage}%` }}
-              />
-            </div>
-
-            {/* Tooltip */}
-            <div className="absolute top-full mt-2 left-1/2 -translate-x-1/2 bg-slate-900/95 border border-slate-700 text-[10px] text-slate-300 py-2 px-3 rounded opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-50 shadow-xl flex flex-col gap-1 backdrop-blur-sm min-w-[140px]">
-              {/* Storage Info */}
-              <div className="flex justify-between items-center gap-4 border-b border-slate-800 pb-1.5 mb-0.5">
-                <span className="text-slate-400 uppercase tracking-wider font-bold text-[9px]">
-                  {r.name} STORAGE
-                </span>
-                <div className="font-mono text-xs">
-                  <span className="text-[#00E5FF]">
-                    {formatNumber(Math.floor(r.raw))}
-                  </span>
-                  <span className="text-slate-500 mx-1">/</span>
-                  <span className="text-slate-300">
-                    {formatNumber(capacity)}
-                  </span>
-                </div>
-              </div>
-
-              {/* Production */}
-              <div className="flex justify-between items-center gap-4">
-                <span className="text-slate-500">Production</span>
-                <span className="text-green-400 font-mono tracking-tight">
-                  +{formatNumber(r.productionPerHour)}/h
-                </span>
-              </div>
-
-              {/* Status or Countdown */}
-              {r.raw >= capacity && (
-                <div className="flex justify-between items-center gap-4 mt-0.5">
-                  <span className="text-slate-500">Status</span>
-                  <span className="text-red-500 font-mono font-bold animate-pulse">
-                    CAPACITY FULL
-                  </span>
-                </div>
-              )}
-              {r.raw < capacity && r.productionPerHour > 0 && (
-                <div className="flex justify-between items-center gap-4 mt-0.5">
-                  <span className="text-slate-500">Time to Full</span>
-                  <span className="text-orange-400 font-mono tracking-tight">
-                    {formatTime(
-                      Math.max(
-                        0,
-                        Math.floor(
-                          (capacity - r.raw) / (r.productionPerHour / 3600),
-                        ),
-                      ),
-                    )}
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
-        ))}
-        {userResources.map((r) => (
-          <div
-            key={r.name}
-            className="flex items-center gap-1.5 text-[#00E5FF]"
-          >
-            {getIconForResource(r.name, "size-4")}
-            <span className="font-mono tracking-normal">{r.value}</span>
-          </div>
-        ))}
-      </div>
-
-      {/* Right side icons */}
-      <div className="flex-1 flex justify-end items-center gap-6 text-[#94a3b8]">
-        {user?.playerClass && (
-          <div className="flex items-center gap-2 px-3 py-1.5 bg-[#1a1d24] border border-[#2a2e38] rounded-sm group cursor-help relative">
-            {user.playerClass === "Commander" && <Swords className="size-4 text-red-400" />}
-            {user.playerClass === "Bastion" && <Shield className="size-4 text-amber-400" />}
-            {user.playerClass === "Harvester" && <Coins className="size-4 text-cyan-400" />}
-            <span className="text-[10px] font-bold tracking-widest uppercase text-white">
-              {user.playerClass}
+    <header className="ledger">
+      <PlanetSelector />
+      <button
+        className="balances"
+        onClick={() => dialog.current?.showModal()}
+        aria-label="View resources and production"
+      >
+        {[...planetResources, ...userResources].map((r) => (
+          <span key={r.name} title={r.name}>
+            <span className="resource-label">
+              {getIconForResource(r.name, "size-4 " + r.color)}
+              <span>{r.name}</span>
             </span>
+            <strong className={r.percentage >= 98 ? "text-red-400" : ""}>
+              <span className="exact">{r.value}</span>
+              <span className="short">{compact.format(Math.floor(r.raw))}</span>
+            </strong>
+          </span>
+        ))}
+      </button>
+      <Link aria-label={`Messages (${unreadCount} unread)`} className="inbox" to="/messages">
+        <Mail size={21} />
+        {unreadCount > 0 && <span>{unreadCount}</span>}
+      </Link>
+      <dialog
+        ref={dialog}
+        className="stock"
+        aria-label="Resource details"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) dialog.current?.close();
+        }}
+      >
+        <div className="p-5">
+          <div className="flex justify-between items-center">
+            <h2 className="text-xl font-bold">Resources</h2>
+            <button aria-label="Close resources" className="p-2" onClick={() => dialog.current?.close()}>
+              <X size={20} />
+            </button>
           </div>
-        )}
-        <Link
-          to="/messages"
-          className="hover:text-[#00E5FF] transition-colors relative"
-        >
-          <Bell
-            className={
-              unreadCount > 0 ? "text-[#ffbb00] animate-pulse size-4" : "size-4"
-            }
-          />
-        </Link>
-        <button className="hover:text-[#e2e8f0] transition-colors">
-          <Settings className="size-4" />
-        </button>
-      </div>
+          {planetResources.map((r) => (
+            <div key={r.name} className="mt-5">
+              <div className="flex justify-between flex-wrap gap-1">
+                <strong className="flex gap-2 items-center">
+                  {getIconForResource(r.name, "size-4 " + r.color)}
+                  {r.name}
+                </strong>
+                <span>
+                  {r.value} / {formatNumber(capacity)}
+                </span>
+              </div>
+              <div className="bg-secondary h-1 my-2">
+                <div
+                  className={r.percentage >= 98 ? "bg-red-400 h-full" : "bg-primary h-full"}
+                  style={{ width: r.percentage + "%" }}
+                />
+              </div>
+              <div className="flex justify-between flex-wrap text-sm text-muted-foreground">
+                <span>+{formatNumber(r.productionPerHour)}/h</span>
+                {r.raw >= capacity
+                  ? "Storage full"
+                  : r.productionPerHour > 0 &&
+                    "Full in " + formatTime(((capacity - r.raw) * 3600) / r.productionPerHour)}
+              </div>
+            </div>
+          ))}
+          {userResources.map((r) => (
+            <div key={r.name} className="mt-5 flex justify-between flex-wrap">
+              <strong>{r.name}</strong>
+              {r.value}
+            </div>
+          ))}
+        </div>
+      </dialog>
     </header>
   );
 }

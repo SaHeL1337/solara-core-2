@@ -1,3 +1,4 @@
+import {advanceRifts,spawnRifts} from "./modules/rifts/events";
 import { jobService } from "./modules/jobs/job.service";
 
 const POLL_INTERVAL_MS = 5000;
@@ -5,7 +6,12 @@ const POLL_INTERVAL_MS = 5000;
 async function startWorker() {
   console.log("Starting background worker...");
 
+  let nextSpawnCheck=0;
+  let running=false;
   setInterval(async () => {
+    if(running)return;
+    running=true;
+    try{
     try {
       await jobService.processCompletedBuildings();
     } catch (error) {
@@ -35,6 +41,13 @@ async function startWorker() {
     } catch (error) {
       console.error("Worker error processing conquest ticks:", error);
     }
+    const now=new Date();
+    await advanceRifts(now);
+    if(+now>=nextSpawnCheck){
+      await spawnRifts(now);
+      nextSpawnCheck=+now+5*60*1000;
+    }
+    }catch(error){console.error("Wormhole worker error",error)}finally{running=false}
   }, POLL_INTERVAL_MS);
 }
 

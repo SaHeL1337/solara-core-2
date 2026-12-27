@@ -105,7 +105,7 @@
   },
   "TRADING_HUB": {
     "name": "Trading Hub",
-    "description": "Allows trading with other players",
+    "description": "Exchange local resources for Flux to fund research across your empire. Each level increases exchange capacity.",
     "cost": {
       "titanium": "100 * 1.5 ^ (level - 1)",
       "silicate": "100 * 1.5 ^ (level - 1)",

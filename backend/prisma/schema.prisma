@@ -8,6 +8,8 @@ datasource db {
 }
 
 model User {
+  riftJoinedAt DateTime @default(now())
+  riftContributions RiftContribution[]
   id              String   @id
   flux            Int      @default(500)
   lastUpdate      DateTime @default(now()) // Used for lazy resource calculation
@@ -33,6 +35,24 @@ enum SpaceObjectType {
   ASTEROID
   BLACK_HOLE
   WORMHOLE
+  STAR
+}
+
+enum StellarClass {
+  YELLOW_DWARF
+  RED_DWARF
+  WHITE_STAR
+  BLUE_GIANT
+  NEUTRON_STAR
+}
+
+// A system shares its primary star's ID. Deep-space objects have no system.
+model SolarSystem {
+  id           String       @id
+  star         SpaceObject  @relation("PrimaryStar", fields: [id], references: [id], onDelete: Cascade)
+  stellarClass StellarClass
+  legacy       Boolean      @default(false)
+  members      SpaceObject[] @relation("SystemMembers")
 }
 
 model SpaceObject {
@@ -50,13 +70,28 @@ model SpaceObject {
   wormhole    Wormhole?
   conquest    Conquest?
   
+  primaryOf SolarSystem? @relation("PrimaryStar")
+  systemId String?
+  system SolarSystem? @relation("SystemMembers", fields: [systemId], references: [id], onDelete: SetNull)
+  @@index([systemId])
+
   outgoingFleets FleetMovement[] @relation("OriginSpaceObject")
   incomingFleets FleetMovement[] @relation("TargetSpaceObject")
 
   @@index([x, y])
 }
 
+enum PlanetType {
+  OCEAN
+  VOLCANIC
+  ICE
+  RINGED
+  VERDANT
+  BANDED
+}
+
 model Planet {
+  planetType  PlanetType        @default(BANDED)
   id          String            @id
   spaceObject SpaceObject       @relation(fields: [id], references: [id], onDelete: Cascade)
   ownerId     String
@@ -291,7 +326,38 @@ model ResearchQueue {
   finishedAt   DateTime
 }
 
+model RiftContribution {
+  wormholeId String
+  userId String
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  work Float @default(0)
+  minutes Float @default(0)
+  strengthMinutes Float @default(0)
+  reward Int @default(0)
+  tier Int?
+  solo Boolean @default(false)
+  closedAt DateTime?
+  @@id([wormholeId,userId])
+  @@index([userId,closedAt])
+}
+
+model RiftRaid {
+  id String @id @default(uuid())
+  wormholeId String
+  targetId String
+  ownerId String
+  launchedAt DateTime
+  arrivesAt DateTime
+  strength Int
+  result String?
+  @@index([wormholeId,result])
+  @@index([ownerId,launchedAt])
+}
+
 model Wormhole {
+  openedAt DateTime @default(now())
+  lastTickAt DateTime @default(now())
+  nextWaveAt DateTime?
   id            String    @id
   spaceObject   SpaceObject @relation(fields: [id], references: [id], onDelete: Cascade)
   threatLevel   Int       @default(1)   // 1-5

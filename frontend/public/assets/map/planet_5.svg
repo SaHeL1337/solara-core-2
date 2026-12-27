@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <clipPath id="rim"><circle cx="64" cy="64" r="56"/></clipPath>
+    <radialGradient id="air" cx=".26" cy=".2" r=".8">
+      <stop stop-color="#fff9ca"/><stop offset=".38" stop-color="#9acf90"/><stop offset=".71" stop-color="#308e7e"/><stop offset="1" stop-color="#153645"/>
+    </radialGradient>
+    <radialGradient id="shade" cx=".22" cy=".2" r=".83">
+      <stop stop-color="#fef9ba" stop-opacity=".44"/><stop offset=".45" stop-color="#099183" stop-opacity=".02"/><stop offset="1" stop-color="#001124" stop-opacity=".93"/>
+    </radialGradient>
+  </defs>
+  <g clip-path="url(#rim)">
+    <circle cx="64" cy="64" r="56" fill="url(#air)"/>
+    <g transform="rotate(23 64 64)">
+      <path fill="#178979" d="M0 29Q42 55 134 27V14Q77 34 0 19ZM0 55Q39 70 48 61C77 30 88 64 130 44V56Q74 73 60 61Q47 75 0 68ZM0 84Q78 105 130 78L121 102Q55 122 0 94Z"/>
+      <path fill="#e1e9bc" d="M9 34Q47 59 123 28 90 55 20 48L1 46ZM14 69Q46 79 56 65C67 49 90 66 66 63Q59 65 60 72C67 89 103 64 76 63Q89 62 126 50L111 64Q88 95 56 79L37 78ZM26 102Q69 117 111 99L89 119H30Z"/>
+      <path fill="none" stroke="#fffcd1" stroke-width="2.5" d="M10 58Q27 67 54 54T110 44M9 79Q72 100 122 74M7 86Q45 101 78 98"/>
+      <ellipse cx="70" cy="69" rx="9" ry="5" fill="#115f61"/>
+    </g>
+    <circle cx="64" cy="64" r="56" fill="url(#shade)" stroke="#a3d8ba" stroke-width="2.5"/>
+  </g>
+</svg>

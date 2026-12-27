@@ -1,99 +1,87 @@
 import { prisma } from "../../lib/prisma";
-import { MissionType, FleetMovementStatus } from "../../generated/prisma";
+import type { MissionType } from "../../generated/prisma";
+
+const dayMs = 86400000;
+function cargo() {
+  return { total: 0, trips: 0, largest: 0, titanium: 0, silicate: 0, isotope: 0 };
+}
+function daily(date: string) {
+  return {
+    date,
+    mining: cargo(),
+    raids: cargo(),
+    launches: { total: 0, missions: {} as Partial<Record<MissionType, number>> },
+    flux: { total: 0, exchanges: 0, largest: 0 },
+  };
+}
 
 export class StatisticsService {
+  async getDailyStatistics(userId: string, now = new Date()) {
+    const midnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    const start = new Date(midnight - 29 * dayMs);
+    const days = Array.from({ length: 30 }, (_, i) =>
+      daily(new Date(start.getTime() + i * dayMs).toISOString().slice(0, 10)),
+    );
+    const byDate = new Map(days.map((d) => [d.date, d]));
+
+    // Prisma timestamps are stored in UTC. Aggregate in PostgreSQL so the response and
+    // application memory stay bounded even for players sending thousands of fleets.
+    const [cargoRows, launches, exchanges] = await Promise.all([
+      prisma.$queryRaw<({ date: string; kind: "mining" | "raids" } & ReturnType<typeof cargo>)[]>`
+        WITH trips AS (
+          SELECT f.id, f."returnArrivalTime"::date AS day, f."missionType" AS mission,
+            sum(r.amount) AS load,
+            sum(CASE WHEN r.type='TITANIUM' THEN r.amount ELSE 0 END) AS titanium,
+            sum(CASE WHEN r.type='SILICATE' THEN r.amount ELSE 0 END) AS silicate,
+            sum(CASE WHEN r.type='ISOTOPE' THEN r.amount ELSE 0 END) AS isotope
+          FROM "FleetMovement" f JOIN "FleetResource" r ON r."fleetMovementId"=f.id
+          WHERE f."userId"=${userId} AND f.status='COMPLETED' AND f."missionType" IN ('MINE','ATTACK')
+            AND f."returnArrivalTime" BETWEEN ${start} AND ${now} AND r.amount>0
+            -- Conquest also marks destroyed fleets completed but removes their ships.
+            AND EXISTS (SELECT 1 FROM "FleetShip" s WHERE s."fleetMovementId"=f.id AND s.count>0)
+          GROUP BY f.id
+        )
+        SELECT to_char(day,'YYYY-MM-DD') AS date,
+          CASE WHEN mission='MINE' THEN 'mining' ELSE 'raids' END AS kind,
+          count(*)::int AS trips, sum(load)::float8 AS total, max(load)::float8 AS largest,
+          sum(titanium)::float8 AS titanium, sum(silicate)::float8 AS silicate, sum(isotope)::float8 AS isotope
+        FROM trips GROUP BY day, mission`,
+      prisma.$queryRaw<{ date: string; mission: MissionType; count: number }[]>`
+        SELECT to_char("startTime",'YYYY-MM-DD') AS date, "missionType" AS mission, count(*)::int AS count
+        FROM "FleetMovement" WHERE "userId"=${userId} AND "startTime" BETWEEN ${start} AND ${now}
+        GROUP BY 1,2`,
+      prisma.$queryRaw<({ date: string } & ReturnType<typeof daily>["flux"])[]>`
+        SELECT to_char("createdAt",'YYYY-MM-DD') AS date, sum("fluxGained")::float8 AS total,
+          count(*)::int AS exchanges, max("fluxGained") AS largest
+        FROM "FluxTrade" WHERE "userId"=${userId} AND "createdAt" BETWEEN ${start} AND ${now}
+        GROUP BY 1`,
+    ]);
+    for (const { date, kind, ...cargo } of cargoRows) byDate.get(date)![kind] = cargo;
+    for (const { date, mission, count } of launches) {
+      const summary = byDate.get(date)!.launches;
+      summary.missions[mission] = count;
+      summary.total += count;
+    }
+    for (const { date, ...flux } of exchanges) byDate.get(date)!.flux = flux;
+    return { days, resetAt: new Date(midnight + dayMs), serverTime: now };
+  }
+
+  // Retain the former seven-day mining response for older clients.
   async getMiningStatistics(userId: string) {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    const sevenDaysAgo = new Date(today);
-    sevenDaysAgo.setDate(today.getDate() - 6);
-
-    const yesterday = new Date(today);
-    yesterday.setDate(today.getDate() - 1);
-
-    // Fetch all successfully completed MINE missions with resources in the last 7 days
-    const miningMovements = await (prisma as any).fleetMovement.findMany({
-      where: {
-        userId,
-        missionType: MissionType.MINE,
-        status: FleetMovementStatus.COMPLETED,
-        arrivalTime: {
-          gte: sevenDaysAgo,
-        },
-      },
-      include: {
-        resources: true,
-      },
-      orderBy: {
-        arrivalTime: "asc",
-      },
-    });
-
-    // Initialize chart data
-    const chartDataMap: Record<string, number> = {};
-    for (let i = 0; i < 7; i++) {
-      const d = new Date(sevenDaysAgo);
-      d.setDate(d.getDate() + i);
-      const ds = d.toISOString().split("T")[0];
-      chartDataMap[ds] = 0;
-    }
-
-    const todayStats = {
-      asteroidsMined: 0,
-      titanium: 0,
-      silicate: 0,
-      isotope: 0,
-    };
-    let totalYesterday = 0;
-    let totalToday = 0;
-
-    miningMovements.forEach((mov: any) => {
-      const arrDay = new Date(mov.arrivalTime);
-      const dayStr = arrDay.toISOString().split("T")[0];
-
-      let movTotal = 0;
-      mov.resources.forEach((r: any) => {
-        movTotal += r.amount;
-        if (arrDay >= today) {
-           if (r.type === 'TITANIUM') todayStats.titanium += r.amount;
-           if (r.type === 'SILICATE') todayStats.silicate += r.amount;
-           if (r.type === 'ISOTOPE') todayStats.isotope += r.amount;
-        }
-      });
-
-      if (chartDataMap[dayStr] !== undefined) {
-        chartDataMap[dayStr] += movTotal;
-      }
-
-      if (arrDay >= today) {
-        todayStats.asteroidsMined += 1;
-        totalToday += movTotal;
-      } else if (arrDay >= yesterday && arrDay < today) {
-        totalYesterday += movTotal;
-      }
-    });
-
-    const chartData = Object.keys(chartDataMap).map(date => ({
-      date,
-      totalMined: chartDataMap[date]
-    }));
-
-    let percentChange = 0;
-    if (totalYesterday === 0) {
-      percentChange = totalToday > 0 ? 100 : 0;
-    } else {
-      percentChange = ((totalToday - totalYesterday) / totalYesterday) * 100;
-    }
-
+    const { days } = await this.getDailyStatistics(userId);
+    const { total: totalToday, trips: asteroidsMined, titanium, silicate, isotope } = days[29].mining;
+    const totalYesterday = days[28].mining.total;
     return {
-      today: todayStats,
+      today: { asteroidsMined, titanium, silicate, isotope },
       totalToday,
       totalYesterday,
-      percentChange: Math.round(percentChange * 10) / 10, // Round to 1 decimal
-      chartData
+      percentChange: totalYesterday
+        ? Math.round(((totalToday - totalYesterday) * 1000) / totalYesterday) / 10
+        : totalToday
+          ? 100
+          : 0,
+      chartData: days.slice(-7).map((d) => ({ date: d.date, totalMined: d.mining.total })),
     };
   }
 }
-
 export const statisticsService = new StatisticsService();
