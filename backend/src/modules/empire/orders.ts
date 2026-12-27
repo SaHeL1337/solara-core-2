@@ -1,3 +1,4 @@
+import { isBasicOutpost, outpostPrerequisite } from "../templates/basicOutpost";
 import { Prisma } from "../../generated/prisma";
 import { prisma } from "../../lib/prisma";
 import { maxBuildQueue } from "../../config/game.json";
@@ -26,10 +27,69 @@ function nextUpgrade(p: World, plan: Plan) {
   const level = { ...p.buildings };
   for (const item of p.construction) level[item.type] = item.level;
   const seen: Record<string, number> = {};
-  return plan.buildings.find((type) => {
+  const next = plan.buildings.find((type) => {
     seen[type] = (seen[type] || 0) + 1;
     return seen[type] > (level[type] || 0);
   });
+  if (!next || !isBasicOutpost(plan.buildings)) return next;
+  const prerequisite = outpostPrerequisite(
+    next,
+    (level[next] || 0) + 1,
+    p.population,
+    p.storageCapacity,
+    p,
+  );
+  if (
+    !prerequisite ||
+    p.construction.some((q) => q.type === prerequisite) ||
+    (level[prerequisite] || 0) >= buildings[prerequisite].maxLevel
+  )
+    return next;
+  return prerequisite;
+}
+
+type Price = { titanium: number; silicate: number; isotope: number; population?: number };
+function shortfall(p: World, cost: Price, n: number) {
+  if (p.population < (cost.population || 0) * n) return "Housing full";
+  for (const k of materials) if (p[k] < cost[k] * n) return "Not enough " + k;
+}
+
+function buildingOrder(p: World, type: string, tech: Set<string>, auto: boolean) {
+  const current = p.buildings[type] || 0;
+  const level = current + 1 + p.construction.filter((b) => b.type === type).length;
+  const config = getBuildingConfig(type, current, level);
+  let reason: string | undefined;
+  if (level > config.maxLevel) reason = "Max level reached";
+  else if (config.requiredTech?.some((t) => !tech.has(t)))
+    reason = "Missing research for " + config.name;
+  else if (auto && config.cost.flux) reason = "Manual Flux order required";
+  else reason = shortfall(p, config.cost, 1);
+  return { level, config, reason };
+}
+
+// Show progress against the actual template levels. A higher level of one
+// building cannot compensate for a missing level of another.
+export function constructionStatus(p: World, plan: Plan | undefined, tech: Set<string>) {
+  if (!p.autoBuild || !plan) return;
+  const left = { ...p.buildings };
+  let done = 0;
+  for (const type of plan.buildings) {
+    if (left[type] > 0) {
+      left[type]--;
+      done++;
+    }
+  }
+  const total = plan.buildings.length;
+  if (p.construction.length) return { done, total };
+  const next = nextUpgrade(p, plan);
+  if (!next) return { done, total, status: "Plan complete" };
+  const { config, level, reason } = buildingOrder(p, next, tech, true);
+  return {
+    done,
+    total,
+    status: tech.has("AUTO_BUILD") ? reason || "Ready for next check" : "Automation locked",
+    next: config.name + " " + level,
+  };
 }
 
 export type Action =
@@ -70,29 +130,18 @@ export async function order(
           notes.push(msg);
           return false;
         };
-        function spend(
-          cost: { titanium: number; silicate: number; isotope: number; population?: number },
-          n: number,
-        ) {
-          if (p.population < (cost.population || 0) * n) return fail("Housing full");
-          for (const k of materials) if (p[k] < cost[k] * n) return fail("Not enough " + k);
+        function spend(cost: Price, n: number) {
           for (const k of materials) p[k] -= cost[k] * n;
           p.population -= (cost.population || 0) * n;
-          return true;
         }
         function build(type: string) {
           if (!own(buildings, type)) return fail("Unknown building");
           if (p.construction.length >= maxBuildQueue)
             return fail(`Queue is full (max ${maxBuildQueue} buildings)`);
-          const current = p.buildings[type] || 0;
-          const level = current + 1 + p.construction.filter((b) => b.type === type).length;
-          const config = getBuildingConfig(type, current, level);
-          if (level > config.maxLevel) return fail("Max level reached");
-          if (config.requiredTech?.some((t) => !tech.has(t)))
-            return fail("Missing research for " + config.name);
+          const { level, config, reason } = buildingOrder(p, type, tech, auto);
+          if (reason) return fail(reason);
           const cost = config.cost;
-          if (auto && cost.flux) return fail("Manual Flux order required");
-          if (!spend(cost, 1)) return false;
+          spend(cost, 1);
           flux += cost.flux;
           const prev = p.construction[p.construction.length - 1];
           const start = Math.max(+now, prev?.finish ?? 0);
@@ -145,7 +194,9 @@ export async function order(
                 p.population < (cost.population || 0) ? "Housing full" : "Insufficient resources",
               );
           }
-          if (!spend(cost, n)) return;
+          const reason = shortfall(p, cost, n);
+          if (reason) return fail(reason);
+          spend(cost, n);
           if (n < missing) fail("Partial rebuild");
           const position = ++p.yardPosition;
           batches.push({

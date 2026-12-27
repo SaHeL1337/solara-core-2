@@ -6,7 +6,7 @@ import { materials } from "../mining/rules";
 import { spec } from "../rifts/rules";
 import { licenses, buyLicense } from "./licenses";
 import { holdings, lockHoldings } from "./holdings";
-import { assignment, order } from "./orders";
+import { assignment, constructionStatus, order } from "./orders";
 import { launch, flight } from "./operations";
 import shipTypes from "../../config/ships.json";
 import { trading } from "../../config/game.json";
@@ -161,6 +161,7 @@ route("get", "/", async (id, { query: q }) => {
     totals.idle += Number(!p.construction.length);
     totals.stationed += p.stationed;
   }
+  const tech = new Set(owner.researchedNodes.map((n) => n.nodeId));
   const size = 40;
   const page = Math.max(0, Math.min(Math.floor(Number(q.page) || 0), Math.ceil(data.length / size) - 1));
   return {
@@ -169,11 +170,14 @@ route("get", "/", async (id, { query: q }) => {
     total: data.length,
     totals,
     licenses: capacity,
-    tech: owner.researchedNodes.map((n) => n.nodeId),
+    tech: [...tech],
     buildings,
     ships: names,
     plans: plans.map(({ id, name }) => ({ id, name })),
-    rows: data.slice(page * size, (page + 1) * size),
+    rows: data.slice(page * size, (page + 1) * size).map((p) => ({
+      ...p,
+      autoConstruction: constructionStatus(p, assignment(p, plans), tech),
+    })),
   };
 });
 route("post", "/license", (id, r) => buyLicense(id, r.body.slot));

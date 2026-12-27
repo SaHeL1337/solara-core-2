@@ -516,6 +516,8 @@
   }
   .em-ledger[data-tab="Overview"] td:nth-child(4) {
     grid-area: 3/1/4/4;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   .em-ledger[data-tab="Overview"] td:nth-child(5) {
     grid-area: 3/4/4/7;
@@ -545,6 +547,9 @@
     max-width: 160px;
   }
   .em-ledger[data-tab="Overview"] .em-link {
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
     font-size: 13px;
   }
   .em-ledger[data-tab="Overview"] .em-stat {

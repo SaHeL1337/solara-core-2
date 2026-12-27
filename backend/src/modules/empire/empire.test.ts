@@ -40,7 +40,7 @@ async function setup(n = 2) {
       ownerId: userId,
       population: 500,
       populationCapacity: 1000,
-      storageCapacity: 200000,
+      storageCapacity: 260000,
       planId: "test",
     })),
   });
@@ -301,7 +301,7 @@ it("completes repeated levels and consecutive ship batches once, respecting paus
   }
   expect(await prisma.planet.findUnique({ where: { id: "p0" } })).toMatchObject({
     populationCapacity: 3000,
-    storageCapacity: 250000,
+    storageCapacity: 310000,
   });
   expect(
     (await prisma.planetBuilding.findFirstOrThrow({ where: { planetId: "p0", type: "HOUSING_BLOCK" } }))
@@ -312,4 +312,26 @@ it("completes repeated levels and consecutive ship batches once, respecting paus
       (s) => s.count,
     ),
   ).toEqual([15, 10]);
+});
+
+it("reports completed steps, the blocked level and completion for automated colonies", async () => {
+  await setup();
+  await prisma.researchedNode.create({ data: { userId, nodeId: "AUTO_BUILD" } });
+  await prisma.planet.updateMany({ where: { ownerId: userId }, data: { autoBuild: true } });
+  await prisma.spaceObject.update({
+    where: { id: "p0" },
+    data: { titanium: 0, updatedAt: new Date(Date.now() + 60000) },
+  });
+  await prisma.planetBuilding.update({
+    where: { planetId_type: { planetId: "p1", type: "TITANIUM_MINE" } },
+    data: { level: 9 },
+  });
+  const { body } = await request(app).get("/api/empire").expect(200);
+  expect(body.rows[0].autoConstruction).toMatchObject({
+    done: 5,
+    total: 8,
+    next: "Titanium Mine 6",
+    status: "Not enough titanium",
+  });
+  expect(body.rows[1].autoConstruction).toMatchObject({ done: 8, total: 8, status: "Plan complete" });
 });

@@ -200,7 +200,7 @@ export async function playerState(userId: string, requested: string, version: st
   if (!snapshot) return null;
   const { planets, templates, ...user } = snapshot;
   const key = createHash("sha256")
-    .update(JSON.stringify([directory, user.tags, templates]))
+    .update(JSON.stringify([directory, user.tags, PREDEFINED_TEMPLATES, templates]))
     .digest("hex");
   return {
     ...user,

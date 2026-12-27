@@ -44,9 +44,15 @@ export async function finishBuildings(now = new Date()) {
           changes.set(type, level);
           completed.push(q.id);
           if (type === "HOUSING_BLOCK" || type === "STORAGE") {
-            const delta = getBuildingConfig(type, level - 1, level).productionIncrease;
-            if (type === "HOUSING_BLOCK") housing += delta;
-            else storage += delta;
+            const config = getBuildingConfig(type, level, level);
+            if (type === "HOUSING_BLOCK") housing += config.productionIncrease;
+            // Some seeded colonies started with storage levels but only the
+            // base capacity. Catch up on upgrade without reducing any bonus.
+            else
+              storage = Math.max(
+                storage + config.productionIncrease,
+                10000 + config.production - p.storageCapacity,
+              );
           }
         }
         if (housing || storage) capacity.push({ id: p.id, housing, storage });

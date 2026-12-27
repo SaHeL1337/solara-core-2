@@ -42,8 +42,8 @@
     "name": "Shipyard",
     "description": "Produces ships",
     "cost": {
-      "titanium": "100 * 1.5 ^ (level - 1)",
-      "silicate": "100 * 1.5 ^ (level - 1)",
+      "titanium": "Math.min(100 * 1.5 ^ (level - 1), 1700000 + 8000 * (level - 25))",
+      "silicate": "Math.min(100 * 1.5 ^ (level - 1), 1700000 + 8000 * (level - 25))",
       "population": "15 + level * 2"
     },
     "maxLevel": 30,
@@ -68,9 +68,9 @@
     "name": "Housing Block",
     "description": "Increases population capacity",
     "cost": {
-      "titanium": "100 * 1.5 ^ (level - 1)",
-      "silicate": "100 * 1.5 ^ (level - 1)",
-      "isotope": "100 * 1.5 ^ (level - 1)",
+      "titanium": "Math.min(100 * 1.5 ^ (level - 1), 1700000 + 8000 * (level - 25))",
+      "silicate": "Math.min(100 * 1.5 ^ (level - 1), 1700000 + 8000 * (level - 25))",
+      "isotope": "Math.min(100 * 1.5 ^ (level - 1), 1700000 + 8000 * (level - 25))",
       "population": "0"
     },
     "maxLevel": 60,
@@ -81,8 +81,8 @@
     "name": "Government Building",
     "description": "Increase Build Speed",
     "cost": {
-      "titanium": "100 * 1.5 ^ (level - 1)",
-      "silicate": "100 * 1.5 ^ (level - 1)",
+      "titanium": "Math.min(100 * 1.5 ^ (level - 1), 1700000 + 8000 * (level - 25))",
+      "silicate": "Math.min(100 * 1.5 ^ (level - 1), 1700000 + 8000 * (level - 25))",
       "isotope": "0",
       "population": "50 + level * 0.4"
     },
@@ -94,8 +94,8 @@
     "name": "Storage",
     "description": "Increase Storage for all resources",
     "cost": {
-      "titanium": "100 * 1.5 ^ (level - 1)",
-      "silicate": "100 * 1.5 ^ (level - 1)",
+      "titanium": "Math.min(100 * 1.5 ^ (level - 1), 10000 + 50000 * (level - 1))",
+      "silicate": "Math.min(100 * 1.5 ^ (level - 1), 10000 + 50000 * (level - 1))",
       "isotope": "0",
       "population": "0"
     },
@@ -107,8 +107,8 @@
     "name": "Trading Hub",
     "description": "Exchange local resources for Flux to fund research across your empire. Each level increases exchange capacity.",
     "cost": {
-      "titanium": "100 * 1.5 ^ (level - 1)",
-      "silicate": "100 * 1.5 ^ (level - 1)",
+      "titanium": "Math.min(100 * 1.5 ^ (level - 1), 1700000 + 8000 * (level - 25))",
+      "silicate": "Math.min(100 * 1.5 ^ (level - 1), 1700000 + 8000 * (level - 25))",
       "isotope": "0",
       "population": "100"
     },

@@ -22,6 +22,8 @@ Create groups with colored tags. A planet can belong to several groups, such as 
 
 A template defines construction order and fleet targets. Use Basic Outpost or Industrial Core as supplied, or choose **Customize** to save an editable copy. When building a plan from scratch, start with housing for your workers. A single matching tag can supply a template. A direct assignment takes priority and resolves conflicting tags. Reassigning turns automation off.
 
+**Basic Outpost** grows into a fully developed colony. It starts all three resource buildings, unlocks a small shipyard and prioritizes mining through level 40. Storage and housing can move forward when the next step cannot fit. After the mines reach their caps, the plan finishes the other buildings. Its fleet target stays at five Miners and two Fighters.
+
 **Queue next upgrade** skips levels already built or queued. If the next step cannot be paid for locally, that planet waits. **Fill construction queues** follows the plan until the three slots fill or the next order is blocked.
 
 **Rebuild losses** counts ships at home, on missions and in production. It orders the missing ships that local resources and free housing allow. It cannot transfer ships. A siege pauses the shipyard.
@@ -29,6 +31,8 @@ A template defines construction order and fleet targets. Use Basic Outpost or In
 ## Administration
 
 Construction Planning unlocks filling queues. Automated Construction and Fleet Replenishment unlock separate switches under Manage selected. Regional Management lets you enable them for a group.
+
+The Empire overview shows completed levels against the template total. When the queue is empty, the Construction column shows the next upgrade and what it needs, or **Plan complete**.
 
 Automation checks roughly once a minute, including while offline. It pins the current template and follows subsequent edits. Construction has priority. It spends local materials and population only. Turn off both switches to stop new orders. Losing a planet clears its tags, automation and plan.
 

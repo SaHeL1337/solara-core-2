@@ -1,3 +1,4 @@
+import { basicOutpostSteps } from "./basicOutpost";
 import { prisma } from "../../lib/prisma";
 import { getBuildingConfig } from "../buildings/buildings.config.service";
 import shipConfigJson from "../../config/ships.json";
@@ -23,15 +24,7 @@ export const PREDEFINED_TEMPLATES: PredefinedTemplate[] = [
   {
     id: "predefined-basic-outpost",
     name: "Basic Outpost (Predefined)",
-    buildings: [
-      "HOUSING_BLOCK",
-      "TITANIUM_MINE",
-      "SILICATE_MINE",
-      "TITANIUM_MINE",
-      "ISOTOPE_COLLECTOR",
-      "HOUSING_BLOCK",
-      "SHIPYARD",
-    ],
+    buildings: basicOutpostSteps,
     ships: {
       MINER: 5,
       FIGHTER: 2,

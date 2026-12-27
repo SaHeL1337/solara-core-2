@@ -1,3 +1,4 @@
+import { buildingArt } from "@/lib/buildingArt";
 import { shipArt } from "@/lib/shipArt";
 import WikiLink from "@/wiki/WikiLink";
 import { useState, useMemo, useEffect, useRef } from "react";
@@ -32,6 +33,43 @@ const BUILDING_NAMES: Record<string, string> = {
   TRADING_HUB: "Trading Hub",
   PLANETARY_DEFENSE: "Planetary Defense",
 };
+
+function BuildOrder({ steps }: { steps: string[] }) {
+  const levels: Record<string, number> = {};
+  const sequence = steps.map((type) => {
+    levels[type] = (levels[type] || 0) + 1;
+    return { type, level: levels[type] };
+  });
+  const expanded = steps.length <= 15;
+  return (
+    <div className="mt-4 space-y-3">
+      {!expanded && (
+        <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
+          {Object.entries(levels).map(([type, level]) => (
+            <div key={type} className="flex items-center gap-2 text-sm">
+              <img src={buildingArt(type, level)} alt="" className="w-9 h-8 object-contain" />
+              <span className="text-muted-foreground">{BUILDING_NAMES[type] || type}</span>
+              <strong className="ml-auto text-primary">{level}</strong>
+            </div>
+          ))}
+        </div>
+      )}
+      <details open={expanded}>
+        <summary className="cursor-pointer text-sm font-bold text-primary">
+          Build order · {steps.length} steps
+        </summary>
+        <ol className="mt-2 max-h-56 overflow-y-auto">
+          {sequence.map(({ type, level }, i) => (
+            <li className="flex items-center gap-3 p-1 text-sm text-muted-foreground" key={i}>
+              <span className="w-7 text-right text-subtle">{i + 1}.</span>
+              {BUILDING_NAMES[type] || type} <strong className="text-foreground">{level}</strong>
+            </li>
+          ))}
+        </ol>
+      </details>
+    </div>
+  );
+}
 
 export default function Templates() {
   const { user, refreshUser } = useGame();
@@ -212,6 +250,7 @@ export default function Templates() {
     return <div className="p-4 text-muted-foreground">Loading...</div>;
   }
 
+  const occurrencesByType: Record<string, number> = {};
   const userTags = user.tags || [];
   const userTemplates = user.templates || [];
 
@@ -300,29 +339,7 @@ export default function Templates() {
                         )}
                       </div>
 
-                      {/* Template steps with tiny thumbnails */}
-                      <div className="mt-4 space-y-2">
-                        <span className="block text-[13px] font-bold tracking-normal text-subtle">
-                          Build Order ({template.buildings.length} steps)
-                        </span>
-                        <div className="flex flex-wrap gap-1 max-h-20 overflow-y-auto pr-1">
-                          {template.buildings.map((type, idx) => (
-                            <span
-                              key={idx}
-                              className="inline-flex items-center gap-1.5 px-2 py-0.5 text-[13px] bg-panel border border-border text-muted-foreground uppercase font-bold"
-                            >
-                              <img
-                                src={`/buildings/${type.toLowerCase()}.webp`}
-                                alt={type}
-                                className="w-4.5 h-4.5 object-cover"
-                              />
-                              <span>
-                                {idx + 1}. {BUILDING_NAMES[type] || type}
-                              </span>
-                            </span>
-                          ))}
-                        </div>
-                      </div>
+                      <BuildOrder steps={template.buildings} />
 
                       {/* Template fleet target with tiny thumbnails */}
                       <div className="mt-4 space-y-2">
@@ -508,9 +525,8 @@ export default function Templates() {
 
                   <div className="space-y-1.5 max-h-[360px] overflow-y-auto pr-1">
                     {templateBuildings.map((type, idx) => {
-                      const occurrences = templateBuildings
-                        .slice(0, idx + 1)
-                        .filter((t) => t === type).length;
+                      const occurrences = (occurrencesByType[type] || 0) + 1;
+                      occurrencesByType[type] = occurrences;
                       return (
                         <div
                           key={idx}

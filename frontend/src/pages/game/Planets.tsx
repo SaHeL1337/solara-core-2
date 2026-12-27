@@ -121,6 +121,13 @@ export default function Planets() {
                   {p.construction.length > 1 && " · +" + (p.construction.length - 1)}
                 </small>
               </>
+            ) : p.autoConstruction?.status ? (
+              <>
+                {p.autoConstruction.next}
+                <small className={p.autoConstruction.next ? "text-primary" : ""}>
+                  {p.autoConstruction.status}
+                </small>
+              </>
             ) : (
               <small>Idle</small>
             ),
@@ -154,7 +161,16 @@ export default function Planets() {
             {p.plan?.replace(" (Predefined)", "") || "Assign"}
             {(p.autoBuild || p.autoShips) && (
               <small>
-                Auto · {[p.autoBuild && "Build", p.autoShips && "Fleet"].filter(Boolean).join(" + ")}
+                Auto ·{" "}
+                {[
+                  p.autoBuild &&
+                    (p.autoConstruction?.total
+                      ? "Build " + p.autoConstruction.done + "/" + p.autoConstruction.total
+                      : "Build"),
+                  p.autoShips && "Fleet",
+                ]
+                  .filter(Boolean)
+                  .join(" + ")}
               </small>
             )}
           </button>

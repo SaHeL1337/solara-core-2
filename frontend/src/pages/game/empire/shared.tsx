@@ -20,6 +20,7 @@ export type World = {
   plan?: string;
   assigned?: string;
   autoBuild: boolean;
+  autoConstruction?: { done: number; total: number; status?: string; next?: string };
   autoShips: boolean;
   population: number;
   populationCapacity: number;
