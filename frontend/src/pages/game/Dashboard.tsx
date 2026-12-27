@@ -36,6 +36,9 @@ import { RiftAlerts } from "./RiftStatus";
 
 type FleetMovement = {
   id: string;
+  guardUntil?: string;
+  siegeId?: string;
+  targetOwner?: string;
   missionType: "ATTACK" | "MINE" | "EXPLORE" | "CONQUER" | "HOLD" | "SCAN" | "SUPPORT";
   miningRate?: number;
   cargoLimit?: number;
@@ -77,7 +80,15 @@ function useDesktop() {
 }
 export default function Dashboard() {
   const desktop = useDesktop();
-  const { user, selectedPlanet } = useGame();
+  const { user, selectedPlanet, selectPlanet } = useGame();
+  const [incoming, setIncoming] = useState<
+    {
+      id: string;
+      arrivalTime: string;
+      missionType: string;
+      target: { id: string; name: string; x: number; y: number };
+    }[]
+  >([]);
   const [movements, setMovements] = useState<FleetMovement[]>([]);
   const [activeConquests, setActiveConquests] = useState<ActiveConquest[]>([]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -99,7 +110,10 @@ export default function Dashboard() {
   const fetchDashboardData = useCallback(async () => {
     try {
       await Promise.all([
-        api.get("/fleet/movements").then(({ data }) => setMovements(data.data || [])),
+        api.get("/fleet/movements").then(({ data }) => {
+          setMovements(data.data || []);
+          setIncoming(data.incoming || []);
+        }),
         api.get("/conquest/active").then(({ data }) => setActiveConquests(data.data || [])),
       ]);
     } catch (err) {
@@ -163,7 +177,12 @@ export default function Dashboard() {
     const targets = new Set(activeConquests.map((c) => c.spaceObjectId));
     const fields = new Map<string, FleetMovement[]>();
     movements.forEach((m) => {
-      if (missionFilter === "ALL" && m.status === "HOLDING" && m.target && targets.has(m.target.id))
+      if (
+        (missionFilter === "ALL" || missionFilter === "CONQUER") &&
+        m.status === "HOLDING" &&
+        m.target &&
+        targets.has(m.target.id)
+      )
         return;
       if (missionFilter !== "ALL" && m.missionType !== missionFilter) return;
       if (directionFilter === "OUTBOUND" && m.status !== "EN_ROUTE") return;
@@ -231,6 +250,33 @@ export default function Dashboard() {
       ) : (
         banner
       )}
+      {incoming.map(({ id, target, arrivalTime, missionType }) => {
+        const source = user?.planets.find((p) => p.id !== target.id);
+        const guard = source && !activeConquests.some((c) => c.spaceObjectId === target.id);
+        return (
+          <Link
+            key={id}
+            className="siege-link border border-primary rounded-lg"
+            to={
+              guard
+                ? "/fleet?action=SUPPORT&targetX=" + target.x + "&targetY=" + target.y
+                : "/map?x=" + target.x + "&y=" + target.y
+            }
+            onClick={() => {
+              if (guard && selectedPlanet?.id === target.id) selectPlanet(source.id);
+            }}
+          >
+            <Shield size={18} />
+            <div>
+              <strong>
+                {missionType === "CONQUER" ? "Invasion" : "Raid"} incoming · {target.name}
+              </strong>
+              <small>Arrival in {timeLeft(arrivalTime, now)}</small>
+            </div>
+            <span className="ml-auto">{guard ? "Send guard" : "View map"} →</span>
+          </Link>
+        );
+      })}
       <RiftAlerts />
       <div className="overview-columns">
         <div className="space-y-4 min-w-0">
@@ -280,7 +326,13 @@ export default function Dashboard() {
                   <option value="ALL">All missions</option>
                   {["Attack", "Mine", "Explore", "Conquer", "Hold", "Scan", "Support"].map((name) => (
                     <option value={name.toUpperCase()} key={name}>
-                      {name}
+                      {name === "Hold"
+                        ? "Reinforce / rift"
+                        : name === "Support"
+                          ? "Guard / relief"
+                          : name === "Conquer"
+                            ? "Colonize / conquer"
+                            : name}
                     </option>
                   ))}
                 </select>
@@ -327,7 +379,9 @@ export default function Dashboard() {
                           <strong>
                             {op.data.name} · {op.data.progress}%
                           </strong>
-                          <small>{conquestRole(op.data, user?.id)}</small>
+                          <small>
+                            {conquestRole(op.data, user?.id)} · {op.data.totalHoldingPopulation} strength
+                          </small>
                         </div>
                         <div>
                           {outcome(op.data, op.data.type === "wormhole")}
@@ -454,7 +508,7 @@ function ActivityRow({
         </div>
       </div>
       <span className="text-primary tabular-nums">
-        {type === "ship" && !remSec ? "Finishing" : formatTime(remSec)}
+        {activeItem.pausedAt ? "Paused" : type === "ship" && !remSec ? "Finishing" : formatTime(remSec)}
       </span>
       <ChevronRight size={18} />
     </Link>
@@ -560,6 +614,8 @@ function FleetCard({
       let targetTime = 0;
       if (["EN_ROUTE", "OPERATING"].includes(fleet.status)) {
         targetTime = new Date(fleet.arrivalTime).getTime();
+      } else if (fleet.status === "HOLDING" && fleet.guardUntil) {
+        targetTime = Date.parse(fleet.guardUntil);
       } else if (fleet.returnArrivalTime) {
         targetTime = new Date(fleet.returnArrivalTime).getTime();
       }
@@ -597,7 +653,15 @@ function FleetCard({
             ? fleet.scanMode.toLowerCase() + " scan"
             : fleet.target?.type === "WORMHOLE"
               ? "Rift operation"
-              : fleet.missionType.toLowerCase()}
+              : fleet.missionType === "SUPPORT"
+                ? fleet.siegeId
+                  ? "Relief"
+                  : "Guard"
+                : fleet.missionType === "HOLD"
+                  ? "Reinforce"
+                  : fleet.missionType === "CONQUER" && fleet.targetOwner === "SYSTEM"
+                    ? "Colonize"
+                    : fleet.missionType.toLowerCase()}
         </strong>
         <span className="text-muted-foreground">
           {fleet.scanMode &&
@@ -605,7 +669,7 @@ function FleetCard({
           timeLeft <= (fleet.scanSeconds ?? 0)
             ? "Scanning · "
             : ""}
-          {fleet.status === "HOLDING" ? "Holding" : formatTime(timeLeft)}
+          {fleet.status === "HOLDING" && !fleet.guardUntil ? "Holding" : formatTime(timeLeft)}
         </span>
         {isExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
         <span className="col-span-full flex items-center gap-2 text-sm">

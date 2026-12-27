@@ -40,7 +40,15 @@ export function MissionDialog({
             <h2 id="mission-title">
               {object.type === "wormhole"
                 ? "Join operation"
-                : mission[0] + mission.slice(1).toLowerCase() + " mission"}
+                : mission === "CONQUER" && object.owner === "SYSTEM"
+                  ? "Colonize"
+                  : mission === "SUPPORT"
+                    ? object.conquest?.isActive
+                      ? "Break siege"
+                      : "Guard planet"
+                    : mission === "HOLD"
+                      ? "Reinforce attacker"
+                      : mission[0] + mission.slice(1).toLowerCase() + " mission"}
             </h2>
             {intel && <span>{intel}</span>}
           </div>

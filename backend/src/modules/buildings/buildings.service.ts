@@ -194,9 +194,9 @@ export const addToQueue = async (
     });
 
     await tx.planet.update({
-      where: { id: planetId },
+      where: { id: planetId,ownerId:userId,population:{gte:costPopulation} },
       data: {
-        population: planetObj.population - costPopulation,
+        population: {decrement:costPopulation},
       },
     });
 

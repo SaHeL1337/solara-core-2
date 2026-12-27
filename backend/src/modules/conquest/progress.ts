@@ -1,61 +1,100 @@
 import gameConfig from "../../config/game.json";
-import ships from "../../config/ships.json";
-
+import { spec } from "../rifts/rules";
 const rules = gameConfig.conquest;
-const interval = rules.conquestTickIntervalMinutes;
-
-export function holdingPopulation(fleets: { ships: { type: string; count: number }[] }[]) {
-  let total = 0;
-  for (const fleet of fleets) {
-    for (const ship of fleet.ships) {
-      total += (ships[ship.type as keyof typeof ships]?.cost.population ?? 0) * ship.count;
-    }
-  }
-  return total;
+export const interval = rules.conquestTickIntervalMinutes;
+export const minimum = rules.minimumPopulationForConquest;
+type Unit = { type: string; count: number };
+export function holdingPopulation(fleets: { ships: Unit[] }[]) {
+  return fleets.reduce(
+    (n, f) =>
+      n +
+      f.ships.reduce(
+        (sum, s) => sum + (spec(s.type)?.offense > 0 ? spec(s.type).cost.population * s.count : 0),
+        0,
+      ),
+    0,
+  );
 }
-
-export function conquestChange(required: number, population: number, minutes: number) {
-  return population >= rules.minimumPopulationForConquest
-    ? (population / rules.populationPerConquestPoint) * minutes
-    : -required * (rules.conquestDecayPercent / 100);
+export function conquestChange(
+  goal: number,
+  pop: number,
+  minutes: number,
+  colonizing = false,
+  lastStand = false,
+) {
+  if (colonizing) return goal;
+  if (pop < minimum) return (-goal * rules.conquestDecayPercent) / 100;
+  const duration = pop >= 100 ? 30 : pop >= 50 ? 60 : pop >= 25 ? 90 : 120;
+  return (goal * minutes) / (duration * (lastStand ? 2 : 1));
 }
-
 export function conquestPercent(points: number, goal: number) {
   return goal > 0 ? Math.min(99, Math.floor((points * 100) / goal)) : 0;
 }
-
+// Apply the same volley to a forecast copy and to the actual occupation.
+export function volley(units: Unit[], damage: number) {
+  let lost = 0;
+  for (const unit of units) {
+    const cost = spec(unit.type)?.cost.population;
+    if (!cost || !spec(unit.type).offense) continue;
+    const hits = Math.min(unit.count, Math.floor(damage / cost));
+    unit.count -= hits;
+    lost += hits;
+    damage -= hits * cost;
+    if (!damage) break;
+  }
+  return lost;
+}
+export function targets<T extends Unit>(units: T[]) {
+  return units.sort(
+    (a, b) =>
+      (spec(a.type)?.cost.population ?? 0) - (spec(b.type)?.cost.population ?? 0) ||
+      a.type.localeCompare(b.type),
+  );
+}
 export function conquestForecast(
-  {
-    conquestPoints: points,
-    conquestPointsRequired: goal,
-    lastTickAt,
-  }: {
-    conquestPoints: number;
-    conquestPointsRequired: number;
-    lastTickAt: Date;
-  },
+  c: { conquestPoints: number; conquestPointsRequired: number; lastTickAt: Date; lastStand?: boolean },
   population: number,
   now = new Date(),
+  colonizing = false,
+  damage = 0,
+  ships: Unit[] = [],
 ) {
-  const nextTickAt = new Date(lastTickAt.getTime() + interval * 60000);
-  const firstUpdate = Math.max(now.getTime(), nextTickAt.getTime());
-  const nextChange = conquestChange(goal, population, (firstUpdate - lastTickAt.getTime()) / 60000);
-  const perTick = conquestChange(goal, population, interval);
-  // A siege at exactly zero survives until it drops below zero.
-  const ticks =
-    nextChange < 0
-      ? Math.floor(points / -nextChange) + 1
-      : 1 + Math.max(0, Math.ceil((goal - points - nextChange) / perTick));
-  const resolutionAt = new Date(firstUpdate + (ticks - 1) * interval * 60000);
+  const nextTickAt = new Date(+c.lastTickAt + interval * 60000);
+  const goal = c.conquestPointsRequired;
+  let points = c.conquestPoints,
+    remaining = population,
+    nextChange = 0,
+    afterVolley = population,
+    ticks = 0;
+  const units = targets(ships.map(({ type, count }) => ({ type, count })));
+  do {
+    if (damage && !colonizing) {
+      volley(units, damage);
+      remaining = holdingPopulation([{ ships: units }]);
+    }
+    const delta = conquestChange(goal, remaining, interval, colonizing, c.lastStand);
+    if (!ticks) {
+      nextChange = delta;
+      afterVolley = remaining;
+    }
+    points += delta;
+    ticks++;
+  } while (points >= -1e-8 && points < goal - 1e-8 && ticks < 100);
+  const resolutionAt = new Date(Math.max(+now, +nextTickAt) + (ticks - 1) * interval * 60000);
+  const failing = points < 0;
   return {
-    progress: conquestPercent(points, goal),
+    progress: conquestPercent(c.conquestPoints, goal),
     totalHoldingPopulation: population,
-    minimumPopulation: rules.minimumPopulationForConquest,
+    minimumPopulation: colonizing ? 0 : minimum,
     serverTime: now,
     nextTickAt,
     nextChange,
     resolutionAt,
-    estimatedMinutesRemaining:
-      nextChange < 0 ? -1 : Math.ceil((resolutionAt.getTime() - now.getTime()) / 60000),
+    estimatedMinutesRemaining: failing ? -1 : Math.ceil((+resolutionAt - +now) / 60000),
+    failing,
+    afterVolley,
+    colonizing,
+    lastStand: c.lastStand,
+    damage,
   };
 }

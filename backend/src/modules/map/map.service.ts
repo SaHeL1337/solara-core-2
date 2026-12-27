@@ -1,6 +1,7 @@
 import { fieldFleets, fieldInfo, visibleStock } from "../mining/mining.service";
 import { prisma } from "../../lib/prisma";
 import { SpaceObjectType } from "../../generated/prisma";
+const commander = { select: { isNpc: true, displayName: true, _count: { select: { planets: true } } } };
 export const getObjectsInBounds = async (
   minX: number,
   maxX: number,
@@ -42,6 +43,7 @@ export const getObjectsInBounds = async (
       system: { select: { legacy: true, star: { select: { name: true, x: true, y: true } } } },
       planet: {
         include: {
+          owner: commander,
           scanReports: {
             where: {
               userId: userId || "",
@@ -66,7 +68,7 @@ export const getTargetInfo = async (targetX: number, targetY: number, originPlan
     where: { x: targetX, y: targetY },
     include: {
       asteroid: true,
-      planet: { select: { ownerId: true, planetType: true } },
+      planet: { select: { ownerId: true, planetType: true, owner: commander } },
       wormhole: true,
       conquest: {
         where: { isActive: true },
@@ -139,3 +141,12 @@ export const getSpaceObjectReport = async (userId: string, targetId: string) => 
   const owner = (report?.data as { ownerId?: string } | null)?.ownerId;
   return owner && owner !== planet.ownerId ? null : report;
 };
+
+export async function lastPlanet(id: string) {
+  const planet = await prisma.planet.findUnique({ where: { id }, select: { ownerId: true } });
+  return (
+    !!planet &&
+    planet.ownerId !== "SYSTEM" &&
+    (await prisma.planet.count({ where: { ownerId: planet.ownerId } })) === 1
+  );
+}

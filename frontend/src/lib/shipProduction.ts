@@ -5,6 +5,7 @@ export type ShipOrder = {
   quantity: number;
   completedCount: number;
   durationSec: number;
+  pausedAt?:string|null;
   startedAt: string | null;
   status: "PENDING" | "BUILDING" | "COMPLETED";
 };
@@ -12,6 +13,7 @@ export type ShipOrder = {
 // The worker advances startedAt by exactly one ship duration for every
 // completion. Reconstruct the fixed order timeline across these updates.
 export function orderProgress(order: ShipOrder, now: number) {
+  if(order.pausedAt)now=Date.parse(order.pausedAt);
   const unit = order.durationSec * 1000;
   const total = unit * order.quantity;
   const start = order.startedAt ? Date.parse(order.startedAt) : now;

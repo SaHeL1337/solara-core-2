@@ -64,7 +64,7 @@ export default function ShipQueueList({ queue, availableShips, now }: ShipQueueL
           const progress = batch.percent;
           const timeRemaining = formatTime(batch.secondsLeft);
           if (!isFirst) finish += q.quantity * q.durationSec * 1000;
-          const finishTimeString = getFinishTimeString(finish);
+          const finishTimeString = queue[0].pausedAt?"":getFinishTimeString(finish);
 
           if (isFirst) {
             return (
@@ -80,7 +80,7 @@ export default function ShipQueueList({ queue, availableShips, now }: ShipQueueL
                       <div>
                         <div className="text-lg font-bold text-foreground mb-1">{shipName}</div>
                         <div className="text-sm text-muted-foreground">
-                          {batch.secondsLeft ? `Building #${q.completedCount + 1}` : "Finishing order"}
+                          {q.pausedAt?"Paused during siege":batch.secondsLeft ? `Building #${q.completedCount + 1}` : "Finishing order"}
                         </div>
                       </div>
                       <div className="px-2 py-1 border border-primary/30 text-primary text-[13px] tracking-normal font-bold">

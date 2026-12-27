@@ -1,3 +1,4 @@
+import {release} from "../conquest/siege";
 import { randomInt } from "node:crypto";
 import { prisma } from "../../lib/prisma";
 import { Prisma, RiftRaid } from "../../generated/prisma";
@@ -48,7 +49,7 @@ export async function spawnRifts(now: Date) {
         include: { spaceObject: true },
       });
       const worlds = await tx.planet.findMany({
-        where: { ownerId: { not: "SYSTEM" }, owner: { isSetupComplete: true } },
+        where: { ownerId: { not: "SYSTEM" }, owner: { isSetupComplete: true, isNpc: false } },
         include: { spaceObject: true },
       });
       // One opening per inhabited region. A quiet period follows both closure and natural collapse.
@@ -155,6 +156,7 @@ async function impact(tx: Tx, raid: RiftRaid, name: string, now: Date) {
         const count = Math.floor(ship.count * fraction);
         if (count)
           await tx.planetShip.update({ where: { id: ship.id }, data: { count: { decrement: count } } });
+        await release(tx,p.id,ship.type,count);
         losses += count;
       }
       message += `Lost ${titanium} titanium, ${silicate} silicate, ${isotope} isotope and ${losses} military ships. Buildings are intact.`;
@@ -244,7 +246,7 @@ async function tick(tx: Tx, id: string, now: Date, recall?: string) {
   let nextWaveAt = r.nextWaveAt ?? new Date(opened + 2 * stageLength);
   if (level !== r.threatLevel || (rules.wave && +nextWaveAt <= until)) {
     const worlds = await tx.planet.findMany({
-      where: { ownerId: { not: "SYSTEM" }, owner: { isSetupComplete: true } },
+      where: { ownerId: { not: "SYSTEM" }, owner: { isSetupComplete: true, isNpc: false } },
       include: { spaceObject: true, owner: true },
     });
     const near = worlds.filter(

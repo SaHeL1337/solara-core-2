@@ -67,13 +67,17 @@ export default function Shipyard() {
 
   useEffect(() => {
     const active = queue[0];
-    if (!active?.startedAt || now < orderProgress(active, now).nextFinish) return;
+    if (active?.pausedAt || !active?.startedAt || now < orderProgress(active, now).nextFinish) return;
     if (now - lastFetchTriggerRef.current < 2500) return;
     lastFetchTriggerRef.current = now;
     fetchShips();
     refreshUser();
   }, [now, queue, fetchShips, refreshUser]);
 
+  useEffect(() => {
+    const timer = setInterval(fetchShips, 15000);
+    return () => clearInterval(timer);
+  }, [fetchShips]);
   const handleQueueShips = async (type: string, quantity: number) => {
     if (!selectedPlanet) return;
     try {
@@ -106,13 +110,21 @@ export default function Shipyard() {
         Shipyard
         <WikiLink topic="ships" />
       </h1>
+      {selectedPlanet.conquest?.isActive && (
+        <p>
+          Shipyard paused.{" "}
+          <a className="text-primary" href={"/conquest/" + selectedPlanet.id}>
+            View siege →
+          </a>
+        </p>
+      )}
       <ShipQueueList queue={queue} availableShips={availableShips} now={now} />
       <ShipList
         selectedPlanet={selectedPlanet}
         availableShips={availableShips}
         currentShips={currentShips}
         onQueueShips={handleQueueShips}
-        isQueueing={isQueueing}
+        isQueueing={isQueueing || !!selectedPlanet.conquest?.isActive}
       />
     </div>
   );

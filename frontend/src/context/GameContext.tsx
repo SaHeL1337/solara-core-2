@@ -78,6 +78,16 @@ interface GameContextType {
 
 const GameContext = createContext<GameContextType | undefined>(undefined);
 
+const selectionKey = (userId: string) => "solara:activePlanet:" + userId;
+
+function savedPlanet(userId: string) {
+  try {
+    return localStorage.getItem(selectionKey(userId));
+  } catch {
+    return null;
+  }
+}
+
 export function GameProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserState | null>(null);
   const [selectedPlanet, setSelectedPlanet] = useState<Planet | null>(null);
@@ -86,20 +96,15 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   const fetchUser = async () => {
     try {
-      const { data } = await api.get("/users/state");
+      const { data } = await api.get<UserState>("/users/state");
       setUser(data);
       setIsCoreOffline(false);
 
-      // Update selected planet with fresh data without relying on stale closures
-      if (data.planets && data.planets.length > 0) {
-        setSelectedPlanet((prev) => {
-          if (!prev) return data.planets[0];
-          const updatedPlanet = data.planets.find(
-            (p: Planet) => p.id === prev.id,
-          );
-          return updatedPlanet || data.planets[0];
-        });
-      }
+      // Keep this tab's selection during polling. Only restore planets we still own.
+      const savedId = savedPlanet(data.id);
+      setSelectedPlanet((prev) =>
+        data.planets.find((p) => p.id === (prev?.id ?? savedId)) ?? data.planets[0] ?? null,
+      );
     } catch (error: any) {
       console.error("Failed to fetch user state:", error);
       // Check if it's a network error or gateway status
@@ -110,6 +115,17 @@ export function GameProvider({ children }: { children: ReactNode }) {
       setIsLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (!user?.id) return;
+    const key = selectionKey(user.id);
+    try {
+      if (selectedPlanet?.id) localStorage.setItem(key, selectedPlanet.id);
+      else localStorage.removeItem(key);
+    } catch {
+      // Storage may be disabled. Switching planets still works in memory.
+    }
+  }, [user?.id, selectedPlanet?.id]);
 
   useEffect(() => {
     fetchUser();

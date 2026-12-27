@@ -1,3 +1,4 @@
+import { SiegePlanner } from "./SiegePlanner";
 import { shipArt } from "@/lib/shipArt";
 import WikiLink from "@/wiki/WikiLink";
 import { planetImage } from "@/lib/planets";
@@ -16,8 +17,9 @@ type SpaceObjectTarget = {
   y: number;
   distance: number;
   owner?: string;
+  npc?: { name: string; planets: number };
   wormhole?: { isClosed: boolean };
-  conquest?: { isActive: boolean };
+  conquest?: { isActive: boolean; id?: string; initiatorId?: string };
 };
 
 type ShipInventory = {
@@ -26,7 +28,7 @@ type ShipInventory = {
   count: number;
 };
 
-export type Mission = "ATTACK" | "MINE" | "EXPLORE" | "CONQUER" | "HOLD";
+export type Mission = "ATTACK" | "MINE" | "EXPLORE" | "CONQUER" | "HOLD" | "SUPPORT";
 
 type MapOrder = {
   target: SpaceObjectTarget;
@@ -87,7 +89,17 @@ function FleetForm({ order }: { order?: MapOrder }) {
         );
         if (controller.signal.aborted) return;
         setTargetInfo(data.data);
+        setSelectedShips({});
         const action = searchParams.get("action");
+        if (
+          searchParams.get("siege") &&
+          targetX === searchParams.get("targetX") &&
+          targetY === searchParams.get("targetY") &&
+          data.data.conquest?.id !== searchParams.get("siege")
+        ) {
+          setTargetError("The siege has ended or changed. Choose new orders.");
+          return;
+        }
         if (data.data.type === "wormhole") {
           setMissionType("HOLD");
           setSelectedShips({});
@@ -150,11 +162,6 @@ function FleetForm({ order }: { order?: MapOrder }) {
     }));
   };
 
-  const setMaxShipQuantity = (type: string) => {
-    const max = currentShips.find((s) => s.type === type)?.count || 0;
-    setSelectedShips((p) => ({ ...p, [type]: max }));
-  };
-
   const handleDispatch = async () => {
     if (!canSend || isDispatching) return;
     setIsDispatching(true);
@@ -166,6 +173,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
         originId: selectedPlanet?.id || "",
         targetId: targetInfo?.id || "",
         missionType,
+        expectedSiege: targetInfo?.conquest?.id ?? null,
         ships: Object.fromEntries(dispatchShips),
       });
       if (order) {
@@ -187,6 +195,10 @@ function FleetForm({ order }: { order?: MapOrder }) {
     return <div className="p-4 text-muted-foreground">Select a planet to open fleet command.</div>;
   }
 
+  const active = !!targetInfo?.conquest?.isActive;
+  const neutral = targetInfo?.owner === "SYSTEM";
+  const planning =
+    targetInfo?.type === "planet" && ["CONQUER", "HOLD", "SUPPORT"].includes(missionType ?? "");
   const anyShipsSelected = Object.values(selectedShips).some((v) => v > 0);
   const totalShipsSelected = Object.values(selectedShips).reduce((a, b) => a + b, 0);
 
@@ -196,7 +208,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
   for (const [type, qty] of Object.entries(selectedShips)) {
     if (qty > 0) {
       const shipConfig = availableShips[type];
-      population += (shipConfig?.cost?.population ?? 0) * qty;
+      if (shipConfig?.offense > 0) population += (shipConfig?.cost?.population ?? 0) * qty;
       const speed = shipConfig?.distancePerSecond;
       if (speed && speed < minSpeed) {
         minSpeed = speed;
@@ -211,8 +223,13 @@ function FleetForm({ order }: { order?: MapOrder }) {
   const mining = targetInfo?.type === "asteroid";
   const choices = mining
     ? currentShips.filter((s) => ["MINER", "EXCAVATOR"].includes(s.type))
-    : operation
-      ? currentShips.filter((s) => s.count > 0 && availableShips[s.type]?.offense > 0)
+    : operation || planning
+      ? currentShips.filter(
+          (s) =>
+            s.count > 0 &&
+            (availableShips[s.type]?.offense > 0 ||
+              (missionType === "CONQUER" && s.type === "COLONY_SHIP")),
+        )
       : currentShips;
   const dispatchShips = Object.entries(selectedShips).filter(
     ([type, n]) =>
@@ -225,15 +242,28 @@ function FleetForm({ order }: { order?: MapOrder }) {
     0,
   );
   const missions = [
-    ["ATTACK", "Attack", Target, hostile && !own],
+    ["ATTACK", "Attack", Target, hostile && !own && !active],
     ["MINE", "Mine", Pickaxe, targetInfo?.type === "asteroid"],
     ["EXPLORE", "Explore", MapIcon, targetInfo?.type === "anomaly"],
-    ["CONQUER", "Conquer", Crown, hostile && !own && !targetInfo?.conquest?.isActive],
+    [
+      "CONQUER",
+      neutral ? "Colonize" : "Conquer",
+      Crown,
+      hostile && !own && !targetInfo?.conquest?.isActive,
+    ],
     [
       "HOLD",
-      operation ? "Join operation" : "Hold",
+      operation ? "Join operation" : "Reinforce attacker",
       Shield,
-      operation || (hostile && targetInfo?.id !== selectedPlanet.id),
+      operation || (hostile && active && !own),
+    ],
+    [
+      "SUPPORT",
+      active ? (own ? "Break siege" : "Support defender") : "Guard · 30 min",
+      Shield,
+      hostile &&
+        targetInfo?.id !== selectedPlanet.id &&
+        (own || (active && targetInfo?.conquest?.initiatorId !== user?.id)),
     ],
   ] as const;
   const validMission = missions.find(
@@ -243,8 +273,13 @@ function FleetForm({ order }: { order?: MapOrder }) {
     validMission &&
     missionType === "CONQUER" &&
     targetInfo?.type === "planet" &&
-    !selectedShips.COLONY_SHIP;
-  const canSend = targetInfo && validMission && dispatchShips.length > 0 && !needsColonyShip;
+    selectedShips.COLONY_SHIP !== 1;
+  const canSend =
+    targetInfo &&
+    validMission &&
+    dispatchShips.length > 0 &&
+    !needsColonyShip &&
+    !(missionType === "CONQUER" && !neutral && population < 10);
 
   return (
     <div className={order ? "space-y-4" : "command armada"}>
@@ -308,8 +343,12 @@ function FleetForm({ order }: { order?: MapOrder }) {
                   <>
                     <strong>{targetInfo.name}</strong>
                     <small>
-                      {targetInfo.wormhole?.isClosed ? "Closed" : targetInfo.type} ·{" "}
-                      {targetInfo.distance} ly
+                      {targetInfo.npc
+                        ? targetInfo.npc.name + " · NPC"
+                        : targetInfo.wormhole?.isClosed
+                          ? "Closed"
+                          : targetInfo.type}{" "}
+                      · {targetInfo.distance} ly
                     </small>
                   </>
                 ) : (
@@ -319,13 +358,16 @@ function FleetForm({ order }: { order?: MapOrder }) {
             </div>
             <div className="missions">
               {missions
-                .filter(([key]) => !operation || key === "HOLD")
+                .filter(([, , , enabled]) => !targetInfo || enabled)
                 .map(([key, label, Icon, enabled]) => (
                   <button
                     key={key}
                     disabled={!enabled || targetInfo?.wormhole?.isClosed}
                     aria-pressed={validMission?.[0] === key}
-                    onClick={() => setMissionType(key)}
+                    onClick={() => {
+                      setSelectedShips({});
+                      setMissionType(key);
+                    }}
                   >
                     <Icon />
                     {label}
@@ -344,6 +386,21 @@ function FleetForm({ order }: { order?: MapOrder }) {
             </button>
           )}
         </h2>
+        {planning && targetInfo && validMission && missionType && (
+          <SiegePlanner
+            key={targetInfo.id + missionType}
+            target={targetInfo.id}
+            mission={missionType}
+            config={availableShips}
+            ships={choices}
+            selected={selectedShips}
+            choose={setSelectedShips}
+            flight={etaSeconds}
+            active={active}
+            neutral={neutral}
+            own={!!own}
+          />
+        )}
         {choices.length === 0 ? (
           <div className="bg-panel border border-border p-4 text-subtle text-sm font-bold tracking-normal text-center">
             {operation
@@ -355,6 +412,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
             {choices.map((ship) => {
               const cfg = availableShips[ship.type];
               if (!cfg) return null;
+              const limit = missionType === "CONQUER" && ship.type === "COLONY_SHIP" ? 1 : ship.count;
               const q = selectedShips[ship.type] || 0;
               return (
                 <div
@@ -372,7 +430,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
                       <span className="text-[13px] font-bold text-foreground truncate">{cfg.name}</span>
                       <span className="text-[13px] text-primary tracking-normal truncate">
                         {ship.count} available{operation && " · " + cfg.offense + " str."}
-                        {reinforcing && " · " + cfg.cost.population + " pop."}
+                        {planning && cfg.offense > 0 && " · " + cfg.cost.population + " strength"}
                       </span>
                     </div>
                   </div>
@@ -381,14 +439,16 @@ function FleetForm({ order }: { order?: MapOrder }) {
                       type="number"
                       placeholder="0"
                       min="0"
-                      max={ship.count}
+                      max={limit}
                       value={q || ""}
-                      onChange={(e) => handleShipQuantity(ship.type, e.target.value)}
+                      onChange={(e) =>
+                        handleShipQuantity(ship.type, String(Math.min(limit, +e.target.value)))
+                      }
                       aria-label={cfg.name + " quantity"}
                       className="w-full min-w-0 bg-card border border-border text-center text-sm text-foreground px-1 py-2 focus:outline-none focus:border-primary"
                     />
                     <button
-                      onClick={() => setMaxShipQuantity(ship.type)}
+                      onClick={() => handleShipQuantity(ship.type, String(limit))}
                       className="px-2 bg-card text-muted-foreground border border-border hover:text-primary hover:border-primary text-[13px] font-bold tracking-normal transition-colors"
                     >
                       Max
@@ -404,21 +464,10 @@ function FleetForm({ order }: { order?: MapOrder }) {
       <div className={order ? "mission-confirm" : "mission-confirm well"}>
         {!order && dispatchSuccess && <p role="status">Fleet dispatched</p>}
         {dispatchError && <p role="alert">{dispatchError}</p>}
-        {reinforcing && (
-          <p>
-            Holding here helps{" "}
-            {own
-              ? "the attacker take your planet"
-              : targetInfo.type === "wormhole"
-                ? "close the wormhole"
-                : "the current attacker capture this planet"}
-            .
-          </p>
-        )}
         {operation && (
           <p>{strength.toLocaleString()} strength · Time on station earns a share of the Flux pool.</p>
         )}
-        {needsColonyShip && <p>Include a colony ship to conquer this planet.</p>}
+        {needsColonyShip && <p>Select one Colony Ship.</p>}
         <div>
           <span>
             {!order && (
@@ -431,7 +480,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
                 ·{" "}
               </strong>
             )}
-            {formatNumber(totalShipsSelected)} ships{reinforcing && " · " + population + " pop."}
+            {formatNumber(totalShipsSelected)} ships{reinforcing && " · " + population + " strength"}
             {targetInfo && anyShipsSelected && <Arrival seconds={etaSeconds} />}
           </span>
           <button disabled={!canSend || isDispatching} onClick={handleDispatch}>

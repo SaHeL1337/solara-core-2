@@ -8,6 +8,6 @@ router.use(requireAuth);
 
 router.get("/active", (req, res) => conquestController.getActiveConquests(req, res));
 router.get("/status/:spaceObjectId", (req, res) => conquestController.getConquestStatus(req, res));
-router.post("/defend/:spaceObjectId", (req, res) => conquestController.fireDefense(req, res));
+router.post("/withdraw/:spaceObjectId", (req, res) => conquestController.withdraw(req, res));
 
 export default router;

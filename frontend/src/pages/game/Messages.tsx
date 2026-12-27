@@ -569,6 +569,13 @@ function MessageBody({ body }: { body: string }) {
       );
     }
 
+    if(data.type==="SIEGE_REPORT")return <div className="space-y-3">
+    <strong>{data.targetName} · [{data.targetX}, {data.targetY}]</strong>
+    <p>{data.message}</p>
+    {data.minutes!=null&&<p>{data.minutes} min · {data.losses} occupying warships lost</p>}
+    {!!data.helpers?.length&&<p>Supported by {data.helpers.join(", ")}</p>}
+    {data.stock&&<p>{data.buildings} buildings · {formatNumber(data.stock[0])} titanium · {formatNumber(data.stock[1])} silicate · {formatNumber(data.stock[2])} isotope</p>}
+    <Link className="text-primary" to={data.ended?"/map?x="+data.targetX+"&y="+data.targetY:"/conquest/"+data.spaceObjectId}>{data.ended?"View map":"View siege"} →</Link></div>;
     if ([
       "CONQUER_FAIL", "CONQUEST_STARTED", "PLANET_UNDER_SIEGE", "FLEET_HOLDING",
       "ATTACK_NO_TARGET", "COUNTER_ATTACK_FAILED", "COUNTER_ATTACK_SUCCESS",

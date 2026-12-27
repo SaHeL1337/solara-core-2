@@ -24,7 +24,7 @@ export async function maintainFields(now = new Date()) {
         include: { object: true },
       });
       const worlds = await tx.planet.findMany({
-        where: { ownerId: { not: "SYSTEM" }, owner: { isSetupComplete: true } },
+        where: { ownerId: { not: "SYSTEM" }, owner: { isSetupComplete: true, isNpc: false } },
         select: { ownerId: true, spaceObject: { select: { systemId: true, x: true, y: true } } },
       });
       if (!old.length && !worlds.length) return;

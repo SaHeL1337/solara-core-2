@@ -22,6 +22,7 @@ export class FleetController {
         missionType,
         ships,
         req.body.scanMode,
+        req.body.expectedSiege,
       );
 
       res.status(201).json({
@@ -43,7 +44,7 @@ export class FleetController {
 
       const movements = await fleetService.getMovementsForUser(userId);
 
-      res.json({ data: movements });
+      res.json({ data: movements, incoming: await fleetService.incoming(userId) });
     } catch (error: any) {
       console.error("Failed to fetch fleet movements:", error);
       res.status(500).json({ error: error.message });

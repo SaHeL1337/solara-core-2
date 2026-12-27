@@ -1,3 +1,4 @@
+import { fleetService } from "../fleet/fleet.service";
 import { jobService } from "../jobs/job.service";
 import request from "supertest";
 import app from "../../app";
@@ -25,7 +26,7 @@ it("scales decay with the goal and only abandons below zero", () => {
   expect(result.resolutionAt).toEqual(new Date("2026-01-01T10:10:00Z"));
 });
 
-it("shows the defender a reversal after their shot drops the fleet below minimum", async () => {
+it("forecasts an automatic volley and applies it before awarding control", async () => {
   const owner = "test-user-buildings"; // Test middleware identity
   await prisma.user.createMany({
     data: [
@@ -55,15 +56,12 @@ it("shows the defender a reversal after their shot drops the fleet below minimum
   });
   expect((await getUserState(owner))?.planets[0]?.conquest?.progress).toBe(40);
   expect(await conquestService.getActiveConquests(owner)).toMatchObject([
-    { nextChange: 7, initiatorName: "Nova" },
+    { nextChange: -5, afterVolley: 4, initiatorName: "Nova" },
   ]);
-  expect((await conquestService.getConquestStatus("world", "leader"))?.defense).toBeUndefined();
-  const shot = await request(app).post("/api/conquest/defend/world").expect(200);
-  expect(shot.body.data.shipsDestroyed).toEqual([{ type: "FIGHTER", count: 10 }]);
-  await request(app).post("/api/conquest/defend/world").expect(400);
+  await tick("world");
   const status = (await request(app).get("/api/conquest/status/world").expect(200)).body.data;
   expect(status).toMatchObject({ totalHoldingPopulation: 4, nextChange: -5, ownerName: "Orion" });
-  expect(status?.defense?.cooldownRemainingSeconds).toBeGreaterThan(0);
+  expect(status.progress).toBe(35);
 });
 
 it("keeps the same planet type from first settlement through a second conquest", async () => {
@@ -111,4 +109,178 @@ it("keeps the same planet type from first settlement through a second conquest",
     await checkMap(initiatorId);
     expect((await getUserState(initiatorId))?.planets[0]?.planetType).toBe("RINGED");
   }
+});
+
+async function tick(id: string) {
+  await prisma.conquest.update({
+    where: { spaceObjectId: id },
+    data: { lastTickAt: new Date(Date.now() - 301000) },
+  });
+  await jobService.processConquestTicks();
+}
+async function setup(owner = "b") {
+  await prisma.user.createMany({ data: ["a", "b", "SYSTEM", "friend"].map((id) => ({ id })) });
+  for (const [id, ownerId] of [
+    ["home", "a"],
+    ["world", owner],
+    ["reserve", "b"],
+    ["ally", "friend"],
+  ]) {
+    await prisma.spaceObject.create({
+      data: {
+        id,
+        name: id,
+        type: "PLANET",
+        x: 10,
+        y: 15,
+        planet: {
+          create: {
+            ownerId,
+            populationCapacity: 1000,
+            ships: {
+              create: [
+                { type: "COLONY_SHIP", count: id === "world" ? 0 : 1 },
+                { type: "FIGHTER", count: id === "world" ? 0 : 200 },
+              ],
+            },
+          },
+        },
+      },
+    });
+  }
+}
+async function send(
+  user: string,
+  from: string,
+  mission: "CONQUER" | "SUPPORT" | "HOLD" | "ATTACK",
+  count: number,
+) {
+  const f = await fleetService.dispatchFleet(user, from, "world", mission, {
+    FIGHTER: count,
+    COLONY_SHIP: mission === "CONQUER" ? 1 : 0,
+  });
+  await jobService.processFleetMovements();
+  return prisma.fleetMovement.findUniqueOrThrow({ where: { id: f.id }, include: { ships: true } });
+}
+it("settles an empty world in one tick with no escort and no ship transfer", async () => {
+  await setup("SYSTEM");
+  await send("a", "home", "CONQUER", 0);
+  await tick("world");
+  expect(await prisma.planet.findUnique({ where: { id: "world" } })).toMatchObject({ ownerId: "a" });
+  expect(await prisma.planetShip.count({ where: { planetId: "world" } })).toBe(0);
+  expect((await prisma.planet.findUniqueOrThrow({ where: { id: "home" } })).population).toBe(50);
+});
+it("pauses construction, protects the colony ship and lets relief fight only occupiers", async () => {
+  await setup();
+  await prisma.planetShip.updateMany({
+    where: { planetId: "world", type: "FIGHTER" },
+    data: { count: 5 },
+  });
+  const q = await prisma.shipQueue.create({
+    data: {
+      planetId: "world",
+      shipType: "FIGHTER",
+      status: "BUILDING",
+      quantity: 2,
+      durationSec: 100,
+      position: 0,
+      costTitanium: 1,
+      costIsotope: 1,
+      costSilicate: 1,
+      startedAt: new Date(),
+    },
+  });
+  await expect(send("a", "home", "CONQUER", 9)).rejects.toThrow();
+  await expect(send("a", "home", "HOLD", 20)).rejects.toThrow();
+  expect((await send("a", "home", "CONQUER", 25)).status).toBe("HOLDING");
+  const order = () => prisma.shipQueue.findUniqueOrThrow({ where: { id: q.id } });
+  expect((await order()).pausedAt).toBeTruthy();
+  await expect(send("b", "reserve", "HOLD", 20)).rejects.toThrow();
+  await expect(send("friend", "ally", "ATTACK", 20)).rejects.toThrow();
+  await send("friend", "ally", "HOLD", 10);
+  await send("b", "reserve", "SUPPORT", 100);
+  expect((await order()).pausedAt).toBeNull();
+  expect(await conquestService.getConquestStatus("world", "b")).toBeNull();
+  expect(await prisma.planetShip.count({ where: { planetId: "world", count: { gt: 0 } } })).toBe(0);
+});
+it("keeps a guard separate from the garrison and returns it after 30 minutes", async () => {
+  await setup();
+  const guard = await send("b", "reserve", "SUPPORT", 30);
+  expect(guard.guardUntil).toBeTruthy();
+  await send("a", "home", "ATTACK", 1);
+  expect(await prisma.planetShip.count({ where: { planetId: "world", count: { gt: 0 } } })).toBe(0);
+  await prisma.fleetMovement.update({ where: { id: guard.id }, data: { guardUntil: new Date(0) } });
+  await jobService.processFleetMovements();
+  expect((await prisma.fleetMovement.findUniqueOrThrow({ where: { id: guard.id } })).status).not.toBe(
+    "HOLDING",
+  );
+});
+it("destroys ships on missions when their home is captured", async () => {
+  await setup();
+  await send("a", "home", "CONQUER", 100);
+  const away = await prisma.fleetMovement.create({
+    data: {
+      originId: "world",
+      userId: "b",
+      targetId: "reserve",
+      status: "HOLDING",
+      missionType: "SUPPORT",
+      arrivalTime: new Date(),
+      ships: { create: { type: "FIGHTER", count: 12 } },
+    },
+  });
+  for (let i = 0; i < 6; i++) await tick("world");
+  expect(
+    await prisma.fleetMovement.findUnique({ where: { id: away.id }, include: { ships: true } }),
+  ).toMatchObject({ status: "COMPLETED", ships: [] });
+  expect(await prisma.planet.findUnique({ where: { id: "world" } })).toMatchObject({ ownerId: "a" });
+});
+
+it("shows only the defender an inbound threat and doubles the last planet timer", async () => {
+  await setup();
+  await prisma.planet.update({ where: { id: "reserve" }, data: { ownerId: "friend" } });
+  const f = await fleetService.dispatchFleet("a", "home", "world", "CONQUER", {
+    FIGHTER: 100,
+    COLONY_SHIP: 1,
+  });
+  expect(await fleetService.incoming("b")).toMatchObject([{ id: f.id, missionType: "CONQUER" }]);
+  expect(await fleetService.incoming("friend")).toHaveLength(0);
+  await jobService.processFleetMovements();
+  const active = await conquestService.getConquestStatus("world", "b");
+  expect(active).toMatchObject({ lastStand: true, estimatedMinutesRemaining: 60 });
+  await expect(conquestService.withdraw("a", "world", "wrong")).rejects.toThrow();
+  await conquestService.withdraw("a", "world", active!.id);
+  expect(await conquestService.getConquestStatus("world", "b")).toBeNull();
+});
+it("returns late relief without attacking the former occupier or looting", async () => {
+  await setup();
+  const opening = await send("a", "home", "CONQUER", 30);
+  const relief = await fleetService.dispatchFleet("friend", "ally", "world", "SUPPORT", { FIGHTER: 50 });
+  await conquestService.withdraw("a", "world", opening.siegeId!);
+  await jobService.processFleetMovements();
+  await jobService.processFleetMovements();
+  expect(
+    await prisma.planetShip.findUnique({
+      where: { planetId_type: { planetId: "ally", type: "FIGHTER" } },
+    }),
+  ).toMatchObject({ count: 200 });
+  expect(await prisma.fleetResource.count({ where: { fleetMovementId: relief.id } })).toBe(0);
+});
+it("rejects civilians and duplicate colony ships and keeps temporary guards at their origin for housing", async () => {
+  await setup();
+  await expect(
+    fleetService.dispatchFleet("a", "home", "world", "CONQUER", {
+      FIGHTER: 10,
+      SCANNER: 1,
+      COLONY_SHIP: 1,
+    }),
+  ).rejects.toThrow("military");
+  await expect(
+    fleetService.dispatchFleet("a", "home", "world", "CONQUER", { FIGHTER: 10, COLONY_SHIP: 2 }),
+  ).rejects.toThrow("exactly one");
+  await send("b", "reserve", "SUPPORT", 30);
+  expect(await prisma.planet.findUnique({ where: { id: "reserve" } })).toMatchObject({ population: 0 });
+  await send("a", "home", "ATTACK", 100);
+  expect(await prisma.planet.findUnique({ where: { id: "reserve" } })).toMatchObject({ population: 30 });
+  expect(await prisma.planet.findUnique({ where: { id: "world" } })).toMatchObject({ population: 0 });
 });

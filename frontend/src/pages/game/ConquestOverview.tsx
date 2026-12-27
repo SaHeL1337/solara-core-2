@@ -1,4 +1,4 @@
-import {shipArt} from "@/lib/shipArt";
+import { shipArt } from "@/lib/shipArt";
 import WikiLink from "@/wiki/WikiLink";
 import { planetImage } from "@/lib/planets";
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
@@ -17,7 +17,8 @@ interface Details extends ActiveConquest {
   startedAt: string;
   fleets: Fleet[];
   threatLevel?: number;
-  defense?: { level: number; cooldownRemainingSeconds: number; damagePerShot: number };
+  history: { at: string; message: string }[];
+  losses: number;
 }
 
 function groupFleets(fleets: Fleet[]) {
@@ -45,11 +46,11 @@ export default function ConquestOverview() {
 }
 
 function Siege({ id }: { id: string }) {
-  const { user, refreshUser, selectPlanet } = useGame();
+  const { user, refreshUser, selectPlanet, selectedPlanet } = useGame();
   const [data, setData] = useState<Details>();
   const [ended, setEnded] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [firing, setFiring] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
   const [report, setReport] = useState("");
   const [now, setNow] = useState(Date.now);
   const offset = useRef(0);
@@ -124,59 +125,50 @@ function Siege({ id }: { id: string }) {
       </div>
     );
 
-  const {
-    defense,
-    totalHoldingPopulation: population,
-    minimumPopulation: minimum,
-    nextChange: delta,
-  } = data;
+  const { totalHoldingPopulation: population, minimumPopulation: minimum, nextChange: delta } = data;
   const wormhole = data.type === "wormhole";
   const leading = user?.id === data.initiatorId;
+  const defense = user?.id === data.ownerId;
   const participating = leading || defense || players.some((p) => p.userId === user?.id);
   const attacker = leading ? "You" : data.initiatorName;
   const declining = delta < 0;
-  const cooldown = defense ? Date.parse(data.serverTime) + defense.cooldownRemainingSeconds * 1000 : 0;
-  const hostiles = players.filter((p) => p.userId !== user?.id).flatMap((p) => p.ships);
-  const canHit = defense && hostiles.some((ship) => (ship.population || 1) <= defense.damagePerShot);
   const hasOwner = data.ownerId && data.ownerId !== "SYSTEM";
-  const trend = defense
-    ? declining
-      ? "Attack weakening"
-      : "Attack advancing"
+  const trend = data.colonizing
+    ? "Settling"
     : declining
-      ? "Losing ground"
-      : "Advancing";
-  const instruction = declining
-    ? (defense ? "Attackers need " : "Send ") +
-      (minimum - population) +
-      " more population to resume progress."
-    : defense
-      ? "Cut orbital population below " + minimum + " to reverse the attack."
-      : "Keep at least " + minimum + " population in orbit. More population speeds up progress.";
-
-  async function fire() {
-    setFiring(true);
+      ? "Attacker retreating"
+      : data.failing
+        ? "Attack weakening"
+        : "Attacker advancing";
+  const launch =
+    selectedPlanet && selectedPlanet.id !== id ? selectedPlanet : user?.planets.find((p) => p.id !== id);
+  const route = "&siege=" + data.id + "&targetX=" + data.x + "&targetY=" + data.y;
+  async function withdraw() {
+    if (
+      !window.confirm(
+        leading
+          ? "End this siege and send all survivors home? The Colony Ship is already consumed."
+          : "Return all your supporting ships home?",
+      )
+    )
+      return;
+    setWithdrawing(true);
     try {
-      const res = await api.post("/conquest/defend/" + id);
-      const destroyed: Ship[] = res.data.data.shipsDestroyed;
-      setReport(
-        destroyed.length
-          ? "Destroyed " + destroyed.map((s) => s.count + " × " + shipName(s.type)).join(", ")
-          : "No ships destroyed.",
-      );
+      await api.post("/conquest/withdraw/" + id, { siegeId: data!.id });
     } catch {
-      // The API interceptor displays the failure. Refresh any changed targets or cooldown.
-      setReport("");
+      setReport("Couldn’t withdraw. Check the latest status.");
     } finally {
       await load();
-      setFiring(false);
+      setWithdrawing(false);
     }
   }
-
   return (
     <div className="command conquest">
       <div className="page-title">
-        <h1>{wormhole ? "Wormhole closure" : "Planetary conquest"}<WikiLink topic={wormhole?"wormholes":"conquest"}/></h1>
+        <h1>
+          {wormhole ? "Wormhole closure" : data.colonizing ? "Colonization" : "Planetary conquest"}
+          <WikiLink topic={wormhole ? "wormholes" : "conquest"} />
+        </h1>
         <Link to={"/map?x=" + data.x + "&y=" + data.y}>
           <Crosshair /> [{data.x}, {data.y}] View map
         </Link>
@@ -208,7 +200,14 @@ function Siege({ id }: { id: string }) {
               {Math.floor(data.conquestPoints * 10) / 10} / {data.conquestPointsRequired} pts
             </span>
           </div>
-          <progress aria-label="Conquest progress" max="100" value={data.progress} />
+          <div
+            className="my-3 h-2.5 rounded overflow-hidden bg-secondary"
+            role="progressbar"
+            aria-label="Attacker control"
+            aria-valuenow={data.progress}
+          >
+            <div className="h-full bg-primary" style={{ width: data.progress + "%" }} />
+          </div>
           <div className="siege-times">
             <div>
               <small>Next update</small>
@@ -228,67 +227,78 @@ function Siege({ id }: { id: string }) {
         </div>
         <div className="siege-action">
           <div>
-            <strong>{population} population in orbit</strong>
-            <small>{instruction}</small>
-            {defense && (
-              <small>
-                {defense.level
-                  ? "Planetary defense " +
-                    defense.level +
-                    " · " +
-                    defense.damagePerShot +
-                    " damage per shot"
-                  : "Build planetary defense to fire on hostile ships."}
-              </small>
-            )}
+            <strong>
+              {population} occupation strength{data.lastStand ? " · Last planet · Double duration" : ""}
+            </strong>
+            <small>
+              {data.colonizing
+                ? "One uncontested update establishes the colony."
+                : data.damage
+                  ? "Automatic defense · " +
+                    data.damage +
+                    " damage every 5 min · ~" +
+                    data.afterVolley +
+                    " strength after next volley."
+                  : "No planetary defense. Below " + minimum + " strength, control falls."}
+            </small>
+            <small>
+              {defense
+                ? "Shipyard paused. Break the siege to resume production. Losing this planet destroys every fleet based here."
+                : data.failing
+                  ? "The siege will collapse without reinforcements. Keep at least 10 strength after defense."
+                  : "Only the attacker gains ownership. Surviving fleets return home."}
+            </small>
             {report && <p role="status">{report}</p>}
           </div>
-          {defense ? (
-            defense.level ? (
-              <button
+          <div className="flex flex-wrap gap-2">
+            {!defense && (
+              <Link className="control primary" to={"/fleet?action=HOLD" + route}>
+                <Rocket />
+                {participating ? "Reinforce" : "Support attacker"}
+              </Link>
+            )}
+            {(!participating || defense) && launch && (
+              <Link
                 className="control primary"
-                disabled={!canHit || firing || now < cooldown || failed}
-                onClick={fire}
+                onClick={() => {
+                  if (defense) selectPlanet(launch.id);
+                }}
+                to={"/fleet?action=SUPPORT" + route}
               >
                 <Shield />
-                {firing
-                  ? "Firing…"
-                  : now < cooldown
-                    ? "Ready in " + timeLeft(new Date(cooldown).toISOString(), now)
-                    : canHit
-                      ? "Fire defenses"
-                      : hostiles.length
-                        ? "Insufficient damage"
-                        : "No hostile ships"}
-              </button>
-            ) : (
-              <Link className="control" to="/buildings" onClick={() => selectPlanet(id)}>
-                View buildings
+                {defense ? "Break siege" : "Support defender"}
               </Link>
-            )
-          ) : (
-            <Link
-              className="control primary"
-              to={"/fleet?action=HOLD&targetX=" + data.x + "&targetY=" + data.y}
+            )}
+            {defense && (
+              <Link className="control" to="/buildings" onClick={() => selectPlanet(id)}>
+                Planetary defense
+              </Link>
+            )}
+            {defense && !launch && <small>Ask another commander to send relief.</small>}
+            {participating && !defense && (
+              <button className="control" disabled={withdrawing} onClick={withdraw}>
+                {leading ? "End siege" : "Withdraw"}
+              </button>
+            )}
+            <button
+              className="control"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(window.location.href);
+                  setReport("Help link copied.");
+                } catch {
+                  setReport(window.location.href);
+                }
+              }}
             >
-              <Rocket />
-              {leading ? "Send reinforcements" : "Support " + attacker}
-            </Link>
-          )}
+              Copy help link
+            </button>
+          </div>
         </div>
       </section>
       <section className="well siege-fleets">
-        <h2>Fleets in orbit</h2>
-        <small>
-          {wormhole ? (
-            "All holding fleets contribute to closure."
-          ) : (
-            <>
-              All holding fleets help {leading ? "you" : attacker}
-              {hasOwner && ", including the planet owner’s ships"}.
-            </>
-          )}
-        </small>
+        <h2>Occupation fleet</h2>
+        <small>{data.losses} warships lost · Relief fights only these ships.</small>
         {players.length === 0 && <p>No ships in orbit.</p>}
         {players.map((p) => (
           <details key={p.userId}>
@@ -302,7 +312,7 @@ function Siege({ id }: { id: string }) {
                     ? "Owner"
                     : "Support"}
               </small>
-              <span>{p.totalPopulation} pop.</span>
+              <span>{p.totalPopulation} strength</span>
             </summary>
             {p.ships.map((s) => (
               <div key={s.type}>
@@ -310,11 +320,23 @@ function Siege({ id }: { id: string }) {
                 <span>
                   {s.count} × {shipName(s.type)}
                 </span>
-                <small>{s.population * s.count} pop.</small>
+                <small>{s.population * s.count} strength</small>
               </div>
             ))}
           </details>
         ))}
+        <h2 className="mt-4">Siege log</h2>
+        {data.history
+          .slice()
+          .reverse()
+          .map((entry, i) => (
+            <p key={i} className="py-2 text-sm">
+              <time className="mr-3 text-muted-foreground">
+                {new Date(entry.at).toLocaleTimeString()}
+              </time>
+              {entry.message}
+            </p>
+          ))}
         <small>Started {new Date(data.startedAt).toLocaleString()}</small>
       </section>
     </div>

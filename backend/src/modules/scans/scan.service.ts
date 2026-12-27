@@ -1,3 +1,4 @@
+import {release} from "../conquest/siege";
 import { Prisma } from "../../generated/prisma";
 import { ResourceService } from "../resources/resourc.service";
 import { isMode, resolve } from "./rules";
@@ -122,6 +123,7 @@ export async function resolveScan(tx: Tx, id: string) {
     create: { ...key, data, createdAt: now },
     update: { data, createdAt: now },
   });
+  await release(tx,fleet.originId,"SCANNER",result.losses);
   if (result.losses)
     await tx.fleetShip.update({
       where: { id: probes.id },

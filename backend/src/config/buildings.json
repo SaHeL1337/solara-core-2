@@ -118,7 +118,7 @@
   },
   "PLANETARY_DEFENSE": {
     "name": "Planetary Defense",
-    "description": "Orbital defense platform. Activate during a siege to fire on enemy fleets in orbit, destroying population worth of ships.",
+    "description": "Automatically fires every five minutes during a siege. Each level destroys up to 10 occupation strength.",
     "cost": {
       "titanium": "500 * 1.5 ^ (level - 1)",
       "silicate": "500 * 1.5 ^ (level - 1)",

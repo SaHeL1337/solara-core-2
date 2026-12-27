@@ -12,7 +12,7 @@ Distance is the straight line between coordinates. Divide it by the slowest ship
 
 **Attack** sends a fleet to fight and take [spoils](combat.md#spoils). **Conquer** attempts to take ownership with a [Colony Ship](conquest.md).
 
-**Hold** stations ships at a planet. During a siege, all holding population helps the commander who started the conquest. Sending a Hold mission to your own besieged colony can help the attacker.
+**Guard** protects another planet you own for 30 minutes. **Break siege** and **Support defender** attack occupiers without looting. **Reinforce** helps the attacker. Survivors return to their origin.
 
 ## Rift operations
 

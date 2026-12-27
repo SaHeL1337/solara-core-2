@@ -1,4 +1,4 @@
-import {equipment} from "../mining/rules";
+import { equipment } from "../mining/rules";
 import { prisma } from "../../lib/prisma";
 import { getCalcAvailableShips, getShipConfig } from "./ships.config.service";
 import { ResourceService } from "../resources/resourc.service";
@@ -23,6 +23,7 @@ export async function getProduction(userId: string, planetId: string, watch: str
       shipType: true,
       status: true,
       startedAt: true,
+      pausedAt: true,
       quantity: true,
       completedCount: true,
       durationSec: true,
@@ -66,16 +67,16 @@ export const getShips = async (userId: string, planetId: string) => {
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    include: { researchedNodes: true }
+    include: { researchedNodes: true },
   });
-  const researchedNodes = user?.researchedNodes.map(r => r.nodeId) || [];
+  const researchedNodes = user?.researchedNodes.map((r) => r.nodeId) || [];
   const playerClass = user?.playerClass || null;
 
   const available = getCalcAvailableShips(shipyardLevel, researchedNodes, playerClass);
 
   return {
     available,
-    mining:equipment(researchedNodes,playerClass),
+    mining: equipment(researchedNodes, playerClass),
     current: currentShips, // Ships currently owned
     queue,
     shipyardLevel,
@@ -88,7 +89,7 @@ export const queueShips = async (
   shipType: string,
   quantity: number,
 ) => {
-  if (quantity <= 0) {
+  if (!Number.isSafeInteger(quantity) || quantity <= 0) {
     throw new Error("Quantity must be greater than 0");
   }
 
@@ -109,10 +110,10 @@ export const queueShips = async (
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    include: { researchedNodes: true }
+    include: { researchedNodes: true },
   });
-  const researchedNodes = user?.researchedNodes.map(r => r.nodeId) || [];
-  const missingTech = config.requiredTech?.filter(t => !researchedNodes.includes(t)) || [];
+  const researchedNodes = user?.researchedNodes.map((r) => r.nodeId) || [];
+  const missingTech = config.requiredTech?.filter((t) => !researchedNodes.includes(t)) || [];
   if (missingTech.length > 0) {
     throw new Error(`Missing required tech: ${missingTech.join(", ")}`);
   }
@@ -143,83 +144,88 @@ export const queueShips = async (
   const costPopulation = (config.cost.population || 0) * quantity;
   const durationSec = config.buildTimeInSeconds;
 
-  const planetObj = await prisma.planet.findUnique({
-    where: { id: planetId },
-    include: { spaceObject: true },
-  });
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Planet" WHERE id=${planetId} FOR UPDATE`;
+    if (await tx.conquest.count({ where: { spaceObjectId: planetId, isActive: true } }))
+      throw new Error("Shipyard paused during siege");
+    const planetObj = await tx.planet.findUnique({
+      where: { id: planetId },
+      include: { spaceObject: true },
+    });
 
-  if (!planetObj || !planetObj.spaceObject) {
-    throw new Error("Planet or SpaceObject not found");
-  }
+    if (!planetObj || planetObj.ownerId !== userId || !planetObj.spaceObject) {
+      throw new Error("Planet or SpaceObject not found");
+    }
 
-  const spaceObject = planetObj.spaceObject;
+    const spaceObject = planetObj.spaceObject;
 
-  if (spaceObject.titanium < costTitanium) {
-    throw new Error("Not enough titanium");
-  }
-  if (spaceObject.silicate < costSilicate) {
-    throw new Error("Not enough silicate");
-  }
-  if (spaceObject.isotope < costIsotope) {
-    throw new Error("Not enough isotope");
-  }
-  if (planetObj.population < costPopulation) {
-    throw new Error("Not enough population");
-  }
+    if (spaceObject.titanium < costTitanium) {
+      throw new Error("Not enough titanium");
+    }
+    if (spaceObject.silicate < costSilicate) {
+      throw new Error("Not enough silicate");
+    }
+    if (spaceObject.isotope < costIsotope) {
+      throw new Error("Not enough isotope");
+    }
+    if (planetObj.population < costPopulation) {
+      throw new Error("Not enough population");
+    }
 
-  // Deduct resources
-  await prisma.spaceObject.update({
-    where: { id: planetId },
-    data: {
-      titanium: spaceObject.titanium - costTitanium,
-      silicate: spaceObject.silicate - costSilicate,
-      isotope: spaceObject.isotope - costIsotope,
-    },
-  });
+    // Deduct resources
+    await tx.spaceObject.update({
+      where: { id: planetId },
+      data: {
+        titanium: spaceObject.titanium - costTitanium,
+        silicate: spaceObject.silicate - costSilicate,
+        isotope: spaceObject.isotope - costIsotope,
+      },
+    });
 
-  await prisma.planet.update({
-    where: { id: planetId },
-    data: {
-      population: planetObj.population - costPopulation,
-    },
-  });
+    await tx.planet.update({
+      where: { id: planetId },
+      data: {
+        population: { decrement: costPopulation },
+      },
+    });
 
-  const currentQueueCount = await prisma.shipQueue.count({
-    where: {
-      planetId,
-      status: { in: [QueueStatus.PENDING, QueueStatus.BUILDING] },
-    },
-  });
-
-  const isFirstInQueue = currentQueueCount === 0;
-
-  let nextPosition = 0;
-  if (!isFirstInQueue) {
-    const lastQueueItem = await prisma.shipQueue.findFirst({
+    const currentQueueCount = await tx.shipQueue.count({
       where: {
         planetId,
         status: { in: [QueueStatus.PENDING, QueueStatus.BUILDING] },
       },
-      orderBy: { position: "desc" },
     });
-    if (lastQueueItem) {
-      nextPosition = lastQueueItem.position + 1;
-    }
-  }
 
-  return await prisma.shipQueue.create({
-    data: {
-      planetId,
-      shipType,
-      quantity,
-      costTitanium,
-      costSilicate,
-      costIsotope,
-      durationSec,
-      position: nextPosition,
-      status: isFirstInQueue ? QueueStatus.BUILDING : QueueStatus.PENDING,
-      ...(isFirstInQueue ? { startedAt: new Date() } : {}),
-      completedCount: 0,
-    },
+    const isFirstInQueue = currentQueueCount === 0;
+
+    let nextPosition = 0;
+    if (!isFirstInQueue) {
+      const lastQueueItem = await tx.shipQueue.findFirst({
+        where: {
+          planetId,
+          status: { in: [QueueStatus.PENDING, QueueStatus.BUILDING] },
+        },
+        orderBy: { position: "desc" },
+      });
+      if (lastQueueItem) {
+        nextPosition = lastQueueItem.position + 1;
+      }
+    }
+
+    return await tx.shipQueue.create({
+      data: {
+        planetId,
+        shipType,
+        quantity,
+        costTitanium,
+        costSilicate,
+        costIsotope,
+        durationSec,
+        position: nextPosition,
+        status: isFirstInQueue ? QueueStatus.BUILDING : QueueStatus.PENDING,
+        ...(isFirstInQueue ? { startedAt: new Date() } : {}),
+        completedCount: 0,
+      },
+    });
   });
 };

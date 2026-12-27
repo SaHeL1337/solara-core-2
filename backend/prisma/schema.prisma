@@ -8,6 +8,7 @@ datasource db {
 }
 
 model User {
+  isNpc Boolean @default(false)
   discoveryProgress Int @default(0)
   riftJoinedAt DateTime @default(now())
   riftContributions RiftContribution[]
@@ -143,6 +144,9 @@ enum FleetMovementStatus {
 }
 
 model FleetMovement {
+  siegeId String?
+  targetOwner String?
+  guardUntil DateTime?
   operateAt DateTime?
   departedAt DateTime?
   miningRate Int @default(0)
@@ -204,6 +208,7 @@ model PlanetShip {
 }
 
 model ShipQueue {
+  pausedAt DateTime?
   id             String      @id @default(uuid())
   planetId       String
   planet         Planet      @relation(fields: [planetId], references: [id])
@@ -393,6 +398,9 @@ model Wormhole {
 }
 
 model Conquest {
+  history Json @default("[]")
+  losses Int @default(0)
+  lastStand Boolean @default(false)
   id                     String      @id @default(uuid())
   spaceObjectId          String      @unique
   spaceObject            SpaceObject @relation(fields: [spaceObjectId], references: [id], onDelete: Cascade)

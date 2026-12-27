@@ -37,6 +37,7 @@ export type SpaceObject = {
   y: number;
   size: number;
   owner?: string;
+  npc?: { name: string; planets: number };
   planetType?: PlanetType;
   titanium?: number;
   silicate?: number;
@@ -47,6 +48,7 @@ export type SpaceObject = {
     isClosed: boolean;
   };
   conquest?: {
+    id?: string;
     isActive: boolean;
     progress: number;
     conquestPoints?: number;
@@ -240,7 +242,13 @@ function ObjectPanel({
         )}
         {isPlanet && (
           <div className="intel-row">
-            <span>{ownershipLabels[control]}</span>
+            <span>
+              {object.npc
+                ? object.npc.name +
+                  " · NPC · " +
+                  (object.npc.planets === 1 ? "Last planet" : object.npc.planets + " planets")
+                : ownershipLabels[control]}
+            </span>
             {!isSelf && <span>{pending ? <ScanCountdown fleet={pending} /> : intel}</span>}
           </div>
         )}
@@ -342,8 +350,8 @@ function ObjectPanel({
                 <Orbit size={16} /> Manage colony
               </button>
               {selectedPlanet?.id !== object.id && (
-                <button onClick={() => setMission("HOLD")}>
-                  <Shield size={16} /> Hold
+                <button onClick={() => setMission("SUPPORT")}>
+                  <Shield size={16} /> {object.conquest?.isActive ? "Break siege" : "Guard · 30 min"}
                 </button>
               )}
             </>
@@ -369,18 +377,30 @@ function ObjectPanel({
                         : "Scan"}
                 </button>
               )}
-              <button
-                className={occupied || !isPlanet ? "main-action" : ""}
-                onClick={() => setMission("ATTACK")}
-              >
-                <Crosshair size={16} /> Attack
-              </button>
-              <button disabled={object.conquest?.isActive} onClick={() => setMission("CONQUER")}>
-                <Crown size={16} /> Conquer
-              </button>
-              <button onClick={() => setMission("HOLD")}>
-                <Shield size={16} /> Hold
-              </button>
+              {object.conquest?.isActive ? (
+                <>
+                  <button onClick={() => setMission("HOLD")}>
+                    <Crown size={16} /> Reinforce attacker
+                  </button>
+                  {object.conquest.initiatorId !== user?.id && (
+                    <button onClick={() => setMission("SUPPORT")}>
+                      <Shield size={16} /> Support defender
+                    </button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <button
+                    className={occupied || !isPlanet ? "main-action" : ""}
+                    onClick={() => setMission("ATTACK")}
+                  >
+                    <Crosshair size={16} /> Attack
+                  </button>
+                  <button disabled={object.conquest?.isActive} onClick={() => setMission("CONQUER")}>
+                    <Crown size={16} /> {object.owner === "SYSTEM" ? "Colonize" : "Conquer"}
+                  </button>
+                </>
+              )}
             </>
           )}
         </footer>

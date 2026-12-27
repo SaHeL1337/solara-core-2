@@ -1,4 +1,5 @@
-import {miningOrder} from "../mining/mining.service";
+import { holdingPopulation, minimum } from "../conquest/progress";
+import { miningOrder } from "../mining/mining.service";
 import { isMode, modes } from "../scans/rules";
 import { spec } from "../rifts/rules";
 import { lockRift } from "../rifts/events";
@@ -15,8 +16,10 @@ export class FleetService {
     missionType: MissionType,
     ships: Record<string, number>,
     scanMode: unknown = "STANDARD",
+    expectedSiege?: string | null,
   ) {
     return await (prisma as any).$transaction(async (tx: any) => {
+      await tx.$queryRaw`SELECT id FROM "Planet" WHERE id=${originId} FOR UPDATE`;
       // 1. Validate origin (must be a planet owned by user)
       const originPlanet = await tx.planet.findFirst({
         where: { id: originId, ownerId: userId },
@@ -45,8 +48,10 @@ export class FleetService {
         throw new Error("Stars cannot receive fleet missions");
       }
 
-      if((missionType==="MINE")!==(targetObject.type==="ASTEROID"))throw new Error("Mining missions require an asteroid.");
-      const {expiresAt,...mining}=missionType==="MINE"?await miningOrder(tx,targetId,userId,ships):{expiresAt:null};
+      if ((missionType === "MINE") !== (targetObject.type === "ASTEROID"))
+        throw new Error("Mining missions require an asteroid.");
+      const { expiresAt, ...mining } =
+        missionType === "MINE" ? await miningOrder(tx, targetId, userId, ships) : { expiresAt: null };
       let scanSeconds = 0;
       if (missionType === "SCAN") {
         if (!targetObject.planet || targetObject.planet.ownerId === userId)
@@ -63,7 +68,7 @@ export class FleetService {
         await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId} FOR UPDATE`;
         if (
           await tx.fleetMovement.findFirst({
-            where: { userId, targetId, missionType: "SCAN", status:{in:["EN_ROUTE","OPERATING"]} },
+            where: { userId, targetId, missionType: "SCAN", status: { in: ["EN_ROUTE", "OPERATING"] } },
           })
         )
           throw new Error("A scan of this planet is already in progress.");
@@ -81,42 +86,43 @@ export class FleetService {
         )
           throw new Error("Send military ships with attack strength.");
       }
-      // 2b. Validate CONQUER mission requirements
-      if (missionType === MissionType.CONQUER) {
-        if (targetObject.type !== SpaceObjectType.PLANET) {
-          throw new Error("Conquest missions can only target planets");
+      const owner = targetObject.planet?.ownerId;
+      const siege = targetObject.conquest;
+      if (originId === targetId) throw new Error("Choose another launch planet.");
+      const units = Object.entries(ships)
+        .filter(([, n]) => n > 0)
+        .map(([type, count]) => ({ type, count }));
+      if (Object.values(ships).some((n) => !Number.isSafeInteger(n) || n < 0))
+        throw new Error("Invalid ship quantity.");
+      if (["ATTACK", "CONQUER", "HOLD", "SUPPORT"].includes(missionType) && !targetObject.wormhole) {
+        if (!owner) throw new Error("Choose a planet.");
+        if (expectedSiege !== undefined && expectedSiege !== (siege?.id ?? null))
+          throw new Error("Siege changed. Refresh your orders.");
+        if (missionType === "SUPPORT") {
+          if (!siege && owner !== userId) throw new Error("Only your own planets can be guarded.");
+          if (
+            siege &&
+            (siege.initiatorId === userId ||
+              (await tx.fleetMovement.count({ where: { targetId, userId, status: "HOLDING" } })))
+          )
+            throw new Error("You are fighting for the attacker.");
+        } else {
+          if (owner === userId) throw new Error("Use defense to help your own planet.");
+          if ((missionType === "HOLD") !== !!siege)
+            throw new Error("Only reinforce or break an active siege.");
         }
-        // Can't conquer own planet
-        if (targetObject.planet && targetObject.planet.ownerId === userId) {
-          throw new Error("You cannot conquer your own planet");
-        }
-        if (targetObject.type === SpaceObjectType.PLANET) {
-          const hasColonyShip = Object.entries(ships).some(
-            ([type, qty]) => type === "COLONY_SHIP" && (qty as number) > 0,
-          );
-          if (!hasColonyShip) {
-            throw new Error("Conquest missions on planets require at least one Colony Ship");
-          }
-        }
-      }
-
-      // 2c. Validate HOLD mission
-      if (missionType === MissionType.HOLD) {
         if (
-          targetObject.type !== SpaceObjectType.PLANET &&
-          targetObject.type !== SpaceObjectType.WORMHOLE
-        ) {
-          throw new Error("Hold missions can only target planets or wormholes");
-        }
-        if (targetObject.wormhole && targetObject.wormhole.isClosed) {
-          throw new Error("This wormhole is already closed");
-        }
-      }
-
-      // 2d. Validate ATTACK mission
-      if (missionType === MissionType.ATTACK) {
-        if (targetObject.type !== SpaceObjectType.PLANET) {
-          throw new Error("Attack missions can only target planets");
+          missionType !== "ATTACK" &&
+          units.some(
+            (s) =>
+              !(spec(s.type)?.offense > 0) && !(missionType === "CONQUER" && s.type === "COLONY_SHIP"),
+          )
+        )
+          throw new Error("Choose military ships only.");
+        if (missionType === "CONQUER") {
+          if (ships.COLONY_SHIP !== 1) throw new Error("Send exactly one Colony Ship.");
+          if (owner !== "SYSTEM" && holdingPopulation([{ ships: units }]) < minimum)
+            throw new Error("Send at least 10 military strength.");
         }
       }
 
@@ -164,7 +170,8 @@ export class FleetService {
       const startTime = new Date();
       const arrivalTime = new Date(startTime.getTime() + (travelTimeSec + scanSeconds) * 1000);
 
-      if(expiresAt&&arrivalTime>=expiresAt)throw new Error("The belt disperses before you arrive.");
+      if (expiresAt && arrivalTime >= expiresAt)
+        throw new Error("The belt disperses before you arrive.");
       // 5. Create FleetMovement
       const movement = await (tx as any).fleetMovement.create({
         data: {
@@ -174,8 +181,14 @@ export class FleetService {
           targetX: targetObject.x,
           targetY: targetObject.y,
           missionType,
+          siegeId: siege?.id,
+          targetOwner: owner,
           ...mining,
-          operateAt:scanSeconds?new Date(+arrivalTime-scanSeconds*1000):missionType==="MINE"?arrivalTime:null,
+          operateAt: scanSeconds
+            ? new Date(+arrivalTime - scanSeconds * 1000)
+            : missionType === "MINE"
+              ? arrivalTime
+              : null,
           scanSeconds,
           scanMode: scanSeconds ? scanMode : null,
           status: FleetMovementStatus.EN_ROUTE,
@@ -196,12 +209,34 @@ export class FleetService {
     });
   }
 
+  async incoming(userId: string) {
+    return prisma.fleetMovement.findMany({
+      where: {
+        targetOwner: userId,
+        target: { planet: { ownerId: userId } },
+        status: "EN_ROUTE",
+        missionType: { in: ["ATTACK", "CONQUER"] },
+      },
+      select: {
+        id: true,
+        arrivalTime: true,
+        missionType: true,
+        target: { select: { id: true, name: true, x: true, y: true } },
+      },
+      orderBy: { arrivalTime: "asc" },
+    });
+  }
   async getMovementsForUser(userId: string) {
     return await (prisma as any).fleetMovement.findMany({
       where: {
         userId,
         status: {
-          in: [FleetMovementStatus.EN_ROUTE, FleetMovementStatus.RETURNING, FleetMovementStatus.OPERATING,FleetMovementStatus.HOLDING],
+          in: [
+            FleetMovementStatus.EN_ROUTE,
+            FleetMovementStatus.RETURNING,
+            FleetMovementStatus.OPERATING,
+            FleetMovementStatus.HOLDING,
+          ],
         },
       },
       include: {

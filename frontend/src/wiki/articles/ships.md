@@ -4,13 +4,13 @@ The selected planet pays for ships and receives them when construction finishes.
 
 ## Utility ships
 
-A Deep Space Excavator mines 1,250 units per minute and holds 5,000. A basic Miner carries up to 1,000 units of [asteroid cargo](mining.md). Scanner Probes gather [intelligence](scanning.md). A Colony Ship starts a [conquest](conquest.md) if it survives the opening battle. None of these ships contributes attack strength to a wormhole.
+A Deep Space Excavator mines 1,250 units per minute and holds 5,000. A basic Miner carries up to 1,000 units of [asteroid cargo](mining.md). Scanner Probes gather [intelligence](scanning.md). A Colony Ship starts a [conquest](conquest.md) after winning the opening battle. None of these ships contributes attack strength to a wormhole.
 
 ## Warships
 
 Fighters and Sentinels are available across classes. Commanders can build Battleships. Bastions can build Bulwarks and Dreadnoughts. The Shipyard shows each hull’s attack, defenses, speed and cargo capacity.
 
-A Fighter has 60 attack and costs 1 population. A Battleship has 300 attack and costs 4 population. Five Fighters and one Battleship supply equal [rift strength](wormholes.md#closing-a-rift), but the Fighters contribute more siege population.
+A Fighter has 60 attack and costs 1 population. A Battleship has 300 attack and costs 4 population. Five Fighters and one Battleship supply equal [rift strength](wormholes.md#closing-a-rift), but the Fighters contribute more occupation strength.
 
 ## Mixed fleets
 

@@ -1,23 +1,34 @@
 # Planetary conquest
 
-A successful siege transfers the planet to the commander who started it. Other commanders can reinforce the siege, but they do not gain ownership.
+Select a planet on the map. **Colonize** settles an uninhabited world. **Conquer** takes a rival’s planet. Only the commander who sends the Colony Ship gains ownership.
 
 ## Starting a siege
 
-The Conquer fleet needs at least one Colony Ship to survive the opening battle. One is consumed when the siege starts. Bring additional ships to supply population after that cost.
+Send exactly one Colony Ship. It stays behind your warships during the [opening battle](combat.md). Victory consumes it to establish a foothold. Defeat destroys the entire fleet. Withdrawing later does not refund it.
+
+Even an uninhabited world can have defenders. [Scan](scanning.md) for a garrison first. **Suggest fleet** keeps at least one fifth of each warship class home. Estimates use your last known garrison. New arrivals and temporary guards can surprise you.
+
+An uninhabited planet needs just one uncontested five-minute update. A lone Colony Ship works on an empty world. Another commander can still interrupt settlement.
 
 ## Progress
 
-A siege needs **100 points**. Every five minutes, the game totals the population cost of all ships holding over the planet. With at least 10 population, each 10 population earns 1 point per minute.
+Against a player, bring at least **10 occupation strength**. Only warships count, according to their housing cost. A Fighter contributes 1 and a Battleship 4. Every five minutes, Planetary Defense fires first, then surviving strength determines progress.
 
-For example, 40 population earns 20 points per five-minute update. From zero, that takes 25 minutes if the fleet stays intact.
+- 10–24 strength takes 120 minutes at a steady rate.
+- 25–49 takes 90 minutes.
+- 50–99 takes 60 minutes.
+- 100 or more takes 30 minutes.
 
-Below 10 population, progress falls by 5 points per update. A siege at zero survives until it drops below zero.
+A commander’s last planet takes twice as long. Below 10 strength, control falls by 5 percentage points each update. Below zero, the siege collapses. The siege screen forecasts future volleys and assumes no new arrivals.
 
 ## Defending
 
-**Hold missions help the attacker**, even when sent by the planet’s owner. Planetary Defense lets the owner fire once every five minutes. Each building level deals up to 10 population worth of damage to holding ships. Knock the force below 10 population to reverse progress.
+Before an attack, send a **Guard** from another planet you own. It fights alongside the local garrison for 30 minutes after arrival. Each level of Planetary Defense destroys up to 10 strength of occupying warships every five minutes, smallest ships first.
+
+During a siege the shipyard pauses. Choose **Break siege** to send warships from another planet. Share the siege link so other commanders can choose **Support defender**. Relief fights only the occupiers and never loots. Victory ends the siege immediately and the shipyard resumes. A failed attempt can still weaken the occupiers.
 
 ## Transfer
 
-The planet keeps its type and appearance. Outbound and returning fleets based on the captured planet are destroyed. The fleets holding over the target are sent home.
+**Reinforce** sends warships to help the attacker. Supporters can withdraw. The leader can end the entire siege. All surviving visitors return to their own planets.
+
+Ships always use housing at their origin. Losses free that housing. When a planet falls, every ship based there is destroyed, even on a mission, and unfinished ship orders are canceled. The planet retains its appearance, buildings and stockpiles.

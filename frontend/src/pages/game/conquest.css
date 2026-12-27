@@ -180,3 +180,10 @@
     width: 100%;
   }
 }
+.conquest .siege-action .control {
+  max-width: 100%;
+}
+.siege-action > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

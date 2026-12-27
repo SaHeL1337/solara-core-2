@@ -41,7 +41,7 @@ export class ConquestController {
     }
   }
 
-  async fireDefense(req: Request, res: Response) {
+  async withdraw(req: Request, res: Response) {
     try {
       const userId = (req as any).auth?.userId;
       if (!userId) {
@@ -53,13 +53,13 @@ export class ConquestController {
         return res.status(400).json({ error: "Missing spaceObjectId parameter" });
       }
 
-      const result = await conquestService.fireDefense(userId, spaceObjectId);
+      const result = await conquestService.withdraw(userId, spaceObjectId, req.body.siegeId);
       res.json({
-        message: "Orbital defense fired successfully",
-        data: result
+        message: "Withdrawal ordered",
+        data: result,
       });
     } catch (error: any) {
-      console.error("Failed to fire orbital defense:", error);
+      console.error("Failed to withdraw:", error);
       res.status(400).json({ error: error.message });
     }
   }

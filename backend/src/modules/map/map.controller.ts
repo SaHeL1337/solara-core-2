@@ -1,4 +1,4 @@
-import {fieldInfo,visibleStock} from "../mining/mining.service";
+import { fieldInfo, visibleStock } from "../mining/mining.service";
 import { forecast, isMode, modes } from "../scans/rules";
 import { overview } from "../rifts/overview";
 import { tiers } from "../rifts/rules";
@@ -72,11 +72,12 @@ export const getObjectsInBounds = async (req: Request, res: Response) => {
       const conquest = obj.conquest;
       const conquestData = conquest
         ? {
+            id: conquest.id,
+            initiatorId: conquest.initiatorId,
             isActive: conquest.isActive,
             progress: conquestPercent(conquest.conquestPoints, conquest.conquestPointsRequired),
             conquestPoints: conquest.conquestPoints,
             conquestPointsRequired: conquest.conquestPointsRequired,
-            initiatorId: conquest.initiatorId,
           }
         : undefined;
 
@@ -114,8 +115,14 @@ export const getObjectsInBounds = async (req: Request, res: Response) => {
         size: mappedType === "planet" ? 1.5 : 1,
         planetType: obj.planet?.planetType,
         owner: obj.planet?.ownerId,
+        npc: obj.planet?.owner.isNpc
+          ? { name: obj.planet.owner.displayName, planets: obj.planet.owner._count.planets }
+          : undefined,
         ...(mappedType === "asteroid"
-          ? {...visibleStock(obj,obj.asteroid),field:obj.asteroid?fieldInfo(obj.asteroid,obj,obj.incomingFleets):undefined}
+          ? {
+              ...visibleStock(obj, obj.asteroid),
+              field: obj.asteroid ? fieldInfo(obj.asteroid, obj, obj.incomingFleets) : undefined,
+            }
           : {}),
         scanStatus,
         conquest: conquestData,
@@ -166,6 +173,8 @@ export const getTargetInfo = async (req: Request, res: Response) => {
     const conquest = (obj as any).conquest;
     const conquestData = conquest
       ? {
+          id: conquest.id,
+          initiatorId: conquest.initiatorId,
           isActive: conquest.isActive,
           progress: conquestPercent(conquest.conquestPoints, conquest.conquestPointsRequired),
         }
@@ -187,10 +196,11 @@ export const getTargetInfo = async (req: Request, res: Response) => {
       size: mappedType === "planet" ? 1.5 : 1,
       planetType: obj.planet?.planetType,
       owner: obj.planet?.ownerId,
+      npc: obj.planet?.owner.isNpc
+        ? { name: obj.planet.owner.displayName, planets: obj.planet.owner._count.planets }
+        : undefined,
       distance: Number(distance.toFixed(2)),
-      ...(mappedType === "asteroid"
-        ? visibleStock(obj,obj.asteroid)
-        : {}),
+      ...(mappedType === "asteroid" ? visibleStock(obj, obj.asteroid) : {}),
       conquest: conquestData,
       wormhole: wormholeData,
     };
@@ -236,6 +246,7 @@ export const getSpaceObjectReport = async (req: Request, res: Response) => {
     const report = await mapService.getSpaceObjectReport(userId, id);
     return res.status(200).json({
       message: "Report fetched successfully",
+      lastStand: req.query.plan === "conquest" ? await mapService.lastPlanet(id) : undefined,
       data: req.query.mode ? undefined : report,
       modes,
       forecast:

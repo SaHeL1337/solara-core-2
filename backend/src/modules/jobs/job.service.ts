@@ -1,18 +1,14 @@
-import {advanceMining,deliver} from "../mining/mining.service";
-import {resolveScan} from "../scans/scan.service";
-import {lockRift} from "../rifts/events";
-import { conquestChange, holdingPopulation } from "../conquest/progress";
-import {
-  QueueStatus,
-  FleetMovementStatus,
-  MissionType,
-  SpaceObjectType,
-} from "../../generated/prisma";
+import { advanceMining, deliver } from "../mining/mining.service";
+import { resolveScan } from "../scans/scan.service";
+import { lockRift } from "../rifts/events";
+import { closeSiege, release, notice, history, sendHome } from "../conquest/siege";
+import { interval, targets, volley, conquestChange, holdingPopulation } from "../conquest/progress";
+import { QueueStatus, FleetMovementStatus, MissionType, SpaceObjectType } from "../../generated/prisma";
 import { prisma } from "../../lib/prisma";
 import { getBuildingConfig } from "../buildings/buildings.config.service";
 
 import { getBuildingLevel } from "../buildings/buildings.service";
-import { createMessage } from "../messages/messages.service";
+
 import { MessageCategory } from "../../generated/prisma";
 import { ResourceService } from "../resources/resourc.service";
 import gameConfig from "../../config/game.json";
@@ -101,12 +97,14 @@ export class JobService {
   private async checkShipQueueProgress(queueId: string) {
     try {
       await prisma.$transaction(async (tx: any) => {
+        await tx.$queryRaw`SELECT id FROM "Planet" WHERE id=(SELECT "planetId" FROM "ShipQueue" WHERE id=${queueId}) FOR UPDATE`;
         const queueItem = await tx.shipQueue.findUnique({
           where: { id: queueId },
         });
 
         if (
           !queueItem ||
+          queueItem.pausedAt ||
           queueItem.status !== QueueStatus.BUILDING ||
           !queueItem.startedAt
         ) {
@@ -122,10 +120,7 @@ export class JobService {
           // Calculate how many ships finished (in case of long intervals)
           const shipsFinished = Math.floor(elapsedSec / queueItem.durationSec);
 
-          let actualFinished = Math.min(
-            shipsFinished,
-            queueItem.quantity - queueItem.completedCount,
-          );
+          let actualFinished = Math.min(shipsFinished, queueItem.quantity - queueItem.completedCount);
           if (actualFinished <= 0) return;
 
           // 1. Upsert PlanetShip
@@ -204,15 +199,24 @@ export class JobService {
 
   async processFleetMovements() {
     try {
-      const now=new Date();
-      await prisma.fleetMovement.updateMany({where:{missionType:"SCAN",status:"EN_ROUTE",operateAt:{lte:now}},data:{status:"OPERATING"}});
+      const now = new Date();
+      await prisma.fleetMovement.updateMany({
+        where: { missionType: "SCAN", status: "EN_ROUTE", operateAt: { lte: now } },
+        data: { status: "OPERATING" },
+      });
       await advanceMining(now);
+      for (const guard of await prisma.fleetMovement.findMany({
+        where: { status: "HOLDING", guardUntil: { lte: now } },
+        include: { ships: true },
+      }))
+        await sendHome(prisma, guard);
       const arrivingFleets = await (prisma as any).fleetMovement.findMany({
         where: {
-          status:{in:["EN_ROUTE","OPERATING"]},
-          OR:[{missionType:{not:"MINE"}},{targetId:null}],
-          arrivalTime:{lte:now},
+          status: { in: ["EN_ROUTE", "OPERATING"] },
+          OR: [{ missionType: { not: "MINE" } }, { targetId: null }],
+          arrivalTime: { lte: now },
         },
+        orderBy: [{ arrivalTime: "asc" }, { startTime: "asc" }],
         include: { ships: true, origin: true, target: true },
       });
 
@@ -295,11 +299,7 @@ export class JobService {
 
         // 5. Update Storage Capacity if STORAGE
         if (queueItem.buildingType === "STORAGE") {
-          const config = getBuildingConfig(
-            "STORAGE",
-            queueItem.targetLevel - 1,
-            queueItem.targetLevel,
-          );
+          const config = getBuildingConfig("STORAGE", queueItem.targetLevel - 1, queueItem.targetLevel);
           const capacityIncrease = config.productionIncrease || 0;
           if (capacityIncrease > 0) {
             await tx.planet.update({
@@ -318,20 +318,33 @@ export class JobService {
   }
 
   private async handleFleetArrivalAtTarget(fleet: any) {
-    console.log(
-      `Fleet ${fleet.id} arrived at target ${fleet.targetId} (Mission: ${fleet.missionType})`,
-    );
+    console.log(`Fleet ${fleet.id} arrived at target ${fleet.targetId} (Mission: ${fleet.missionType})`);
 
     await prisma.$transaction(async (tx: any) => {
       const { id, missionType, targetId, ships } = fleet;
 
-      if(fleet.target?.type===SpaceObjectType.WORMHOLE && targetId){
-        const rift=await lockRift(tx,targetId);
+      if (fleet.target?.type === "PLANET" && missionType !== "SCAN") {
+        await tx.$queryRaw`SELECT id FROM "Planet" WHERE id=${targetId} FOR UPDATE`;
+        const claimed = await tx.fleetMovement.updateMany({
+          where: { id, status: "EN_ROUTE" },
+          data: { status: "OPERATING" },
+        });
+        if (!claimed.count) return;
+      }
+      if (fleet.target?.type === SpaceObjectType.WORMHOLE && targetId) {
+        const rift = await lockRift(tx, targetId);
         // A closure or withdrawal may have recalled this fleet since the worker queried it.
-        await tx.fleetMovement.updateMany({where:{id,status:FleetMovementStatus.EN_ROUTE},data:
-          rift && !rift.isClosed && missionType===MissionType.HOLD
-            ? {status:FleetMovementStatus.HOLDING}
-            : {status:FleetMovementStatus.RETURNING,returnArrivalTime:new Date(Date.now()+fleet.arrivalTime.getTime()-fleet.startTime.getTime())}
+        await tx.fleetMovement.updateMany({
+          where: { id, status: FleetMovementStatus.EN_ROUTE },
+          data:
+            rift && !rift.isClosed && missionType === MissionType.HOLD
+              ? { status: FleetMovementStatus.HOLDING }
+              : {
+                  status: FleetMovementStatus.RETURNING,
+                  returnArrivalTime: new Date(
+                    Date.now() + fleet.arrivalTime.getTime() - fleet.startTime.getTime(),
+                  ),
+                },
         });
         return;
       }
@@ -339,13 +352,9 @@ export class JobService {
       if (missionType === MissionType.MINE) {
         // Only orphaned expeditions reach this path. Return their ships normally.
       } else if (missionType === MissionType.SCAN) {
-        if(!await resolveScan(tx,id))return;
-      } else if (missionType === MissionType.CONQUER) {
-        await this.handleConquerArrival(tx, fleet);
-      } else if (missionType === MissionType.HOLD) {
-        await this.handleHoldArrival(tx, fleet);
-      } else if (missionType === MissionType.ATTACK) {
-        await this.handleAttackArrival(tx, fleet);
+        if (!(await resolveScan(tx, id))) return;
+      } else if (["CONQUER", "HOLD", "ATTACK", "SUPPORT"].includes(missionType)) {
+        await this.planetArrival(tx, fleet);
       }
 
       // For HOLD and CONQUER (successful), the fleet stays as HOLDING — skip the return logic
@@ -368,8 +377,8 @@ export class JobService {
         });
       } else {
         const travelDuration =
-          fleet.arrivalTime.getTime() - fleet.startTime.getTime() - (fleet.scanSeconds??0)*1000;
-        const returnArrivalTime = new Date(Date.now() + Math.max(0,travelDuration));
+          fleet.arrivalTime.getTime() - fleet.startTime.getTime() - (fleet.scanSeconds ?? 0) * 1000;
+        const returnArrivalTime = new Date(Date.now() + Math.max(0, travelDuration));
 
         await tx.fleetMovement.update({
           where: { id },
@@ -382,506 +391,162 @@ export class JobService {
     });
   }
 
-  /**
-   * Handle CONQUER mission arrival:
-   * 1. Combat (50/50) against garrison
-   * 2. If won: consume colony ship (planet), start conquest, fleet → HOLDING
-   * 3. If lost: fleet returns home
-   */
-  private async handleConquerArrival(tx: any, fleet: any) {
-    const { id, targetId, ships, userId } = fleet;
-
-    if (!targetId) {
-      console.log(`  Conquest mission ${id} target was destroyed before arrival.`);
-      await createMessage({
-        recipientId: userId,
-        title: "Conquest Mission: Target Lost",
-        body: JSON.stringify({
-          type: "CONQUER_FAIL",
-          message: "Your fleet arrived at the coordinates, but the target was no longer there.",
-          targetX: fleet.targetX,
-          targetY: fleet.targetY,
-        }),
-        category: MessageCategory.CONQUEST,
-        tags: ["conquest", "system"],
-      });
-      return;
-    }
-
+  private async planetArrival(tx: any, fleet: any) {
+    const { id, userId, targetId, missionType } = fleet;
+    if (!targetId) return;
     const target = await tx.spaceObject.findUnique({
       where: { id: targetId },
       include: {
-        planet: { include: { owner: true, ships: true } },
-        wormhole: true,
-        conquest: true,
-      },
-    });
-
-    if (!target) return;
-
-    console.log(`  Executing CONQUER mission at ${target.name}`);
-
-    const targetConquest = target.conquest;
-    const isAlreadyConquering = targetConquest && targetConquest.isActive;
-
-    if (isAlreadyConquering) {
-      if (target.type === SpaceObjectType.WORMHOLE) {
-        // Wormhole: switch to HOLDING directly, no combat needed
-        console.log(`  Wormhole conquest already in progress. Converting fleet ${id} to HOLDING.`);
-        await tx.fleetMovement.update({
-          where: { id },
-          data: { status: FleetMovementStatus.HOLDING },
-        });
-
-        await createMessage({
-          recipientId: userId,
-          title: `Fleet Holding: ${target.name}`,
-          body: JSON.stringify({
-            type: "FLEET_HOLDING",
-            targetName: target.name,
-            spaceObjectId: targetId,
-            targetX: target.x,
-            targetY: target.y,
-          }),
-          category: MessageCategory.CONQUEST,
-          tags: ["conquest", "holding"],
-        });
-        return;
-      } else if (target.type === SpaceObjectType.PLANET) {
-        // Planet: check if it's the same initiator
-        if (targetConquest.initiatorId === userId) {
-          console.log(`  Planet conquest already in progress by same user. Converting fleet ${id} to HOLDING.`);
-          await tx.fleetMovement.update({
-            where: { id },
-            data: { status: FleetMovementStatus.HOLDING },
-          });
-
-          await createMessage({
-            recipientId: userId,
-            title: `Fleet Holding: ${target.name}`,
-            body: JSON.stringify({
-              type: "FLEET_HOLDING",
-              targetName: target.name,
-              spaceObjectId: targetId,
-              targetX: target.x,
-              targetY: target.y,
-            }),
-            category: MessageCategory.CONQUEST,
-            tags: ["conquest", "holding"],
-          });
-          return;
-        }
-      }
-    }
-
-    // Gather defender ships (garrison on planet + any holding fleets)
-    const garrisonShips: { type: string; count: number }[] = (target.planet?.ships || [])
-      .filter((s: any) => s.count > 0)
-      .map((s: any) => ({ type: s.type, count: s.count }));
-
-    const holdingFleets = await tx.fleetMovement.findMany({
-      where: { targetId, status: FleetMovementStatus.HOLDING },
-      include: { ships: true },
-    });
-
-    const holdingShips: { type: string; count: number }[] = [];
-    holdingFleets.forEach((hf: any) => {
-      hf.ships.forEach((s: any) => {
-        if (s.count > 0) {
-          holdingShips.push({ type: s.type, count: s.count });
-        }
-      });
-    });
-
-    const defenderShips = [...garrisonShips, ...holdingShips];
-    const attackerShips = (ships || []).map((s: any) => ({ type: s.type, count: s.count }));
-
-    // Combat resolution
-    let combatWon = true;
-    let combatResult: any = null;
-
-    if (defenderShips.length > 0) {
-      combatResult = this.resolveTribalWarsCombat(attackerShips, defenderShips);
-      combatWon = combatResult.attackerWon;
-
-      // Update attacker fleet ships
-      for (const [sType, remCount] of Object.entries(combatResult.attackerRemaining)) {
-        await tx.fleetShip.updateMany({
-          where: { fleetMovementId: id, type: sType },
-          data: { count: remCount as number },
-        });
-      }
-
-      // Update defender garrison ships if planet
-      if (target.planet) {
-        for (const [sType, remCount] of Object.entries(combatResult.defenderRemaining)) {
-          const existing = await tx.planetShip.findUnique({
-            where: { planetId_type: { planetId: target.planet.id, type: sType } }
-          });
-          if (existing) {
-            await tx.planetShip.update({
-              where: { id: existing.id },
-              data: { count: remCount as number }
-            });
-          }
-        }
-      }
-    }
-
-    if (!combatWon) {
-      console.log(`  Combat lost at ${target.name}. Fleet retreating.`);
-      await createMessage({
-        recipientId: userId,
-        title: `Conquest Defeated: ${target.name}`,
-        body: JSON.stringify({
-          type: "CONQUER_FAIL",
-          message: `Your fleet was defeated at ${target.name}. (Attack: ${combatResult?.totalAttackerOffense || 0} vs Def: ${combatResult?.totalDefenderDefense || 0})`,
-          targetName: target.name,
-          targetX: target.x,
-          targetY: target.y,
-          combat: combatResult,
-        }),
-        category: MessageCategory.CONQUEST,
-        tags: ["conquest", "failed"],
-      });
-      return; // Fleet will be set to RETURNING by the caller
-    }
-
-    // === ATTACKER WON ===
-    console.log(`  Combat won at ${target.name}. Starting conquest.`);
-
-    // If there was an existing planet conquest by a different player, delete it and return their holding fleets
-    if (target.type === SpaceObjectType.PLANET && targetConquest && targetConquest.isActive) {
-      console.log(`  Overturning existing conquest on planet ${target.name} (initiator: ${targetConquest.initiatorId})`);
-      
-      // Delete old conquest record
-      await tx.conquest.delete({
-        where: { id: targetConquest.id },
-      });
-
-      // Send other player's holding fleets returning home
-      const otherHoldingFleets = await tx.fleetMovement.findMany({
-        where: {
-          targetId,
-          status: FleetMovementStatus.HOLDING,
-          userId: { not: userId },
-        },
-      });
-
-      for (const oldFleet of otherHoldingFleets) {
-        const travelDuration = oldFleet.arrivalTime.getTime() - oldFleet.startTime.getTime();
-        const returnArrivalTime = new Date(Date.now() + travelDuration);
-        await tx.fleetMovement.update({
-          where: { id: oldFleet.id },
-          data: {
-            status: FleetMovementStatus.RETURNING,
-            returnArrivalTime,
-          },
-        });
-
-        await createMessage({
-          recipientId: oldFleet.userId,
-          title: `Siege Overturned: ${target.name}`,
-          body: JSON.stringify({
-            type: "CONQUEST_BROKEN",
-            message: `Another player (${userId.slice(0, 5)}) has won a combat at ${target.name} and initiated their own conquest. Your holding fleet has been recalled and is returning home.`,
-            targetName: target.name,
-            targetX: target.x,
-            targetY: target.y,
-          }),
-          category: MessageCategory.CONQUEST,
-          tags: ["conquest", "broken"],
-        });
-      }
-    }
-
-    // Destroy garrison ships on the planet
-    if (target.planet) {
-      await tx.planetShip.deleteMany({
-        where: { planetId: target.planet.id },
-      });
-      console.log(`  Garrison ships destroyed at ${target.name}`);
-    }
-
-    // Check colony ship survival and consume colony ship (for planet conquests only)
-    if (target.type === SpaceObjectType.PLANET) {
-      let colonyShipCount = 0;
-      if (combatResult) {
-        colonyShipCount = combatResult.attackerRemaining["COLONY_SHIP"] || 0;
-      } else {
-        const colonyShipRecord = (ships || []).find((s: any) => s.type === "COLONY_SHIP");
-        colonyShipCount = colonyShipRecord ? colonyShipRecord.count : 0;
-      }
-
-      if (colonyShipCount < 1) {
-        console.log(`  Combat won at ${target.name}, but no Colony Ship survived. Conquest cannot start.`);
-        await createMessage({
-          recipientId: userId,
-          title: `Conquest Failed: No Colony Ship`,
-          body: JSON.stringify({
-            type: "CONQUER_FAIL",
-            message: `Attack was successful at ${target.name}, but no Colony Ships survived the battle. Conquest could not be started.`,
-            targetName: target.name,
-            targetX: target.x,
-            targetY: target.y,
-            combat: combatResult,
-          }),
-          category: MessageCategory.CONQUEST,
-          tags: ["conquest", "failed"],
-        });
-        return; // Caller turns fleet around to return home
-      }
-
-      const conquestCfg = (gameConfig as any).conquest;
-      if (conquestCfg.colonyShipConsumed) {
-        const colonyFleetShip = await tx.fleetShip.findFirst({
-          where: { fleetMovementId: id, type: "COLONY_SHIP" },
-        });
-        if (colonyFleetShip) {
-          await tx.fleetShip.update({
-            where: { id: colonyFleetShip.id },
-            data: { count: Math.max(0, colonyShipCount - 1) },
-          });
-          console.log(`  1 Colony ship consumed.`);
-        }
-      }
-    }
-
-    // Calculate conquest points required
-    const conquestConfig = (gameConfig as any).conquest;
-    let pointsRequired = conquestConfig.conquestPointsRequired;
-    if (target.type === SpaceObjectType.WORMHOLE && target.wormhole) {
-      pointsRequired = target.wormhole.threatLevel * conquestConfig.conquestPointsRequired * (conquestConfig.wormholeConquestPointsMultiplier || 1);
-    }
-
-    // Create or update conquest record
-    const existingConquest = await tx.conquest.findUnique({
-      where: { spaceObjectId: targetId },
-    });
-
-    if (existingConquest) {
-      await tx.conquest.update({
-        where: { id: existingConquest.id },
-        data: {
-          initiatorId: userId,
-          conquestPoints: 0,
-          conquestPointsRequired: pointsRequired,
-          lastTickAt: new Date(),
-          startedAt: new Date(),
-          isActive: true,
-        },
-      });
-    } else {
-      await tx.conquest.create({
-        data: {
-          spaceObjectId: targetId,
-          initiatorId: userId,
-          conquestPoints: 0,
-          conquestPointsRequired: pointsRequired,
-          lastTickAt: new Date(),
-          startedAt: new Date(),
-          isActive: true,
-        },
-      });
-    }
-
-    // Set fleet to HOLDING
-    await tx.fleetMovement.update({
-      where: { id },
-      data: { status: FleetMovementStatus.HOLDING },
-    });
-
-    // Destroy defender's ship queue (if planet)
-    if (target.planet) {
-      const deletedQueues = await tx.shipQueue.deleteMany({
-        where: {
-          planetId: target.planet.id,
-          status: { in: [QueueStatus.PENDING, QueueStatus.BUILDING] },
-        },
-      });
-      if (deletedQueues.count > 0) {
-        console.log(`  Destroyed ${deletedQueues.count} ship queue items for defender.`);
-      }
-    }
-
-    // Send messages
-    await createMessage({
-      recipientId: userId,
-      title: `Conquest Initiated: ${target.name}`,
-      body: JSON.stringify({
-        type: "CONQUEST_STARTED",
-        message: `Attack successful, conquest has been started! Required conquest points: ${pointsRequired}.`,
-        targetName: target.name,
-        spaceObjectId: targetId,
-        pointsRequired,
-        targetX: target.x,
-        targetY: target.y,
-      }),
-      category: MessageCategory.CONQUEST,
-      tags: ["conquest", "started"],
-    });
-
-    // Notify defender (if owned planet, not SYSTEM)
-    if (target.planet && target.planet.ownerId !== "SYSTEM") {
-      await createMessage({
-        recipientId: target.planet.ownerId,
-        title: `Planet Under Siege: ${target.name}`,
-        body: JSON.stringify({
-          type: "PLANET_UNDER_SIEGE",
-          targetName: target.name,
-          spaceObjectId: targetId,
-          planetId: target.planet.id,
-          attackerId: userId,
-          targetX: target.x,
-          targetY: target.y,
-        }),
-        category: MessageCategory.CONQUEST,
-        tags: ["conquest", "siege"],
-      });
-    }
-  }
-
-  /**
-   * Handle HOLD mission arrival: fleet goes to HOLDING status
-   */
-  private async handleHoldArrival(tx: any, fleet: any) {
-    const { id, targetId, userId } = fleet;
-
-    if (!targetId) {
-      console.log(`  Hold mission ${id} target was destroyed before arrival.`);
-      return; // Will be set to RETURNING by caller
-    }
-
-    const target = await tx.spaceObject.findUnique({ where: { id: targetId } });
-    if (!target) return;
-
-    console.log(`  Fleet ${id} now holding at ${target.name}`);
-
-    await tx.fleetMovement.update({
-      where: { id },
-      data: { status: FleetMovementStatus.HOLDING },
-    });
-
-    await createMessage({
-      recipientId: userId,
-      title: `Fleet Holding: ${target.name}`,
-      body: JSON.stringify({
-        type: "FLEET_HOLDING",
-        targetName: target.name,
-        spaceObjectId: targetId,
-        targetX: target.x,
-        targetY: target.y,
-      }),
-      category: MessageCategory.SYSTEM,
-      tags: ["fleet", "holding"],
-    });
-  }
-
-  /**
-   * Handle ATTACK mission arrival:
-   * 1. Engage garrison + holding fleets in Tribal Wars combat
-   * 2. If attacker wins: plunder target resources up to fleet cargo capacity
-   * 3. Attach looted resources to returning fleet
-   * 4. Break active siege (if target was under conquest)
-   * 5. Send detailed combat reports to attacker, planet owner, and holding players
-   */
-  private async handleAttackArrival(tx: any, fleet: any) {
-    const { id, targetId, userId } = fleet;
-
-    if (!targetId) {
-      console.log(`  Attack mission ${id} target was destroyed before arrival.`);
-      return;
-    }
-
-    const target = await tx.spaceObject.findUnique({
-      where: { id: targetId },
-      include: {
-        planet: { include: { owner: true, ships: true } },
+        planet: { include: { ships: true } },
         conquest: { where: { isActive: true } },
+        incomingFleets: { where: { status: "HOLDING" }, include: { ships: true } },
       },
     });
-
-    if (!target) return;
-
-    console.log(`Executing ATTACK mission at ${target.name}`);
-
-    // 1. Gather all defender ships (planet garrison + holding fleets at target)
-    const garrisonShips: { type: string; count: number }[] = (target.planet?.ships || [])
-      .filter((s: any) => s.count > 0)
-      .map((s: any) => ({ type: s.type, count: s.count }));
-
-    const holdingFleets = await tx.fleetMovement.findMany({
-      where: { targetId, status: FleetMovementStatus.HOLDING },
-      include: { ships: true, user: true },
-    });
-
-    const holdingShips: { type: string; count: number }[] = [];
-    holdingFleets.forEach((hf: any) => {
-      hf.ships.forEach((s: any) => {
-        if (s.count > 0) {
-          holdingShips.push({ type: s.type, count: s.count });
-        }
-      });
-    });
-
-    const defenderShips = [...garrisonShips, ...holdingShips];
-    const attackerShips = (fleet.ships || []).map((s: any) => ({ type: s.type, count: s.count }));
-
-    // 2. Resolve Combat
-    let combatResult: any = null;
-    let attackerWon = true;
-
-    if (defenderShips.length > 0) {
-      combatResult = this.resolveTribalWarsCombat(attackerShips, defenderShips);
-      attackerWon = combatResult.attackerWon;
-
-      // Update attacker remaining ships
-      for (const [sType, remCount] of Object.entries(combatResult.attackerRemaining)) {
-        await tx.fleetShip.updateMany({
-          where: { fleetMovementId: id, type: sType },
-          data: { count: remCount as number },
-        });
-      }
-
-      // Update garrison remaining ships
-      if (target.planet) {
-        for (const [sType, remCount] of Object.entries(combatResult.defenderRemaining)) {
-          const existing = await tx.planetShip.findUnique({
-            where: { planetId_type: { planetId: target.planet.id, type: sType } }
-          });
-          if (existing) {
-            await tx.planetShip.update({
-              where: { id: existing.id },
-              data: { count: remCount as number }
-            });
-          }
-        }
-      }
-
-      // Update holding fleets remaining ships
-      for (const hf of holdingFleets) {
-        for (const s of hf.ships) {
-          const rem = Math.floor(s.count * (1 - combatResult.defenderLossRatio));
-          await tx.fleetShip.update({
-            where: { id: s.id },
-            data: { count: rem }
-          });
-        }
-      }
-    } else {
-      // Empty target = auto victory
-      combatResult = {
-        attackerWon: true,
-        attackerRemaining: attackerShips.reduce((acc: any, s: any) => ({ ...acc, [s.type]: s.count }), {}),
-        defenderRemaining: {},
-        totalAttackerOffense: attackerShips.reduce((acc: number, s: any) => acc + ((shipConfigJson as any)[s.type]?.offense || 0) * s.count, 0),
-        totalDefenderDefense: 0,
-        attackerLossRatio: 0,
-        defenderLossRatio: 1,
-      };
+    if (!target?.planet) return;
+    const p = target.planet,
+      c = target.conquest,
+      visitors = target.incomingFleets;
+    const own = p.ownerId === userId;
+    if (
+      (fleet.targetOwner && fleet.targetOwner !== p.ownerId) ||
+      fleet.siegeId !== (c?.id ?? null) ||
+      (own && missionType !== "SUPPORT") ||
+      (!own && !c && missionType === "SUPPORT") ||
+      (!c && missionType === "HOLD") ||
+      (c && missionType === "SUPPORT" && visitors.some((f: any) => f.userId === userId))
+    ) {
+      return notice(
+        tx,
+        userId,
+        target,
+        "Orders canceled. Situation changed before arrival. Returning home.",
+        { ended: true },
+      );
     }
-
-    // 3. Looting Resources if Attacker Won
+    if (missionType === "HOLD" || (!c && missionType === "SUPPORT")) {
+      await tx.fleetMovement.update({
+        where: { id },
+        data: { status: "HOLDING", guardUntil: c ? null : new Date(Date.now() + 1800000) },
+      });
+      if (c)
+        await tx.conquest.update({
+          where: { id: c.id },
+          data: {
+            history: history(c, "Reinforcements arrived · +" + holdingPopulation([fleet]) + " strength"),
+          },
+        });
+      else
+        await notice(
+          tx,
+          userId,
+          target,
+          "Guard on duty for 30 minutes. Survivors will return automatically.",
+          { ended: true },
+        );
+      return;
+    }
+    const relief = missionType === "SUPPORT";
+    const opening = missionType === "CONQUER";
+    const local = relief ? [] : p.ships.filter((s: any) => s.count > 0);
+    const defenders = [
+      ...local,
+      ...visitors.flatMap((f: any) => f.ships.filter((s: any) => s.count > 0)),
+    ];
+    const attackerShips = fleet.ships.map(({ type, count }: any) => ({ type, count }));
+    const combatResult = this.resolveTribalWarsCombat(attackerShips, defenders);
+    const attackerWon = !defenders.length || combatResult.attackerWon;
+    const before = defenders.map(({ type, count }: any) => ({ type, count }));
+    let losses = 0,
+      defLosses = 0;
+    for (const s of fleet.ships) {
+      const remaining =
+        attackerWon && !(opening && s.type === "COLONY_SHIP")
+          ? (combatResult.attackerRemaining[s.type] ?? 0)
+          : 0;
+      if (s.type !== "COLONY_SHIP") losses += s.count - remaining;
+      await release(tx, fleet.originId, s.type, s.count - remaining);
+      await tx.fleetShip.update({ where: { id: s.id }, data: { count: remaining } });
+      combatResult.attackerRemaining[s.type] = remaining;
+      s.count = remaining;
+    }
+    combatResult.defenderRemaining = {};
+    for (const s of defenders) {
+      const remaining = Math.floor(s.count * (1 - combatResult.defenderLossRatio));
+      const origin = s.planetId ?? visitors.find((v: any) => v.id === s.fleetMovementId)?.originId;
+      await release(tx, origin, s.type, s.count - remaining);
+      defLosses += s.count - remaining;
+      await (s.planetId ? tx.planetShip : tx.fleetShip).update({
+        where: { id: s.id },
+        data: { count: remaining },
+      });
+      s.count = remaining;
+      combatResult.defenderRemaining[s.type] = (combatResult.defenderRemaining[s.type] ?? 0) + remaining;
+    }
+    if (!relief) for (const v of visitors) if (!v.ships.some((s: any) => s.count)) await sendHome(tx, v);
+    if (relief) {
+      const message = attackerWon
+        ? "Siege broken. Survivors are returning."
+        : "Relief repelled. " + defLosses + " occupying ships destroyed.";
+      const updated = { ...c, losses: c.losses + defLosses };
+      if (attackerWon) await closeSiege(tx, updated, message);
+      else
+        await tx.conquest.update({
+          where: { id: c.id },
+          data: { history: history(c, message), losses: updated.losses },
+        });
+      if (!own || !attackerWon) await notice(tx, userId, target, message, { ended: attackerWon });
+      return;
+    }
+    if (opening) {
+      if (!attackerWon) {
+        for (const who of [userId, p.ownerId])
+          await notice(
+            tx,
+            who,
+            target,
+            "Invasion repelled. Colony Ship and escorts destroyed. " +
+              defLosses +
+              " defending ships lost.",
+            { ended: true },
+          );
+        return;
+      }
+      const colonizing = p.ownerId === "SYSTEM";
+      const lastStand = !colonizing && (await tx.planet.count({ where: { ownerId: p.ownerId } })) === 1;
+      await tx.conquest.deleteMany({ where: { spaceObjectId: targetId, isActive: false } });
+      const message =
+        (colonizing ? "Settlement started" : "Siege started") +
+        ". Colony Ship consumed. " +
+        losses +
+        " escorts lost. " +
+        defLosses +
+        " defenders lost.";
+      const siege = await tx.conquest.create({
+        data: {
+          spaceObjectId: targetId,
+          initiatorId: userId,
+          conquestPointsRequired: gameConfig.conquest.conquestPointsRequired,
+          lastStand,
+          losses,
+          history: history({ history: [] }, message),
+        },
+      });
+      await tx.fleetMovement.update({ where: { id }, data: { status: "HOLDING", siegeId: siege.id } });
+      await tx.shipQueue.updateMany({
+        where: { planetId: targetId, status: "BUILDING" },
+        data: { pausedAt: new Date() },
+      });
+      await notice(tx, userId, target, message);
+      await notice(
+        tx,
+        p.ownerId,
+        target,
+        "Planet under siege. Shipyard paused. Send relief or call for help.",
+      );
+      return;
+    }
+    const defenderShips = before,
+      holdingFleets = visitors;
     const lootedResources = { titanium: 0, silicate: 0, isotope: 0 };
 
     if (attackerWon) {
@@ -902,7 +567,9 @@ export class JobService {
 
         const currentTarget = await tx.spaceObject.findUnique({ where: { id: targetId } });
         if (currentTarget) {
-          const totalAvail = Math.floor(currentTarget.titanium + currentTarget.silicate + currentTarget.isotope);
+          const totalAvail = Math.floor(
+            currentTarget.titanium + currentTarget.silicate + currentTarget.isotope,
+          );
           const lootAmount = Math.min(remainingCapacity, totalAvail);
 
           if (totalAvail > 0 && lootAmount > 0) {
@@ -936,19 +603,6 @@ export class JobService {
           }
         }
       }
-
-      // If active siege existed on target, break it
-      if (target.conquest && target.conquest.length > 0 && target.conquest[0].isActive) {
-        await tx.conquest.delete({ where: { id: target.conquest[0].id } });
-        for (const hf of holdingFleets) {
-          const travelDuration = hf.arrivalTime.getTime() - hf.startTime.getTime();
-          const returnArrivalTime = new Date(Date.now() + travelDuration);
-          await tx.fleetMovement.update({
-            where: { id: hf.id },
-            data: { status: FleetMovementStatus.RETURNING, returnArrivalTime },
-          });
-        }
-      }
     }
 
     // 4. Send Combat Messages to All Participants
@@ -960,29 +614,36 @@ export class JobService {
     for (const participantId of participantIds) {
       const isAttacker = participantId === userId;
       const title = attackerWon
-        ? isAttacker ? `Battle Victory: ${target.name}` : `Defeat at ${target.name}`
-        : isAttacker ? `Battle Defeat: ${target.name}` : `Defense Victorious: ${target.name}`;
+        ? isAttacker
+          ? `Battle Victory: ${target.name}`
+          : `Defeat at ${target.name}`
+        : isAttacker
+          ? `Battle Defeat: ${target.name}`
+          : `Defense Victorious: ${target.name}`;
 
-      await createMessage({
-        recipientId: participantId,
-        title,
-        body: JSON.stringify({
-          type: "COMBAT_REPORT",
-          targetName: target.name,
-          targetX: target.x,
-          targetY: target.y,
-          attackerWon,
-          isAttacker,
-          totalAttackerOffense: combatResult.totalAttackerOffense,
-          totalDefenderDefense: combatResult.totalDefenderDefense,
-          attackerShipsBefore: attackerShips,
-          attackerShipsAfter: combatResult.attackerRemaining,
-          defenderShipsBefore: defenderShips,
-          defenderShipsAfter: combatResult.defenderRemaining,
-          lootedResources,
-        }),
-        category: MessageCategory.ATTACK,
-        tags: ["attack", "combat", attackerWon ? "victory" : "defeat"],
+      await tx.message.create({
+        data: {
+          senderId: "0",
+          recipientId: participantId,
+          title,
+          body: JSON.stringify({
+            type: "COMBAT_REPORT",
+            targetName: target.name,
+            targetX: target.x,
+            targetY: target.y,
+            attackerWon,
+            isAttacker,
+            totalAttackerOffense: combatResult.totalAttackerOffense,
+            totalDefenderDefense: combatResult.totalDefenderDefense,
+            attackerShipsBefore: attackerShips,
+            attackerShipsAfter: combatResult.attackerRemaining,
+            defenderShipsBefore: defenderShips,
+            defenderShipsAfter: combatResult.defenderRemaining,
+            lootedResources,
+          }),
+          category: MessageCategory.ATTACK,
+          tags: ["attack", "combat", attackerWon ? "victory" : "defeat"],
+        },
       });
     }
   }
@@ -991,14 +652,15 @@ export class JobService {
     console.log(`Fleet ${fleet.id} arrived back at home ${fleet.originId}`);
     await prisma.$transaction(async (tx: any) => {
       const { originId, ships, resources } = fleet;
-      if(originId)await tx.$queryRaw`SELECT id FROM "Planet" WHERE id=${originId} FOR UPDATE`;
-      const claimed=await tx.fleetMovement.updateMany({where:{id:fleet.id,status:"RETURNING"},data:{status:"COMPLETED"}});
-      if(!claimed.count)return;
+      if (originId) await tx.$queryRaw`SELECT id FROM "Planet" WHERE id=${originId} FOR UPDATE`;
+      const claimed = await tx.fleetMovement.updateMany({
+        where: { id: fleet.id, status: "RETURNING" },
+        data: { status: "COMPLETED" },
+      });
+      if (!claimed.count) return;
 
-      if (!originId) {
-        console.log(
-          `  Fleet ${fleet.id} has no origin! Ships and resources lost.`,
-        );
+      if (!originId || !(await tx.planet.count({ where: { id: originId, ownerId: fleet.userId } }))) {
+        console.log(`  Fleet ${fleet.id} has no origin! Ships and resources lost.`);
         return;
       }
 
@@ -1043,7 +705,7 @@ export class JobService {
           currentRes[type] += amount;
         }
 
-        if(fleet.missionType==="MINE")await deliver(tx,fleet,addition);
+        if (fleet.missionType === "MINE") await deliver(tx, fleet, addition);
         console.log(
           `  Returned resources to ${planet.name}: titanium:${addition.titanium}, silicate:${addition.silicate}, isotope:${addition.isotope}`,
         );
@@ -1091,274 +753,77 @@ export class JobService {
       });
 
       for (const conquest of activeConquests) {
-        await this.processConquestTick(conquest, now, conquestConfig);
+        await this.processConquestTick(conquest, now);
       }
     } catch (error) {
       console.error("Error processing conquest ticks:", error);
     }
   }
 
-  private async processConquestTick(conquest: any, now: Date, conquestConfig: any) {
-    try {
-      await prisma.$transaction(async (tx: any) => {
-        // Re-fetch to ensure freshness
-        const fresh = await tx.conquest.findUnique({ where: { id: conquest.id } });
-        if (!fresh || !fresh.isActive) return;
-
-        const minutesElapsed = (now.getTime() - fresh.lastTickAt.getTime()) / (1000 * 60);
-        if (minutesElapsed < conquestConfig.conquestTickIntervalMinutes) return;
-
-        // Find all HOLDING fleets at this location
-        const holdingFleets = await tx.fleetMovement.findMany({
-          where: {
-            targetId: fresh.spaceObjectId,
-            status: FleetMovementStatus.HOLDING,
+  private async processConquestTick(conquest: any, now: Date) {
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Planet" WHERE id=${conquest.spaceObjectId} FOR UPDATE`;
+      const c = await tx.conquest.findFirst({
+        where: { id: conquest.id, isActive: true },
+        include: {
+          spaceObject: {
+            include: {
+              planet: { include: { buildings: true } },
+              incomingFleets: { where: { status: "HOLDING" }, include: { ships: true } },
+            },
           },
-          include: { ships: true },
-        });
-
-        const totalPopulation = holdingPopulation(holdingFleets);
-        const change = conquestChange(fresh.conquestPointsRequired, totalPopulation, minutesElapsed);
-        const newPoints = fresh.conquestPoints + change;
-        const isAbandoned = newPoints < 0;
-
-        if (isAbandoned) {
-          console.log(`  Conquest ${fresh.id} abandoned due to negative points (siege points < 0).`);
-          
-          // 1. Delete conquest record
-          await tx.conquest.delete({ where: { id: fresh.id } });
-
-          // 2. Return holding fleets
-          const spaceObjectName = conquest.spaceObject.name;
-          const targetX = conquest.spaceObject.x;
-          const targetY = conquest.spaceObject.y;
-
-          const holdingFleets = await tx.fleetMovement.findMany({
-            where: {
-              targetId: fresh.spaceObjectId,
-              status: FleetMovementStatus.HOLDING,
-            },
-          });
-
-          for (const holdingFleet of holdingFleets) {
-            const travelDuration = holdingFleet.arrivalTime.getTime() - holdingFleet.startTime.getTime();
-            const returnArrivalTime = new Date(Date.now() + travelDuration);
-
-            await tx.fleetMovement.update({
-              where: { id: holdingFleet.id },
-              data: {
-                status: FleetMovementStatus.RETURNING,
-                returnArrivalTime,
-              },
-            });
-
-            await createMessage({
-              recipientId: holdingFleet.userId,
-              title: `Siege Collapsed: ${spaceObjectName}`,
-              body: JSON.stringify({
-                type: "CONQUEST_BROKEN",
-                message: `The siege at ${spaceObjectName} has collapsed due to lack of active fleet presence and has been abandoned. Your fleet is returning home.`,
-                targetName: spaceObjectName,
-                targetX,
-                targetY,
-              }),
-              category: MessageCategory.CONQUEST,
-              tags: ["conquest", "abandoned"],
-            });
-          }
-        } else if (newPoints >= fresh.conquestPointsRequired) {
-          await this.completeConquest(tx, fresh, conquest.spaceObject);
-        } else {
-          await tx.conquest.update({
-            where: { id: fresh.id },
-            data: {
-              conquestPoints: newPoints,
-              lastTickAt: now,
-            },
-          });
-        }
-      });
-    } catch (error) {
-      console.error(`Error processing conquest tick for ${conquest.id}:`, error);
-    }
-  }
-
-  private async completeConquest(tx: any, conquest: any, spaceObject: any) {
-    console.log(`  === CONQUEST COMPLETE: ${spaceObject.name} ===`);
-
-    const targetId = conquest.spaceObjectId;
-
-    if (spaceObject.type === SpaceObjectType.PLANET && spaceObject.planet) {
-      const previousOwnerId = spaceObject.planet.ownerId;
-
-      // Transfer ownership
-      await tx.planet.update({
-        where: { id: spaceObject.planet.id },
-        data: { ownerId: conquest.initiatorId },
-      });
-
-      console.log(`  Planet ${spaceObject.name} ownership transferred to ${conquest.initiatorId}`);
-
-      await tx.scanReport.deleteMany({where:{planetId:targetId}});
-
-      // Destroy defender's in-transit fleets
-      const transitFleets = await tx.fleetMovement.findMany({
-        where: {
-          originId: spaceObject.planet.id,
-          status: { in: [FleetMovementStatus.EN_ROUTE,FleetMovementStatus.OPERATING,FleetMovementStatus.RETURNING] },
-        },
-        include: { ships: true },
-      });
-
-      for (const transitFleet of transitFleets) {
-        // Delete fleet ships (destroyed)
-        await tx.fleetShip.deleteMany({
-          where: { fleetMovementId: transitFleet.id },
-        });
-        await tx.fleetMovement.update({
-          where: { id: transitFleet.id },
-          data: { status: FleetMovementStatus.COMPLETED },
-        });
-      }
-
-      if (transitFleets.length > 0) {
-        console.log(`  Destroyed ${transitFleets.length} in-transit fleets belonging to defender.`);
-      }
-
-      // Send conquest success message
-      await createMessage({
-        recipientId: conquest.initiatorId,
-        title: `Planet Conquered: ${spaceObject.name}`,
-        body: JSON.stringify({
-          type: "CONQUEST_COMPLETE",
-          targetName: spaceObject.name,
-          spaceObjectId: targetId,
-          planetId: spaceObject.planet.id,
-          targetX: spaceObject.x,
-          targetY: spaceObject.y,
-        }),
-        category: MessageCategory.CONQUEST,
-        tags: ["conquest", "success"],
-      });
-
-      // Notify defender
-      if (previousOwnerId !== "SYSTEM") {
-        await createMessage({
-          recipientId: previousOwnerId,
-          title: `Planet Lost: ${spaceObject.name}`,
-          body: JSON.stringify({
-            type: "PLANET_LOST",
-            targetName: spaceObject.name,
-            planetId: spaceObject.planet.id,
-            conqueredBy: conquest.initiatorId,
-            targetX: spaceObject.x,
-            targetY: spaceObject.y,
-          }),
-          category: MessageCategory.CONQUEST,
-          tags: ["conquest", "lost"],
-        });
-
-        // Check if defender has any remaining planets
-        const remainingPlanets = await tx.planet.count({
-          where: { ownerId: previousOwnerId },
-        });
-
-        if (remainingPlanets === 0) {
-          console.log(`  Player ${previousOwnerId} has been defeated!`);
-          await tx.user.update({
-            where: { id: previousOwnerId },
-            data: { isDefeated: true, isSetupComplete: false },
-          });
-
-          await createMessage({
-            recipientId: previousOwnerId,
-            title: "Defeat: All Planets Lost",
-            body: JSON.stringify({
-              type: "DEFEATED",
-              message: "You have lost all your planets. Set up a new command center to continue playing.",
-            }),
-            category: MessageCategory.CONQUEST,
-            tags: ["conquest", "defeated"],
-          });
-        }
-      }
-    } else if (spaceObject.type === SpaceObjectType.WORMHOLE) {
-      console.log(`  Wormhole ${spaceObject.name} is closing.`);
-
-      console.log(`  Wormhole ${spaceObject.name} has been closed!`);
-
-      await createMessage({
-        recipientId: conquest.initiatorId,
-        title: `Wormhole Closed: ${spaceObject.name}`,
-        body: JSON.stringify({
-          type: "WORMHOLE_CLOSED",
-          targetName: spaceObject.name,
-          spaceObjectId: targetId,
-          targetX: spaceObject.x,
-          targetY: spaceObject.y,
-        }),
-        category: MessageCategory.CONQUEST,
-        tags: ["conquest", "wormhole"],
-      });
-    }
-
-    // Return all HOLDING fleets at this location
-    const holdingFleets = await tx.fleetMovement.findMany({
-      where: {
-        targetId,
-        status: FleetMovementStatus.HOLDING,
-      },
-    });
-
-    for (const holdingFleet of holdingFleets) {
-      const travelDuration = holdingFleet.arrivalTime.getTime() - holdingFleet.startTime.getTime();
-      const returnArrivalTime = new Date(Date.now() + travelDuration);
-
-      await tx.fleetMovement.update({
-        where: { id: holdingFleet.id },
-        data: {
-          status: FleetMovementStatus.RETURNING,
-          returnArrivalTime,
         },
       });
-
-      // Notify fleet owner (if not the initiator, they already got a message)
-      if (holdingFleet.userId !== conquest.initiatorId) {
-        await createMessage({
-          recipientId: holdingFleet.userId,
-          title: `Conquest Complete: ${spaceObject.name}`,
-          body: JSON.stringify({
-            type: "CONQUEST_COMPLETE_PARTICIPANT",
-            targetName: spaceObject.name,
-            spaceObjectId: targetId,
-            message: "The conquest is complete. Your fleet is returning home.",
-          }),
-          category: MessageCategory.CONQUEST,
-          tags: ["conquest", "complete"],
-        });
-      }
-    }
-
-    if (spaceObject.type === SpaceObjectType.WORMHOLE) {
-      await tx.spaceObject.delete({
-        where: { id: targetId },
-      });
-      console.log(`  Wormhole SpaceObject ${targetId} deleted successfully.`);
-    } else {
-      // Mark conquest as inactive
+      if (!c || !c.spaceObject.planet || +now - Number(c.lastTickAt) < interval * 60000) return;
+      const p = c.spaceObject.planet,
+        colonizing = p.ownerId === "SYSTEM",
+        fleets = c.spaceObject.incomingFleets;
+      const damage = colonizing
+        ? 0
+        : 10 * (p.buildings.find((b) => b.type === "PLANETARY_DEFENSE")?.level ?? 0);
+      const units = targets(fleets.flatMap((f) => f.ships));
+      const counts = units.map((s) => s.count);
+      const losses = volley(units, damage);
+      for (const [i, s] of units.entries())
+        if (counts[i] !== s.count) {
+          await tx.fleetShip.update({ where: { id: s.id }, data: { count: s.count } });
+          await release(
+            tx,
+            fleets.find((f) => f.id === s.fleetMovementId)?.originId ?? null,
+            s.type,
+            counts[i] - s.count,
+          );
+        }
+      const pop = holdingPopulation(fleets);
+      const points =
+        c.conquestPoints +
+        conquestChange(c.conquestPointsRequired, pop, interval, colonizing, c.lastStand);
+      const updated = { ...c, losses: c.losses + losses };
+      if (points < -1e-8)
+        return closeSiege(tx, updated, "Siege collapsed. The defender retains control.");
+      if (points >= c.conquestPointsRequired - 1e-8)
+        return closeSiege(tx, updated, colonizing ? "Colony established." : "Planet conquered.", true);
       await tx.conquest.update({
-        where: { id: conquest.id },
-        data: { isActive: false, conquestPoints: conquest.conquestPointsRequired },
+        where: { id: c.id },
+        data: {
+          conquestPoints: Math.max(0, points),
+          lastTickAt: new Date(+c.lastTickAt + interval * 60000),
+          losses: updated.losses,
+          history: history(
+            c,
+            (damage ? "Defense destroyed " + losses + " ships · " : "") +
+              pop +
+              " strength · " +
+              Math.floor((points * 100) / c.conquestPointsRequired) +
+              "% control",
+          ),
+        },
       });
-    }
+    });
   }
-
-  /**
-   * Tribal Wars style weighted fleet combat calculation
-   */
   private resolveTribalWarsCombat(
     attackerFleet: { type: string; count: number }[],
-    defenderFleet: { type: string; count: number }[]
+    defenderFleet: { type: string; count: number }[],
   ) {
     let attackFighter = 0;
     let attackBattleship = 0;
@@ -1379,7 +844,9 @@ export class JobService {
 
     if (totalAttack === 0) {
       const defRem: Record<string, number> = {};
-      defenderFleet.forEach(s => { defRem[s.type] = s.count; });
+      defenderFleet.forEach((s) => {
+        defRem[s.type] = s.count;
+      });
       return {
         attackerWon: false,
         attackerRemaining: {},
@@ -1404,7 +871,7 @@ export class JobService {
 
     const fighterRatio = attackFighter / totalAttack;
     const battleshipRatio = attackBattleship / totalAttack;
-    const weightedDefense = (defVsFighter * fighterRatio) + (defVsBattleship * battleshipRatio);
+    const weightedDefense = defVsFighter * fighterRatio + defVsBattleship * battleshipRatio;
 
     let attackerWon = false;
     let attackerLossRatio = 1;
@@ -1425,12 +892,12 @@ export class JobService {
     }
 
     const attackerRemaining: Record<string, number> = {};
-    attackerFleet.forEach(s => {
+    attackerFleet.forEach((s) => {
       attackerRemaining[s.type] = Math.floor(s.count * (1 - attackerLossRatio));
     });
 
     const defenderRemaining: Record<string, number> = {};
-    defenderFleet.forEach(s => {
+    defenderFleet.forEach((s) => {
       defenderRemaining[s.type] = Math.floor(s.count * (1 - defenderLossRatio));
     });
 

@@ -1,5 +1,10 @@
 import type { PlanetType } from "@/lib/planets";
 export interface Forecast {
+  failing: boolean;
+  colonizing: boolean;
+  lastStand: boolean;
+  damage: number;
+  afterVolley: number;
   progress: number;
   nextChange: number;
   nextTickAt: string;
@@ -24,7 +29,7 @@ export interface ActiveConquest extends Forecast {
 }
 
 export function outcome(c: Forecast, wormhole: boolean) {
-  return c.nextChange < 0 ? "Abandonment" : wormhole ? "Closure" : "Capture";
+  return c.failing ? "Collapse" : c.colonizing ? "Settlement" : wormhole ? "Closure" : "Capture";
 }
 
 export function timeLeft(date: string, now: number) {
@@ -37,6 +42,6 @@ export function timeLeft(date: string, now: number) {
 
 export function conquestRole(c: ActiveConquest, userId?: string) {
   if (c.ownerId && c.ownerId === userId) return "Under siege";
-  if (c.initiatorId === userId) return "Your conquest";
+  if (c.initiatorId === userId) return c.colonizing ? "Your settlement" : "Your conquest";
   return "Supporting " + c.initiatorName;
 }

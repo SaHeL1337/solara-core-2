@@ -1,7 +1,8 @@
+import { closeSiege, sendHome, history } from "./siege";
 import { conquestForecast, holdingPopulation } from "../conquest/progress";
 import { prisma } from "../../lib/prisma";
-import { FleetMovementStatus, SpaceObjectType } from "../../generated/prisma";
-import gameConfig from "../../config/game.json";
+import { FleetMovementStatus } from "../../generated/prisma";
+
 import shipConfigJson from "../../config/ships.json";
 
 export class ConquestService {
@@ -12,8 +13,8 @@ export class ConquestService {
         OR: [
           { initiatorId: userId },
           { spaceObject: { planet: { ownerId: userId } } },
-          { spaceObject: { incomingFleets: { some: { userId, status: FleetMovementStatus.HOLDING } } } }
-        ]
+          { spaceObject: { incomingFleets: { some: { userId, status: FleetMovementStatus.HOLDING } } } },
+        ],
       },
       include: {
         initiator: { select: { displayName: true } },
@@ -21,20 +22,21 @@ export class ConquestService {
           include: {
             planet: {
               include: {
-                owner: true
-              }
+                buildings: true,
+                owner: { select: { displayName: true } },
+              },
             },
             wormhole: true,
             incomingFleets: {
               where: { status: FleetMovementStatus.HOLDING },
-              include: { ships: true }
-            }
-          }
-        }
-      }
+              include: { ships: true },
+            },
+          },
+        },
+      },
     });
 
-    return conquests.map(c => {
+    return conquests.map((c) => {
       return {
         id: c.id,
         spaceObjectId: c.spaceObjectId,
@@ -51,7 +53,7 @@ export class ConquestService {
         ownerId: c.spaceObject.planet?.ownerId,
         ownerName: c.spaceObject.planet?.owner?.displayName || "Unclaimed",
         threatLevel: c.spaceObject.wormhole?.threatLevel,
-        ...conquestForecast(c, holdingPopulation(c.spaceObject.incomingFleets))
+        ...forecast(c, c.spaceObject.incomingFleets),
       };
     });
   }
@@ -66,13 +68,13 @@ export class ConquestService {
             planet: {
               include: {
                 buildings: true,
-                owner: true
-              }
+                owner: { select: { displayName: true } },
+              },
             },
-            wormhole: true
-          }
-        }
-      }
+            wormhole: true,
+          },
+        },
+      },
     });
 
     if (!conquest) {
@@ -83,27 +85,29 @@ export class ConquestService {
     const holdingFleets = await prisma.fleetMovement.findMany({
       where: {
         targetId: spaceObjectId,
-        status: FleetMovementStatus.HOLDING
+        status: FleetMovementStatus.HOLDING,
       },
       include: {
         ships: true,
-        user: true
-      }
+        user: { select: { displayName: true, id: true } },
+      },
     });
 
     // Breakdown fleets by player and calculate population
-    const fleetsBreakdown = holdingFleets.map(f => {
+    const fleetsBreakdown = holdingFleets.map((f) => {
       let fleetPopulation = 0;
-      const shipsBreakdown = f.ships.map(s => {
-        const shipCfg = (shipConfigJson as any)[s.type];
-        const populationCost = shipCfg?.cost?.population || 0;
-        fleetPopulation += populationCost * s.count;
-        return {
-          type: s.type,
-          count: s.count,
-          population: populationCost
-        };
-      });
+      const shipsBreakdown = f.ships
+        .filter((s) => s.count > 0)
+        .map((s) => {
+          const shipCfg = (shipConfigJson as any)[s.type];
+          const populationCost = shipCfg?.offense ? shipCfg.cost.population : 0;
+          fleetPopulation += populationCost * s.count;
+          return {
+            type: s.type,
+            count: s.count,
+            population: populationCost,
+          };
+        });
 
       return {
         fleetId: f.id,
@@ -111,36 +115,9 @@ export class ConquestService {
         displayName: f.user.displayName || "Unknown commander",
         username: f.user.id,
         ships: shipsBreakdown,
-        totalPopulation: fleetPopulation
+        totalPopulation: fleetPopulation,
       };
     });
-
-    const totalPopulation = fleetsBreakdown.reduce((sum, f) => sum + f.totalPopulation, 0);
-
-    const conquestConfig = gameConfig.conquest;
-    // Defender specific data (planetary defense building)
-    const isDefender = conquest.spaceObject.planet?.ownerId === userId;
-    let defenseData = undefined;
-
-    if (isDefender && conquest.spaceObject.planet) {
-      const pdBuilding = conquest.spaceObject.planet.buildings.find(b => b.type === "PLANETARY_DEFENSE");
-      const pdLevel = pdBuilding?.level || 0;
-      
-      const cooldownSeconds = conquestConfig.defenseCooldownSeconds || 300;
-      let cooldownRemainingSeconds = 0;
-      if (conquest.lastDefenseAt) {
-        const timeSinceLastDefense = Date.now() - new Date(conquest.lastDefenseAt).getTime();
-        cooldownRemainingSeconds = Math.max(0, cooldownSeconds - Math.floor(timeSinceLastDefense / 1000));
-      }
-
-      defenseData = {
-        hasBuilding: pdLevel > 0,
-        level: pdLevel,
-        cooldownRemainingSeconds,
-        damagePerShot: pdLevel * 10,
-        defenseCooldownSeconds: cooldownSeconds
-      };
-    }
 
     return {
       id: conquest.id,
@@ -156,192 +133,50 @@ export class ConquestService {
       planetType: conquest.spaceObject.planet?.planetType,
       ownerId: conquest.spaceObject.planet?.ownerId,
       ownerName: conquest.spaceObject.planet?.owner?.displayName,
-      ...conquestForecast(conquest, totalPopulation),
+      ...forecast(conquest, holdingFleets),
+      history: conquest.history,
+      losses: conquest.losses,
       startedAt: conquest.startedAt,
       fleets: fleetsBreakdown,
-      defense: defenseData,
+
       isClosed: conquest.spaceObject.wormhole?.isClosed || false,
-      threatLevel: conquest.spaceObject.wormhole?.threatLevel
+      threatLevel: conquest.spaceObject.wormhole?.threatLevel,
     };
   }
 
-  async fireDefense(userId: string, spaceObjectId: string) {
-    const conquest = await prisma.conquest.findFirst({
-      where: { spaceObjectId, isActive: true },
-      include: {
-        spaceObject: {
-          include: {
-            planet: {
-              include: {
-                buildings: true
-              }
-            }
-          }
-        }
-      }
-    });
-
-    if (!conquest) {
-      throw new Error("Active conquest not found at this location");
-    }
-
-    const planet = conquest.spaceObject.planet;
-    if (!planet || planet.ownerId !== userId) {
-      throw new Error("Only the defending planet owner can fire orbital defenses");
-    }
-
-    const pdBuilding = planet.buildings.find(b => b.type === "PLANETARY_DEFENSE");
-    const pdLevel = pdBuilding?.level || 0;
-
-    if (pdLevel === 0) {
-      throw new Error("Planetary Defense building is required to fire defenses");
-    }
-
-    const conquestConfig = (gameConfig as any).conquest;
-    const cooldownSeconds = conquestConfig.defenseCooldownSeconds || 300;
-    if (conquest.lastDefenseAt) {
-      const timeSinceLastDefense = Date.now() - new Date(conquest.lastDefenseAt).getTime();
-      const cooldownRemaining = cooldownSeconds - Math.floor(timeSinceLastDefense / 1000);
-      if (cooldownRemaining > 0) {
-        throw new Error(`Orbital defense is cooling down. Please wait ${cooldownRemaining} seconds.`);
-      }
-    }
-
-    // Firing defense! Calculate damage
-    let damageRemaining = pdLevel * 10;
-    const totalDamageDealt = damageRemaining;
-
-    // Get all hostile holding fleets (holding fleets owned by other players)
-    const hostileFleets = await prisma.fleetMovement.findMany({
-      where: {
-        targetId: spaceObjectId,
-        status: FleetMovementStatus.HOLDING,
-        userId: { not: userId }
-      },
-      include: {
-        ships: true
-      }
-    });
-
-    if (hostileFleets.length === 0) {
-      // Update cooldown anyway, since they fired into empty space
-      await prisma.conquest.update({
-        where: { id: conquest.id },
-        data: { lastDefenseAt: new Date() }
+  async withdraw(userId: string, spaceObjectId: string, siegeId: string) {
+    return prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Planet" WHERE id=${spaceObjectId} FOR UPDATE`;
+      const c = await tx.conquest.findFirst({ where: { spaceObjectId, isActive: true } });
+      if (!c || c.id !== siegeId) throw new Error("Siege has changed.");
+      if (c.initiatorId === userId)
+        return closeSiege(tx, c, "The attacker withdrew. Survivors are returning.");
+      const fleets = await tx.fleetMovement.findMany({
+        where: { userId, targetId: spaceObjectId, status: "HOLDING" },
+        include: { ships: true },
       });
-      return {
-        damageDealt: 0,
-        shipsDestroyed: [],
-        message: "Orbital defense fired, but no hostile holding fleets were detected in orbit."
-      };
-    }
-
-    // Build list of all individual ship entry instances to sort by population cost
-    const shipList: Array<{
-      fleetShipId: string;
-      fleetMovementId: string;
-      type: string;
-      count: number;
-      populationCost: number;
-    }> = [];
-
-    for (const fleet of hostileFleets) {
-      for (const ship of fleet.ships) {
-        if (ship.count > 0) {
-          const shipCfg = (shipConfigJson as any)[ship.type];
-          shipList.push({
-            fleetShipId: ship.id,
-            fleetMovementId: fleet.id,
-            type: ship.type,
-            count: ship.count,
-            populationCost: shipCfg?.cost?.population || 1
-          });
-        }
-      }
-    }
-
-    // Sort by population cost ascending (destroy smaller ships first)
-    shipList.sort((a, b) => a.populationCost - b.populationCost);
-
-    const destroyedBreakdown: Record<string, number> = {};
-    const updatedShipCounts: Record<string, number> = {}; // fleetShipId -> newCount
-    const fleetsToComplete: Set<string> = new Set();
-
-    for (const shipEntry of shipList) {
-      if (damageRemaining <= 0) break;
-
-      const maxDestroyable = Math.floor(damageRemaining / shipEntry.populationCost);
-      if (maxDestroyable <= 0) continue;
-
-      const numDestroyed = Math.min(shipEntry.count, maxDestroyable);
-      if (numDestroyed > 0) {
-        damageRemaining -= numDestroyed * shipEntry.populationCost;
-        
-        destroyedBreakdown[shipEntry.type] = (destroyedBreakdown[shipEntry.type] || 0) + numDestroyed;
-        updatedShipCounts[shipEntry.fleetShipId] = shipEntry.count - numDestroyed;
-
-        // Keep track of which fleets might be completely wiped out
-        const remainingInEntry = shipEntry.count - numDestroyed;
-        if (remainingInEntry === 0) {
-          // Check if all other ships in this fleet are also going to be 0 or are already 0
-          const fleet = hostileFleets.find(f => f.id === shipEntry.fleetMovementId);
-          if (fleet) {
-            let totalRemainingInFleet = 0;
-            for (const s of fleet.ships) {
-              const currentCount = updatedShipCounts[s.id] !== undefined ? updatedShipCounts[s.id] : s.count;
-              totalRemainingInFleet += currentCount;
-            }
-            if (totalRemainingInFleet === 0) {
-              fleetsToComplete.add(fleet.id);
-            }
-          }
-        }
-      }
-    }
-
-    // Execute database updates inside a transaction
-    await prisma.$transaction(async (tx) => {
-      // 1. Update/delete ships
-      for (const [fleetShipId, newCount] of Object.entries(updatedShipCounts)) {
-        if (newCount === 0) {
-          await tx.fleetShip.delete({
-            where: { id: fleetShipId }
-          });
-        } else {
-          await tx.fleetShip.update({
-            where: { id: fleetShipId },
-            data: { count: newCount }
-          });
-        }
-      }
-
-      // 2. Mark empty fleets as completed
-      for (const fleetId of fleetsToComplete) {
-        await tx.fleetMovement.update({
-          where: { id: fleetId },
-          data: { status: FleetMovementStatus.COMPLETED }
-        });
-      }
-
-      // 3. Update conquest cooldown
+      if (!fleets.length) throw new Error("No supporting fleets here.");
+      for (const f of fleets) await sendHome(tx, f);
       await tx.conquest.update({
-        where: { id: conquest.id },
-        data: { lastDefenseAt: new Date() }
+        where: { id: c.id },
+        data: { history: history(c, "Supporting fleets withdrew.") },
       });
     });
-
-    // Format output
-    const shipsDestroyedList = Object.entries(destroyedBreakdown).map(([type, count]) => ({
-      type,
-      count
-    }));
-
-    return {
-      damageDealt: totalDamageDealt - damageRemaining,
-      shipsDestroyed: shipsDestroyedList,
-      message: `Orbital defense successfully fired, dealing ${totalDamageDealt - damageRemaining} population worth of damage.`
-    };
   }
 }
-
+function forecast(c: any, fleets: any[]) {
+  const p = c.spaceObject.planet;
+  const neutral = p?.ownerId === "SYSTEM";
+  const damage = neutral
+    ? 0
+    : 10 * (p?.buildings.find((b: any) => b.type === "PLANETARY_DEFENSE")?.level ?? 0);
+  return conquestForecast(
+    c,
+    holdingPopulation(fleets),
+    new Date(),
+    neutral,
+    damage,
+    fleets.flatMap((f) => f.ships),
+  );
+}
 export const conquestService = new ConquestService();

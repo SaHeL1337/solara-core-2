@@ -142,7 +142,7 @@ export const MapMarker = memo(function MapMarker({
           " ore"
       : object.name,
     object.star && stellarNames[object.star.stellarClass],
-    control && ownershipLabels[control],
+    object.npc ? object.npc.name+" · NPC" : control && ownershipLabels[control],
     closed ? "Closed" : object.wormhole && "Threat " + object.wormhole.threatLevel + "/5",
     siege && "Under conquest",
     mining && "Mining",
