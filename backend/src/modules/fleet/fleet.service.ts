@@ -1,3 +1,4 @@
+import {miningOrder} from "../mining/mining.service";
 import { isMode, modes } from "../scans/rules";
 import { spec } from "../rifts/rules";
 import { lockRift } from "../rifts/events";
@@ -44,6 +45,8 @@ export class FleetService {
         throw new Error("Stars cannot receive fleet missions");
       }
 
+      if((missionType==="MINE")!==(targetObject.type==="ASTEROID"))throw new Error("Mining missions require an asteroid.");
+      const {expiresAt,...mining}=missionType==="MINE"?await miningOrder(tx,targetId,userId,ships):{expiresAt:null};
       let scanSeconds = 0;
       if (missionType === "SCAN") {
         if (!targetObject.planet || targetObject.planet.ownerId === userId)
@@ -60,7 +63,7 @@ export class FleetService {
         await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId} FOR UPDATE`;
         if (
           await tx.fleetMovement.findFirst({
-            where: { userId, targetId, missionType: "SCAN", status: "EN_ROUTE" },
+            where: { userId, targetId, missionType: "SCAN", status:{in:["EN_ROUTE","OPERATING"]} },
           })
         )
           throw new Error("A scan of this planet is already in progress.");
@@ -161,6 +164,7 @@ export class FleetService {
       const startTime = new Date();
       const arrivalTime = new Date(startTime.getTime() + (travelTimeSec + scanSeconds) * 1000);
 
+      if(expiresAt&&arrivalTime>=expiresAt)throw new Error("The belt disperses before you arrive.");
       // 5. Create FleetMovement
       const movement = await (tx as any).fleetMovement.create({
         data: {
@@ -170,6 +174,8 @@ export class FleetService {
           targetX: targetObject.x,
           targetY: targetObject.y,
           missionType,
+          ...mining,
+          operateAt:scanSeconds?new Date(+arrivalTime-scanSeconds*1000):missionType==="MINE"?arrivalTime:null,
           scanSeconds,
           scanMode: scanSeconds ? scanMode : null,
           status: FleetMovementStatus.EN_ROUTE,
@@ -195,7 +201,7 @@ export class FleetService {
       where: {
         userId,
         status: {
-          in: [FleetMovementStatus.EN_ROUTE, FleetMovementStatus.RETURNING, FleetMovementStatus.HOLDING],
+          in: [FleetMovementStatus.EN_ROUTE, FleetMovementStatus.RETURNING, FleetMovementStatus.OPERATING,FleetMovementStatus.HOLDING],
         },
       },
       include: {

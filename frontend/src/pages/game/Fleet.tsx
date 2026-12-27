@@ -1,3 +1,4 @@
+import { shipArt } from "@/lib/shipArt";
 import WikiLink from "@/wiki/WikiLink";
 import { planetImage } from "@/lib/planets";
 import { useState, useEffect, useCallback } from "react";
@@ -96,8 +97,10 @@ function FleetForm({ order }: { order?: MapOrder }) {
           action
         )
           setMissionType(action as Mission);
-        else if (data.data.type === "asteroid") setMissionType("MINE");
-        else if (data.data.type === "anomaly") setMissionType("EXPLORE");
+        else if (data.data.type === "asteroid") {
+          setSelectedShips({});
+          setMissionType("MINE");
+        } else if (data.data.type === "anomaly") setMissionType("EXPLORE");
       } catch (err: any) {
         if (!controller.signal.aborted) setTargetError(err.response?.data?.error || "Target not found");
       } finally {
@@ -205,11 +208,17 @@ function FleetForm({ order }: { order?: MapOrder }) {
   const own = user?.planets.some((p) => p.id === targetInfo?.id);
   const hostile = targetInfo?.type === "planet";
   const operation = targetInfo?.type === "wormhole";
-  const choices = operation
-    ? currentShips.filter((s) => s.count > 0 && availableShips[s.type]?.offense > 0)
-    : currentShips;
+  const mining = targetInfo?.type === "asteroid";
+  const choices = mining
+    ? currentShips.filter((s) => ["MINER", "EXCAVATOR"].includes(s.type))
+    : operation
+      ? currentShips.filter((s) => s.count > 0 && availableShips[s.type]?.offense > 0)
+      : currentShips;
   const dispatchShips = Object.entries(selectedShips).filter(
-    ([type, n]) => n > 0 && (!operation || availableShips[type]?.offense > 0),
+    ([type, n]) =>
+      n > 0 &&
+      (!mining || ["MINER", "EXCAVATOR"].includes(type)) &&
+      (!operation || availableShips[type]?.offense > 0),
   );
   const strength = dispatchShips.reduce(
     (sum, [type, n]) => sum + n * (availableShips[type]?.offense ?? 0),
@@ -251,7 +260,10 @@ function FleetForm({ order }: { order?: MapOrder }) {
       ) : (
         <>
           <header className="page-title">
-            <h1>Fleet<WikiLink topic="fleet"/></h1>
+            <h1>
+              Fleet
+              <WikiLink topic="fleet" />
+            </h1>
             <Link to="/map">
               <MapIcon /> Choose on map
             </Link>
@@ -352,7 +364,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
                 >
                   <div className="flex gap-2 mb-2 items-center">
                     <img
-                      src={`/ships/${ship.type.toLowerCase()}.webp`}
+                      src={shipArt(ship.type)}
                       alt={cfg.name}
                       className="w-14 h-14 object-cover border border-border shrink-0"
                     />

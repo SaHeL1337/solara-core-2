@@ -1,3 +1,4 @@
+import { fastRespawn, maintainFields } from "./modules/mining/spawn";
 import { advanceRifts, spawnRifts } from "./modules/rifts/events";
 import { jobService } from "./modules/jobs/job.service";
 
@@ -6,6 +7,7 @@ const POLL_INTERVAL_MS = 5000;
 async function startWorker() {
   console.log("Starting background worker...");
 
+  let nextFieldCheck = 0;
   let nextSpawnCheck = 0;
   let running = false;
   setInterval(async () => {
@@ -42,6 +44,14 @@ async function startWorker() {
         console.error("Worker error processing conquest ticks:", error);
       }
       const now = new Date();
+      if (+now >= nextFieldCheck) {
+        nextFieldCheck = +now + (fastRespawn ? 10000 : 30000);
+        try {
+          await maintainFields(now);
+        } catch (e) {
+          console.error("Asteroid spawn failed", e);
+        }
+      }
       await advanceRifts(now);
       if (+now >= nextSpawnCheck) {
         await spawnRifts(now);

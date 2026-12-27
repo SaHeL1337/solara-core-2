@@ -12,4 +12,4 @@ A fleet counts on the date it leaves. Its cargo counts on the date it returns. A
 
 ## Flux earned
 
-The daily total includes [exchanges](trading.md) when placed and [rift rewards](wormholes.md#rewards) when the operation closes. Spending Flux does not reduce your earnings record.
+The daily total includes [exchanges](trading.md) when placed, [mineral discoveries](mining.md#discoveries) on delivery and [rift rewards](wormholes.md#rewards) when the operation closes. Spending Flux does not reduce your earnings record.

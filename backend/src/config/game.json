@@ -17,7 +17,7 @@
       "STORAGE": 3
     },
     "ships": {
-      "MINER": 500,
+      "MINER": 15,
       "FIGHTER": 3,
       "SCANNER": 100,
       "COLONY_SHIP": 100 

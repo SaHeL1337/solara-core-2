@@ -299,6 +299,12 @@ function MessageBody({ body }: { body: string }) {
 
     if(data.type==="SCAN_RESULT"||data.type==="SCAN_DETECTED")return <ScanMessage data={data}/>;
     if(data.type==="SCAN_CANCELLED")return <p>{data.reason}</p>;
+    if(data.type==="BELT")return <div className="space-y-3"><p>Peaceful mining at [{data.x}, {data.y}] with double discovery progress. Disperses {new Date(data.expiresAt).toLocaleString()} or when depleted.</p>{Date.parse(data.expiresAt)>Date.now()&&<Link className="text-primary" to={"/map?x="+data.x+"&y="+data.y+"&field="+data.id}>Locate belt →</Link>}</div>;
+    if(data.type==="MINING_DELIVERY")return <div className="space-y-3">
+      <strong>{data.recovery?"Debris recovered":"Mining delivery"} · [{data.x}, {data.y}]</strong>
+      {["titanium","silicate","isotope"].map(k=><div key={k} className="flex justify-between"><span className="capitalize">{k}</span><span>+{formatNumber(data.addition[k])}{data.collected[k]>data.addition[k]&&<span className="text-amber-300"> · {formatNumber(data.collected[k]-data.addition[k])} overflow</span>}</span></div>)}
+      {!!data.flux&&<strong className="text-primary">Discovery · +{data.flux} Flux</strong>}
+    </div>;
     if (data.type === "MINE_REPORT") {
       return (
         <div className="space-y-4">

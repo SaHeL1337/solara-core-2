@@ -1,3 +1,4 @@
+import { fieldFleets, fieldInfo, visibleStock } from "../mining/mining.service";
 import { prisma } from "../../lib/prisma";
 import { SpaceObjectType } from "../../generated/prisma";
 export const getObjectsInBounds = async (
@@ -11,9 +12,22 @@ export const getObjectsInBounds = async (
   const spaceObjects = await prisma.spaceObject.findMany({
     where: {
       ...(galaxy
-        ? { type: { in: [SpaceObjectType.STAR, SpaceObjectType.WORMHOLE, SpaceObjectType.BLACK_HOLE] } }
+        ? {
+            OR: [
+              {
+                type: {
+                  in: [SpaceObjectType.STAR, SpaceObjectType.WORMHOLE, SpaceObjectType.BLACK_HOLE],
+                },
+              },
+              { asteroid: { rarity: 5 } },
+            ],
+          }
         : {}),
-      NOT: { wormhole: { isClosed: true } },
+      NOT: [
+        { wormhole: { isClosed: true } },
+        // SQL NOT(timestamp < cutoff) also drops NULL, which means the field is active.
+        { asteroid: { depletedAt: { not: null, lt: new Date(Date.now() - 120000) } } },
+      ],
       x: { gte: minX, lte: maxX },
       y: { gte: minY, lte: maxY },
     },
@@ -35,6 +49,8 @@ export const getObjectsInBounds = async (
           },
         },
       },
+      asteroid: true,
+      incomingFleets: fieldFleets,
       wormhole: true,
       conquest: {
         where: { isActive: true },
@@ -49,6 +65,7 @@ export const getTargetInfo = async (targetX: number, targetY: number, originPlan
   const targetObject = await prisma.spaceObject.findFirst({
     where: { x: targetX, y: targetY },
     include: {
+      asteroid: true,
       planet: { select: { ownerId: true, planetType: true } },
       wormhole: true,
       conquest: {
@@ -83,6 +100,8 @@ export const getSpaceObjectResources = async (id: string) => {
   const obj = await prisma.spaceObject.findUnique({
     where: { id, type: "ASTEROID" },
     select: {
+      asteroid: true,
+      incomingFleets: fieldFleets,
       titanium: true,
       silicate: true,
       isotope: true,
@@ -93,7 +112,10 @@ export const getSpaceObjectResources = async (id: string) => {
     throw new Error("Space object not found");
   }
 
-  return obj;
+  return {
+    ...visibleStock(obj, obj.asteroid),
+    field: obj.asteroid ? fieldInfo(obj.asteroid, obj, obj.incomingFleets) : null,
+  };
 };
 
 export const getSpaceObjectReport = async (userId: string, targetId: string) => {

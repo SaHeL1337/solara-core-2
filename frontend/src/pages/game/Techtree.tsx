@@ -200,6 +200,10 @@ export default function Techtree() {
   }
   const selected = selectedNodeId && nodes[selectedNodeId];
   const art: Record<string, string> = {
+    EXCAVATION: "ships/miner",
+    COMPRESSION: "buildings/storage",
+    ANALYSIS: "buildings/isotope_collector",
+    DEEP_MINING: "ships/miner",
     PRODUCTION_1: "buildings/titanium_mine",
     PRODUCTION_2: "buildings/isotope_collector",
     HARVESTER_PROD: "ships/miner",
@@ -210,7 +214,10 @@ export default function Techtree() {
   return (
     <div className="command science">
       <header className="page-title">
-        <h1>Research<WikiLink topic="research"/></h1>
+        <h1>
+          Research
+          <WikiLink topic="research" />
+        </h1>
         <span>
           {researched.length} / {Object.keys(nodes).length} complete
         </span>

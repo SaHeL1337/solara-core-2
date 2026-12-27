@@ -1,3 +1,4 @@
+import { deposit } from "../mining/rules";
 import { randomInt, randomUUID } from "node:crypto";
 import { PlanetType, Prisma } from "../../generated/prisma";
 import { generateSector, type Body } from "./map.generator";
@@ -33,7 +34,15 @@ export async function createSector(tx: Prisma.TransactionClient, userId: string)
   }
   const members = systems.flatMap((s, i) => s.members.map((b) => member(b, primaries[i].id)));
   members.push(...deepSpace.map((b) => member(b, null)));
+  const fields = members
+    .filter((m) => m.object.type === "ASTEROID")
+    .map((m) => {
+      const { name, titanium, silicate, isotope, ...field } = deposit();
+      Object.assign(m.object, { name, titanium, silicate, isotope });
+      return { id: m.object.id, ...field };
+    });
   await tx.spaceObject.createMany({ data: members.map((m) => m.object) });
+  await tx.asteroid.createMany({ data: fields });
   const planets = members.filter((m) => m.object.type === "PLANET");
   const types = Object.values(PlanetType);
   await tx.planet.createMany({

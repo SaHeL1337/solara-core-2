@@ -398,3 +398,54 @@
     font-size: 14px;
   }
 }
+.mining-row {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  border-top: 1px solid var(--border);
+}
+.mine-heading,
+.mine-load div,
+.mine-transit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+  flex-wrap: wrap;
+}
+.mine-heading strong {
+  color: var(--primary);
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.mine-heading span,
+.mine-transit,
+.mine-load div:last-child {
+  color: var(--muted-foreground);
+}
+.mine-load,
+.mine-transit {
+  margin-top: 5px;
+}
+.mine-load b {
+  color: var(--primary);
+}
+.mine-load progress {
+  display: block;
+  width: 100%;
+  height: 5px;
+  margin: 6px 0;
+  border: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--border);
+  accent-color: var(--primary);
+}
+.mine-load progress::-webkit-progress-bar {
+  background: var(--border);
+}
+.mine-load progress::-webkit-progress-value {
+  background: var(--primary);
+}
+.mining-row > svg {
+  flex-shrink: 0;
+}

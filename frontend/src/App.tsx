@@ -1,3 +1,4 @@
+import MiningOverview from "@/pages/game/MiningOverview";
 import { lazy, Suspense, useEffect, useRef } from "react";
 import { BrowserRouter, Routes, Route, Navigate, useMatch } from "react-router-dom";
 import { useAuth, SignedOut, RedirectToSignIn } from "@clerk/clerk-react";
@@ -76,6 +77,7 @@ export default function App() {
           <Route path="/techtree" element={<Techtree />} />
           <Route path="/tags" element={<Tags />} />
           <Route path="/admin" element={<AdminPanel />} />
+          <Route path="/mining/:fieldId" element={<MiningOverview />} />
           <Route path="/conquest/:spaceObjectId" element={<ConquestOverview />} />
           {/* If they try to go to /game, redirect to /dashboard */}
           <Route path="/game" element={<Navigate to="/dashboard" replace />} />

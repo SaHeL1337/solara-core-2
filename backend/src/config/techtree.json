@@ -15,7 +15,9 @@
     "benefits": "Permanent +2% to all resource production.",
     "costFlux": 150,
     "buildTimeInSeconds": 180,
-    "requirements": ["PRODUCTION_1"],
+    "requirements": [
+      "PRODUCTION_1"
+    ],
     "classes": [],
     "icon": "Settings"
   },
@@ -25,8 +27,12 @@
     "benefits": "Permanent +6% to all resource production.",
     "costFlux": 500,
     "buildTimeInSeconds": 600,
-    "requirements": ["PRODUCTION_2"],
-    "classes": ["Harvester"],
+    "requirements": [
+      "PRODUCTION_2"
+    ],
+    "classes": [
+      "Harvester"
+    ],
     "icon": "Coins"
   },
   "BASTION_SHIELD_1": {
@@ -35,8 +41,12 @@
     "benefits": "Unlocks Heavy Defender ship type.",
     "costFlux": 300,
     "buildTimeInSeconds": 300,
-    "requirements": ["PRODUCTION_1"],
-    "classes": ["Bastion"],
+    "requirements": [
+      "PRODUCTION_1"
+    ],
+    "classes": [
+      "Bastion"
+    ],
     "icon": "Shield"
   },
   "COMMANDER_ATTACK_1": {
@@ -45,8 +55,61 @@
     "benefits": "Unlocks Heavy Cruiser ship type.",
     "costFlux": 300,
     "buildTimeInSeconds": 300,
-    "requirements": ["PRODUCTION_1"],
-    "classes": ["Commander"],
+    "requirements": [
+      "PRODUCTION_1"
+    ],
+    "classes": [
+      "Commander"
+    ],
     "icon": "Swords"
+  },
+  "EXCAVATION": {
+    "name": "Advanced Excavation",
+    "description": "Mine 25% faster across all planets.",
+    "benefits": "Mine 25% faster across all planets.",
+    "costFlux": 100,
+    "buildTimeInSeconds": 100,
+    "requirements": [
+      "PRODUCTION_1"
+    ],
+    "classes": [],
+    "icon": "Pickaxe"
+  },
+  "COMPRESSION": {
+    "name": "Cargo Compression",
+    "description": "Carry 25% more ore per mining ship.",
+    "benefits": "Carry 25% more ore per mining ship.",
+    "costFlux": 180,
+    "buildTimeInSeconds": 180,
+    "requirements": [
+      "EXCAVATION"
+    ],
+    "classes": [],
+    "icon": "Pickaxe"
+  },
+  "ANALYSIS": {
+    "name": "Mineral Analysis",
+    "description": "Gain 50% more progress toward Flux discoveries.",
+    "benefits": "Gain 50% more progress toward Flux discoveries.",
+    "costFlux": 200,
+    "buildTimeInSeconds": 200,
+    "requirements": [
+      "EXCAVATION"
+    ],
+    "classes": [],
+    "icon": "Pickaxe"
+  },
+  "DEEP_MINING": {
+    "name": "Deep Space Mining",
+    "description": "Unlock the Deep Space Excavator at Shipyard level 5.",
+    "benefits": "Unlock the Deep Space Excavator at Shipyard level 5.",
+    "costFlux": 450,
+    "buildTimeInSeconds": 450,
+    "requirements": [
+      "COMPRESSION",
+      "ANALYSIS"
+    ],
+    "classes": [],
+    "icon": "Pickaxe"
   }
 }

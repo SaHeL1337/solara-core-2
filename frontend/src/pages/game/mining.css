@@ -1,0 +1,232 @@
+.mine-sheet,
+.mine-run,
+.ore-filter {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.mine-run,
+.ore-counts,
+.rig-buttons,
+.ore-counts span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: space-between;
+}
+.mine-run {
+  padding: 10px 14px;
+  background: color-mix(in srgb, var(--primary) 6%, transparent);
+  gap: 14px;
+}
+.mine-run > div {
+  flex: 1;
+}
+.mine-run small {
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.mine-sheet progress,
+.mine-run progress {
+  display: block;
+  width: 100%;
+  height: 5px;
+  border: none;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--border);
+  accent-color: var(--primary);
+  margin: 7px 0;
+}
+.mine-sheet progress::-webkit-progress-bar,
+.mine-run progress::-webkit-progress-bar {
+  background: var(--border);
+}
+.mine-sheet progress::-webkit-progress-value,
+.mine-run progress::-webkit-progress-value {
+  background: var(--primary);
+}
+.mine-sheet input,
+.mine-sheet select,
+.rig-buttons button,
+.mine-run button,
+.ore-filter select,
+.ore-filter button {
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--background);
+  min-height: 36px;
+  padding: 4px 8px;
+  color: var(--foreground);
+}
+.mine-sheet input {
+  width: 85px;
+  text-align: right;
+}
+.rig-buttons {
+  margin-top: 7px;
+  gap: 4px;
+}
+.rig-buttons button {
+  flex: auto;
+  padding-inline: 4px;
+}
+.rig-buttons button[aria-pressed="true"],
+.mine-run button,
+.ore-filter button {
+  color: var(--primary);
+}
+.ore-counts {
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.ore-counts span:first-child {
+  color: #8ed6ff;
+}
+.ore-counts span:nth-child(2) {
+  color: #e3c194;
+}
+.ore-counts span:last-child {
+  color: #a6e2aa;
+}
+.map-key.ore-filter {
+  gap: 9px;
+  min-width: 215px;
+}
+.ore-filter label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+.ore-mark {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.celestial.debris img {
+  opacity: 0.32;
+  scale: 0.7;
+  filter: grayscale(1);
+}
+.ore-spark {
+  animation: ore-drill 1.65s ease-in-out infinite alternate;
+}
+@keyframes ore-drill {
+  0%,
+  52% {
+    opacity: 0.15;
+  }
+  72% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 0.5;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ore-spark {
+    animation: none;
+  }
+}
+@media (max-width: 700px) and (min-height: 601px) {
+  .map-selection:not([data-expanded="true"]):has(.mine-sheet) {
+    max-height: min(65%, 420px);
+  }
+  .mine-sheet input {
+    font-size: 16px;
+  }
+}
+.field-page {
+  font-variant-numeric: tabular-nums;
+}
+.field-page .field-stock {
+  padding: var(--pad);
+  margin: 0;
+}
+.field-stock strong {
+  font-size: clamp(18px, 3vw, 23px);
+}
+.field-stock progress {
+  height: 8px;
+  margin: 10px 0;
+}
+.field-ores,
+.field-line,
+.field-run + .field-run {
+  border-top: 1px solid var(--border);
+}
+.field-ores {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: var(--pad);
+  gap: 10px;
+}
+.field-ores span,
+.field-line small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+.field-ores strong {
+  display: block;
+  margin-top: 4px;
+}
+.field-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  padding: 12px var(--pad);
+  overflow-wrap: anywhere;
+}
+.field-run .intel-row {
+  padding: 0 var(--pad) 14px;
+}
+.field-run .mine-run {
+  padding-inline: var(--pad);
+}
+.field-run .field-line,
+.field-line:first-of-type {
+  border-top: 0;
+}
+@media (max-width: 450px) {
+  .field-ores {
+    grid-template-columns: 1fr;
+  }
+  .field-ores > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .field-ores strong {
+    margin: 0;
+  }
+}
+.field-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+.field-cargo {
+  padding: 10px var(--pad);
+}
+@media (min-width: 1050px) {
+  .field-grid {
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  }
+  .field-ores {
+    grid-template-columns: 1fr;
+  }
+  .field-ores > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+}

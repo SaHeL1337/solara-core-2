@@ -36,7 +36,7 @@ export const CLASSES = [
     gradient: "from-teal-500/20 to-teal-900/10",
     borderColor: "border-teal-500",
     glowColor: "shadow-lg shadow-teal-500/15",
-    description: "Harvesters are traders and production specialists. Most production.",
+    description: "Harvesters specialize in production and trade. Their fleets mine asteroids 20% faster.",
     traits: ["More production", "Beginner friendly", "Trader"],
     benefits: ["+15% Resource Production", "+20% Storage Capacity"],
   },

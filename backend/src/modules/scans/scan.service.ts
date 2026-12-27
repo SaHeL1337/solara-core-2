@@ -38,7 +38,7 @@ export async function resolveScan(tx: Tx, id: string) {
     where: { id },
     include: { ships: true, origin: { select: point }, user: { select: { displayName: true } } },
   });
-  if (fleet.status !== "EN_ROUTE") return false;
+  if (!(["OPERATING","EN_ROUTE"] as string[]).includes(fleet.status)) return false;
   const { targetId, userId } = fleet;
   const send = (recipientId: string, title: string, payload: object) =>
     tx.message.create({
@@ -53,7 +53,7 @@ export async function resolveScan(tx: Tx, id: string) {
     });
   if (targetId) await tx.$queryRaw`SELECT id FROM "Planet" WHERE id=${targetId} FOR UPDATE`;
   // A conquest or another worker may have finished this mission while we waited.
-  if (!(await tx.fleetMovement.count({ where: { id, status: "EN_ROUTE" } }))) return false;
+  if (!(await tx.fleetMovement.count({ where: { id, status:{in:["EN_ROUTE","OPERATING"]} } }))) return false;
   const planet = targetId
     ? await tx.planet.findUnique({
         where: { id: targetId },
@@ -106,7 +106,7 @@ export async function resolveScan(tx: Tx, id: string) {
       ships: f.ships,
       returnAt:
         f.returnArrivalTime?.toISOString() ??
-        (f.status === "EN_ROUTE" && !["HOLD", "CONQUER"].includes(f.missionType)
+        ((f.status==="EN_ROUTE"||f.status==="OPERATING") && !["HOLD","CONQUER","MINE"].includes(f.missionType)
           ? new Date(+f.arrivalTime * 2 - +f.startTime - f.scanSeconds * 1000).toISOString()
           : null),
     }));

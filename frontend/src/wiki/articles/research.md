@@ -13,3 +13,7 @@ Commander Offense and Bastion Shielding each require Basic Production and cost 3
 ## Ship access
 
 Class also affects the [Shipyard](ships.md#warships). Check the requirements on a hull before planning a fleet. A higher Shipyard level cannot bypass a class restriction.
+
+## Mining
+
+Basic Production opens Advanced Excavation for 25% faster [mining](mining.md). Cargo Compression adds 25% capacity and Mineral Analysis gives 50% more discovery progress. Complete both to research Deep Space Mining. A level 5 Shipyard can then build Excavators. Bonuses apply to newly dispatched fleets.

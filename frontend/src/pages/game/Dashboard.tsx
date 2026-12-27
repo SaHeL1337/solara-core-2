@@ -1,3 +1,4 @@
+import { duration } from "./Mining";
 import { type ActiveConquest, conquestRole, outcome, timeLeft } from "./conquest";
 import "./conquest.css";
 import { useState, useEffect, useCallback, useMemo } from "react";
@@ -34,7 +35,12 @@ import { RiftAlerts } from "./RiftStatus";
 type FleetMovement = {
   id: string;
   missionType: "ATTACK" | "MINE" | "EXPLORE" | "CONQUER" | "HOLD" | "SCAN" | "SUPPORT";
-  status: "EN_ROUTE" | "RETURNING" | "HOLDING";
+  miningRate?: number;
+  cargoLimit?: number;
+  recovery?: boolean;
+  targetX?: number | null;
+  targetY?: number | null;
+  status: "OPERATING" | "EN_ROUTE" | "RETURNING" | "HOLDING";
   scanMode?: string;
   scanSeconds?: number;
   startTime: string;
@@ -79,12 +85,10 @@ export default function Dashboard() {
 
   const fetchDashboardData = useCallback(async () => {
     try {
-      const [movementsRes, conquestsRes] = await Promise.all([
-        api.get("/fleet/movements"),
-        api.get("/conquest/active"),
+      await Promise.all([
+        api.get("/fleet/movements").then(({ data }) => setMovements(data.data || [])),
+        api.get("/conquest/active").then(({ data }) => setActiveConquests(data.data || [])),
       ]);
-      setMovements(movementsRes.data.data || []);
-      setActiveConquests(conquestsRes.data.data || []);
     } catch (err) {
       console.error("Failed to fetch dashboard data", err);
     } finally {
@@ -133,7 +137,9 @@ export default function Dashboard() {
   // Combined Operations (Movements + Ongoing Conquests)
   const combinedOperations = useMemo(() => {
     const items: Array<
-      { kind: "movement"; data: FleetMovement } | { kind: "conquest"; data: ActiveConquest }
+      | { kind: "mining"; data: FleetMovement[] }
+      | { kind: "movement"; data: FleetMovement }
+      | { kind: "conquest"; data: ActiveConquest }
     > = [];
 
     // Add active conquests under CONQUER or ALL
@@ -145,12 +151,24 @@ export default function Dashboard() {
 
     // The conquest links to the full fleet breakdown. Keep individual holds in mission filters.
     const targets = new Set(activeConquests.map((c) => c.spaceObjectId));
+    const fields = new Map<string, FleetMovement[]>();
     movements.forEach((m) => {
       if (missionFilter === "ALL" && m.status === "HOLDING" && m.target && targets.has(m.target.id))
         return;
       if (missionFilter !== "ALL" && m.missionType !== missionFilter) return;
       if (directionFilter === "OUTBOUND" && m.status !== "EN_ROUTE") return;
       if (directionFilter === "INBOUND" && m.status !== "RETURNING") return;
+      if (m.missionType === "MINE") {
+        const key = m.target?.id ?? m.id;
+        let group = fields.get(key);
+        if (!group) {
+          group = [];
+          fields.set(key, group);
+          items.push({ kind: "mining", data: group });
+        }
+        group.push(m);
+        return;
+      }
       items.push({ kind: "movement", data: m });
     });
 
@@ -223,14 +241,14 @@ export default function Dashboard() {
               type="ship"
             />
           </section>
-          <section className="module">
+          <section className="module scroll-mt-24" id="fleet-activity">
             <h2>
               Fleet activity{" "}
               <Link to="/fleet">
                 Send fleet <ArrowRight size={16} />
               </Link>
             </h2>
-            {(operationCount > 0 || missionFilter !== "ALL" || directionFilter !== "ALL") && (
+            {(operationCount > 1 || missionFilter !== "ALL" || directionFilter !== "ALL") && (
               <div className="flex flex-wrap gap-2 p-3">
                 <select
                   aria-label="Mission"
@@ -264,7 +282,13 @@ export default function Dashboard() {
               <>
                 <div className="grid gap-2">
                   {visibleOperations.map((op) =>
-                    op.kind === "movement" ? (
+                    op.kind === "mining" ? (
+                      <MiningRow
+                        key={op.data[0].target?.id ?? op.data[0].id}
+                        fleets={op.data}
+                        now={now}
+                      />
+                    ) : op.kind === "movement" ? (
                       <FleetCard
                         key={`m-${op.data.id}`}
                         fleet={op.data}
@@ -418,6 +442,87 @@ function ActivityRow({
 
 // ─── Fleet Card Component ─────────────────────────────────────
 
+function MiningRow({ fleets, now }: { fleets: FleetMovement[]; now: number }) {
+  const first = fleets[0];
+  const x = first.targetX ?? first.target?.x,
+    y = first.targetY ?? first.target?.y;
+  const url = first.target ? "/mining/" + first.target.id : "/map?x=" + x + "&y=" + y;
+  const working = fleets.filter((f) => f.status === "OPERATING" && !f.recovery);
+  const returning = fleets.filter((f) => f.status === "RETURNING");
+  const outbound = fleets.filter((f) => f.status === "EN_ROUTE");
+  const recovering = fleets.filter((f) => f.status === "OPERATING" && f.recovery);
+  const cargo = (group: FleetMovement[]) =>
+    group.reduce((sum, f) => sum + f.resources.reduce((n, r) => n + r.amount, 0), 0);
+  const loaded = cargo(working);
+  const capacity = working.reduce((n, f) => n + (f.cargoLimit ?? 0), 0);
+  const rate = working.reduce((n, f) => n + (f.miningRate ?? 0), 0);
+  const ships = fleets.reduce((n, f) => n + f.ships.reduce((s, t) => s + t.count, 0), 0);
+  const nextFull = Math.min(
+    ...working
+      .filter((f) => f.miningRate)
+      .map((f) => Date.parse(f.arrivalTime) + (60000 * (f.cargoLimit ?? 0)) / f.miningRate!),
+  );
+  const countdown = (end: number) => (end > now ? duration((end - now) / 1000) : "soon");
+  return (
+    <Link to={url} className="activity mining-row">
+      <Pickaxe size={19} />
+      <div className="min-w-0 flex-1">
+        <div className="mine-heading">
+          <strong>
+            {first.target?.name ?? "Depleted field"} [{x}, {y}]
+          </strong>
+          <span>
+            {formatNumber(ships)} {ships === 1 ? "ship" : "ships"}
+          </span>
+        </div>
+        {capacity > 0 && (
+          <div className="mine-load">
+            <div>
+              <strong>
+                {formatNumber(loaded)} / {formatNumber(capacity)} ore
+              </strong>
+              <b>{Math.floor((loaded * 100) / capacity)}%</b>
+            </div>
+            <progress aria-label="Mining holds filled" max={capacity} value={loaded} />
+            <div>
+              <span>+{formatNumber(rate)}/min</span>
+              {Number.isFinite(nextFull) && (
+                <span>
+                  {working.length > 1 ? "Next hold full" : "Full"}{" "}
+                  {nextFull > now ? "in ~" + countdown(nextFull) : "soon"}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+        {outbound.length + recovering.length + returning.length > 0 && (
+          <div className="mine-transit">
+            {!!outbound.length && (
+              <span>
+                {outbound.length} outbound · {outbound.length > 1 ? "next " : ""}arrival{" "}
+                {countdown(Math.min(...outbound.map((f) => Date.parse(f.arrivalTime))))}
+              </span>
+            )}
+            {!!recovering.length && (
+              <span>
+                {recovering.length} recovering debris ·{" "}
+                {countdown(Math.min(...recovering.map((f) => Date.parse(f.arrivalTime) + 20000)))}
+              </span>
+            )}
+            {!!returning.length && (
+              <span>
+                {formatNumber(cargo(returning))} ore returning · {returning.length > 1 ? "next " : ""}
+                delivery {countdown(Math.min(...returning.map((f) => Date.parse(f.returnArrivalTime!))))}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+      <ChevronRight size={17} />
+    </Link>
+  );
+}
+
 function FleetCard({
   fleet,
   isExpanded,
@@ -432,7 +537,7 @@ function FleetCard({
   useEffect(() => {
     const updateTime = () => {
       let targetTime = 0;
-      if (fleet.status === "EN_ROUTE") {
+      if (["EN_ROUTE", "OPERATING"].includes(fleet.status)) {
         targetTime = new Date(fleet.arrivalTime).getTime();
       } else if (fleet.returnArrivalTime) {
         targetTime = new Date(fleet.returnArrivalTime).getTime();
@@ -474,7 +579,9 @@ function FleetCard({
               : fleet.missionType.toLowerCase()}
         </strong>
         <span className="text-muted-foreground">
-          {fleet.scanMode && fleet.status === "EN_ROUTE" && timeLeft <= (fleet.scanSeconds ?? 0)
+          {fleet.scanMode &&
+          ["EN_ROUTE", "OPERATING"].includes(fleet.status) &&
+          timeLeft <= (fleet.scanSeconds ?? 0)
             ? "Scanning · "
             : ""}
           {fleet.status === "HOLDING" ? "Holding" : formatTime(timeLeft)}

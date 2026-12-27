@@ -1,3 +1,4 @@
+import {shipArt} from "@/lib/shipArt";
 import { Link } from "react-router-dom";
 import { useState } from "react";
 import { formatNumber } from "@/lib/utils";
@@ -71,7 +72,7 @@ export default function ShipList({
           <OrderRow
             key={type}
             name={config.name}
-            image={`/ships/${type.toLowerCase()}.webp`}
+            image={shipArt(type)}
             subtitle={
               <>
                 {formatNumber(getShipCount(type))} stationed{locked && " · Locked"}

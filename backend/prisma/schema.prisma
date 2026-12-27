@@ -8,6 +8,7 @@ datasource db {
 }
 
 model User {
+  discoveryProgress Int @default(0)
   riftJoinedAt DateTime @default(now())
   riftContributions RiftContribution[]
   id              String   @id
@@ -55,7 +56,21 @@ model SolarSystem {
   members      SpaceObject[] @relation("SystemMembers")
 }
 
+model Asteroid {
+  id String @id
+  object SpaceObject @relation(fields:[id],references:[id],onDelete:Cascade)
+  composition String
+  rarity Int
+  initial Int
+  reserve Int
+  depletedAt DateTime?
+  respawnAt DateTime?
+  expiresAt DateTime?
+  @@index([respawnAt])
+}
+
 model SpaceObject {
+  asteroid Asteroid?
   id          String          @id @default(uuid())
   type        SpaceObjectType
   name        String
@@ -120,6 +135,7 @@ enum MissionType {
 }
 
 enum FleetMovementStatus {
+  OPERATING
   EN_ROUTE
   RETURNING
   COMPLETED
@@ -127,6 +143,15 @@ enum FleetMovementStatus {
 }
 
 model FleetMovement {
+  operateAt DateTime?
+  departedAt DateTime?
+  miningRate Int @default(0)
+  cargoLimit Int @default(0)
+  recovery Boolean @default(false)
+  miningGrade Int @default(0)
+  discoveryWeight Int @default(1)
+  minedFlux Int @default(0)
+  @@index([missionType,status,targetId])
   scanMode          String?
   scanSeconds       Int @default(0)
   id                String              @id @default(uuid())

@@ -1,3 +1,4 @@
+import { miningOverview } from "../mining/mining.service";
 import { withdraw } from "../rifts/events";
 import { Router } from "express";
 import * as mapController from "./map.controller";
@@ -30,4 +31,14 @@ router.post("/wormholes/:id/withdraw", async (req, res) => {
     res.status(500).json({ error: "Unable to recall fleets." });
   }
 });
+router.get("/objects/:id/mining", async (req, res) => {
+  try {
+    const data = await miningOverview(req.params.id, (req as any).auth.userId);
+    if (!data) return res.status(404).json({ error: "Field no longer present." });
+    return res.json({ data });
+  } catch {
+    return res.status(500).json({ error: "Could not load mining activity." });
+  }
+});
+
 export default router;

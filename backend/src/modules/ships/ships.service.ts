@@ -1,3 +1,4 @@
+import {equipment} from "../mining/rules";
 import { prisma } from "../../lib/prisma";
 import { getCalcAvailableShips, getShipConfig } from "./ships.config.service";
 import { ResourceService } from "../resources/resourc.service";
@@ -43,6 +44,7 @@ export const getShips = async (userId: string, planetId: string) => {
 
   return {
     available,
+    mining:equipment(researchedNodes,playerClass),
     current: currentShips, // Ships currently owned
     queue,
     shipyardLevel,

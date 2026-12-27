@@ -177,6 +177,10 @@ export function chartObjects(
   if (zoom === 3) {
     const shown = [...stars];
     for (const o of objects) {
+      if (o.field?.rarity === 5) {
+        shown.push(o);
+        continue;
+      }
       if (o.type !== "wormhole" && o.type !== "anomaly") continue;
       if (!shown.some((p) => Math.max(Math.abs(o.x - p.x), Math.abs(o.y - p.y)) < 8)) shown.push(o);
     }
@@ -187,7 +191,8 @@ export function chartObjects(
   const closest = old.reduce((a, b) => (distance(a) < distance(b) ? a : b));
   const focus = centered?.system?.id ?? closest.id;
   return objects.filter((o) => {
-    if (o.type === "star" || o.type === "wormhole" || colonies.has(o.id)) return true;
+    if (o.field?.rarity === 5 || o.type === "star" || o.type === "wormhole" || colonies.has(o.id))
+      return true;
     if (o.system?.legacy) return o.system.id === focus;
     if (o.type === "anomaly") return !old.some((s) => Math.hypot(o.x - s.x, o.y - s.y) < 15);
     return true;

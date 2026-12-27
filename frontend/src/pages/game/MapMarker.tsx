@@ -1,3 +1,76 @@
+import { colors, grades, type Field } from "./Mining";
+function OreMark({ field: f }: { field: Field }) {
+  const tint = (
+    {
+      Metallic: "#a4daff",
+      Crystalline: "#6cffff",
+      Radioactive: "#abff76",
+      Mixed: "#f1ab8a",
+      Ancient: "#ffce69",
+    } as Record<string, string>
+  )[f.composition];
+  return (
+    <svg viewBox="0 0 100 100" className="ore-mark" aria-hidden="true" fill={tint}>
+      {f.depletedAt || f.rarity === 5
+        ? [0, 35, 69, 117, 185, 213, 284, 312].map((a) => (
+            <path
+              key={a}
+              transform={"rotate(" + a + " 50 50)"}
+              d="M47 6l5 -5 7 6 -4 5 -7 -1Z"
+              opacity=".8"
+            />
+          ))
+        : null}
+      {!f.depletedAt && (
+        <>
+          {f.rarity > 0 && (
+            <circle
+              cx="50"
+              cy="50"
+              r="48"
+              stroke={colors[f.rarity]}
+              strokeDasharray={f.rarity === 5 ? "6 4" : "34 41.4"}
+              strokeWidth={f.rarity >= 2 ? 4 : 2}
+              fill="none"
+            />
+          )}
+          {f.composition === "Metallic" ? (
+            <path
+              d="M25 51l14 3 6 -12 12 3 15 -14M41 49l9 15 -4 8"
+              stroke={tint}
+              strokeWidth="3"
+              fill="none"
+            />
+          ) : (
+            [0, 1, 2].map((i) => (
+              <g
+                key={i}
+                transform={
+                  "translate(" +
+                  (40 + 10 * i) +
+                  " " +
+                  (42 + (i % 2) * 9) +
+                  ") rotate(" +
+                  (i * 32 - 15) +
+                  ")"
+                }
+              >
+                <path d="M0 0l-4 -11 5 -14 5 15 -2 9Z" />
+                <path fill="#142f45" opacity=".6" d="M1 -25L6 -10 4 -1 1 0Z" />
+              </g>
+            ))
+          )}
+          {f.miners > 0 && (
+            <g className="ore-spark" stroke="#fff1bc" strokeWidth="3">
+              <path d="M92 80L55 53M50 46l10 14m-12 -6h16M55 44v18" />
+              <circle cx="55" cy="53" r="5" />
+            </g>
+          )}
+        </>
+      )}
+    </svg>
+  );
+}
 import { ownershipLabels, planetArt, type Ownership } from "@/lib/planets";
 import { Flag, Diamond, Circle } from "lucide-react";
 import { stellarNames } from "./SolarSystem";
@@ -58,7 +131,16 @@ export const MapMarker = memo(function MapMarker({
   const siege = object.conquest?.isActive;
   const scan = object.scanStatus;
   const details = [
-    object.name,
+    object.field
+      ? object.field.depletedAt
+        ? "Debris"
+        : grades[object.field.rarity] +
+          " · " +
+          object.field.composition +
+          " · " +
+          object.field.available.toLocaleString() +
+          " ore"
+      : object.name,
     object.star && stellarNames[object.star.stellarClass],
     control && ownershipLabels[control],
     closed ? "Closed" : object.wormhole && "Threat " + object.wormhole.threatLevel + "/5",
@@ -104,6 +186,7 @@ export const MapMarker = memo(function MapMarker({
     const rotation = object.type === "asteroid" ? (variant(object) % 70) - 35 : 0;
     const classes = [
       "celestial",
+      object.field?.depletedAt && "debris",
       art,
       object.star?.stellarClass,
       object.star?.owned && "settled-star",
@@ -131,6 +214,7 @@ export const MapMarker = memo(function MapMarker({
             alt={details}
             style={{ transform: `rotate(${rotation}deg)` }}
           />
+          {object.field && <OreMark field={object.field} />}
           {object.wormhole && !closed && object.wormhole.threatLevel >= 4 && (
             <span className="threat-mark">!</span>
           )}

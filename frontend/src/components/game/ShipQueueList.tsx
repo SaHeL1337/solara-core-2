@@ -1,3 +1,4 @@
+import {shipArt} from "@/lib/shipArt";
 import React, { useState } from "react";
 
 const getFinishTimeString = (finishTimeMs: number) => {
@@ -60,7 +61,7 @@ export default function ShipQueueList({
           const shipName = config ? config.name : q.shipType;
           const isActive = q.status === "BUILDING";
           const isFirst = idx === 0;
-          const imgPath = `/ships/${q.shipType.toLowerCase()}.webp`;
+          const imgPath = shipArt(q.shipType);
 
           let progress = 0;
           let timeRemaining = "";
@@ -207,7 +208,7 @@ export default function ShipQueueList({
                             className="flex items-center gap-1.5 bg-panel px-2 py-1 border border-border rounded-sm shrink-0"
                           >
                             <img
-                              src={`/ships/${waitQ.shipType.toLowerCase()}.webp`}
+                              src={shipArt(waitQ.shipType)}
                               alt={waitQ.shipType}
                               className="w-4 h-4 object-cover"
                             />

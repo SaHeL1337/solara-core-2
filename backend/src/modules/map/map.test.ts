@@ -4,6 +4,30 @@ import { prisma } from "../../lib/prisma";
 import { describe, it, expect, vi } from "vitest";
 
 describe("GET /api/map/objects", () => {
+  it("shows active fields and recent debris, with only regional belts at galaxy zoom", async () => {
+    for (const [name, x, rarity, age] of [
+      ["active", 1, 0, null],
+      ["belt", 2, 5, null],
+      ["debris", 3, 0, 30000],
+      ["expired", 4, 5, 180000],
+    ] as const) {
+      await prisma.spaceObject.create({
+        data: {
+          name, x, y: 1, type: "ASTEROID", titanium: age ? 0 : 1000, silicate: 0, isotope: 0,
+          asteroid: { create: {
+            composition: "Metallic", rarity, initial: 1000, reserve: 100,
+            depletedAt: age ? new Date(Date.now() - age) : null,
+          } },
+        },
+      });
+    }
+    const url = "/api/map/objects?minX=0&maxX=10&minY=0&maxY=10&view=";
+    const system = await request(app).get(url + "system").expect(200);
+    expect(system.body.data.map((o: { name: string }) => o.name).sort()).toEqual(["active", "belt", "debris"]);
+    const galaxy = await request(app).get(url + "galaxy").expect(200);
+    expect(galaxy.body.data).toMatchObject([{ name: "belt", field: { available: 900 } }]);
+  });
+
   it("should fetch space objects within the given bounding box", async () => {
     // 1. Setup: Create some space objects with specific coordinates
     await prisma.spaceObject.create({

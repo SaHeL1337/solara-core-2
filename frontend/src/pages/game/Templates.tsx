@@ -1,3 +1,4 @@
+import {shipArt} from "@/lib/shipArt";
 import WikiLink from "@/wiki/WikiLink";
 import { useState, useMemo, useEffect } from "react";
 import { useGame } from "@/context/GameContext";
@@ -377,7 +378,7 @@ export default function Templates() {
                             .map(([shipType, count]) => (
                               <div key={shipType} className="flex items-center gap-1.5 text-[13px] text-muted-foreground uppercase font-bold">
                                 <img
-                                  src={`/ships/${shipType.toLowerCase()}.webp`}
+                                  src={shipArt(shipType)}
                                   alt={shipType}
                                   className="w-4 h-4 object-cover border border-border"
                                 />
@@ -587,7 +588,7 @@ export default function Templates() {
                           <div className="flex gap-3 items-center min-w-0">
                             <div className="w-12 h-12 bg-inset border border-border overflow-hidden shrink-0">
                               <img
-                                src={`/ships/${type.toLowerCase()}.webp`}
+                                src={shipArt(type)}
                                 alt={name}
                                 className="w-full h-full object-cover"
                               />

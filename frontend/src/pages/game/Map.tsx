@@ -1,3 +1,6 @@
+import { grades } from "./Mining";
+type OreFilter = { kind: string; grade: number; quiet: boolean; safe: boolean };
+const allFields: OreFilter = { kind: "", grade: 0, quiet: false, safe: false };
 import WikiLink from "@/wiki/WikiLink";
 import { ownership, ownershipLabels, type Ownership } from "@/lib/planets";
 import { useEffect, useState, useMemo, useCallback, useRef } from "react";
@@ -25,11 +28,20 @@ const keyItems = [
   ["black_hole", "Black hole"],
 ];
 
-function MapControls({ minersAvailable }: { minersAvailable: number | null }) {
+function MapControls({
+  filter,
+  change,
+  minersAvailable,
+}: {
+  filter: OreFilter;
+  change: (filter: OreFilter) => void;
+  minersAvailable: number | null;
+}) {
   const map = useMap();
   const { selectedPlanet } = useGame();
   const [zoom, setZoom] = useState(map.getZoom());
   const [center, setCenter] = useState(map.getCenter());
+  const [ore, setOre] = useState(false);
   const [legend, setLegend] = useState(false);
   const tools = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -40,7 +52,10 @@ function MapControls({ minersAvailable }: { minersAvailable: number | null }) {
   useMapEvents({
     zoomend: () => setZoom(map.getZoom()),
     moveend: () => setCenter(map.getCenter()),
-    click: () => setLegend(false),
+    click: () => {
+      setLegend(false);
+      setOre(false);
+    },
   });
   return (
     <div className="sector-hud" ref={tools}>
@@ -59,10 +74,24 @@ function MapControls({ minersAvailable }: { minersAvailable: number | null }) {
       </div>
       <div className="map-tools">
         <button
+          title="Mining filters"
+          aria-label="Mining filters"
+          aria-expanded={ore || !!(filter.grade || filter.kind || filter.quiet || filter.safe)}
+          onClick={() => {
+            setOre(!ore);
+            setLegend(false);
+          }}
+        >
+          <Pickaxe size={19} />
+        </button>
+        <button
           title="Map key"
           aria-label="Map key"
           aria-expanded={legend}
-          onClick={() => setLegend(!legend)}
+          onClick={() => {
+            setOre(false);
+            setLegend(!legend);
+          }}
         >
           <Layers size={19} />
         </button>
@@ -93,6 +122,49 @@ function MapControls({ minersAvailable }: { minersAvailable: number | null }) {
           <Minus size={20} />
         </button>
       </div>
+      {ore && (
+        <div className="map-key ore-filter">
+          <strong>Mining filters</strong>
+          <select
+            aria-label="Composition"
+            value={filter.kind}
+            onChange={(e) => change({ ...filter, kind: e.target.value })}
+          >
+            <option value="">All compositions</option>
+            {["Metallic", "Crystalline", "Radioactive", "Mixed", "Ancient"].map((k) => (
+              <option key={k}>{k}</option>
+            ))}
+          </select>
+          <select
+            aria-label="Minimum rarity"
+            value={filter.grade}
+            onChange={(e) => change({ ...filter, grade: +e.target.value })}
+          >
+            {grades.map((g, i) => (
+              <option key={g} value={i}>
+                {i ? g + (i < 5 ? " or better" : " belts") : "All rarities"}
+              </option>
+            ))}
+          </select>
+          <label>
+            <input
+              type="checkbox"
+              checked={filter.quiet}
+              onChange={() => change({ ...filter, quiet: !filter.quiet })}
+            />
+            No fleets present
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={filter.safe}
+              onChange={() => change({ ...filter, safe: !filter.safe })}
+            />
+            At least 5 min left
+          </label>
+          <button onClick={() => change(allFields)}>Clear filters</button>
+        </div>
+      )}
       {legend && (
         <div className="map-key">
           <WikiLink topic="map" label="Galaxy map guide" />
@@ -254,15 +326,29 @@ export default function GalaxyMap() {
   const [selectedObject, setSelectedObject] = useState<SpaceObject | null>(null);
   const [movements, setMovements] = useState<Movement[]>([]);
   const [dispatchVersion, setDispatchVersion] = useState(0);
+  const [filter, setFilter] = useState(allFields);
   const activeMiningTargets = new Set(
-    movements.filter((m) => m.missionType === "MINE").map((m) => m.targetId),
+    movements.filter((m) => m.missionType === "MINE" && m.status !== "RETURNING").map((m) => m.targetId),
   );
   const activeScanTargets = new Set(
-    movements.filter((m) => m.missionType === "SCAN" && m.status === "EN_ROUTE").map((m) => m.targetId),
+    movements
+      .filter((m) => m.missionType === "SCAN" && ["EN_ROUTE", "OPERATING"].includes(m.status))
+      .map((m) => m.targetId),
   );
   const visible = useMemo(
-    () => chartObjects(mapObjects, zoom, center, colonies),
-    [mapObjects, zoom, center, colonies],
+    () =>
+      chartObjects(mapObjects, zoom, center, colonies).filter(
+        ({ field: f }) =>
+          !f ||
+          ((!filter.kind || filter.kind === f.composition) &&
+            f.rarity >= filter.grade &&
+            (!filter.quiet || (!f.depletedAt && !f.demand.length)) &&
+            (!filter.safe ||
+              (!f.depletedAt &&
+                Math.min(f.depletion ?? Infinity, f.expiresAt ? Date.parse(f.expiresAt) : Infinity) >=
+                  Date.now() + 300000))),
+      ),
+    [mapObjects, zoom, center, colonies, filter],
   );
   // Reserve space beneath stars for names. Dense pre-upgrade sectors may have a
   // planet or rock there already, in which case the tooltip still carries the name.
@@ -290,10 +376,12 @@ export default function GalaxyMap() {
       ? null
       : selectedObject && (mapObjects.find((o) => o.id === selectedObject.id) ?? selectedObject);
   useEffect(() => setSelectedObject(null), [initial, zoom]);
-  const intelTarget = searchParams.get("intel");
+  const intelTarget = searchParams.get("intel") ?? searchParams.get("field");
   const openedIntel = useRef<string | null>(null);
   useEffect(() => {
-    const target = mapObjects.find((o) => o.id === intelTarget && o.type === "planet");
+    const target = mapObjects.find(
+      (o) => o.id === intelTarget && ["planet", "asteroid"].includes(o.type),
+    );
     if (target && openedIntel.current !== target.id) {
       openedIntel.current = target.id;
       setSelectedObject(target);
@@ -308,7 +396,11 @@ export default function GalaxyMap() {
       .then(({ data }) => {
         if (!cancelled)
           setMinersAvailable(
-            data.data.current.find((ship: { type: string }) => ship.type === "MINER")?.count ?? 0,
+            data.data.current.reduce(
+              (n: number, s: { type: string; count: number }) =>
+                n + (["MINER", "EXCAVATOR"].includes(s.type) ? s.count : 0),
+              0,
+            ),
           );
       })
       .catch(console.error);
@@ -444,7 +536,7 @@ export default function GalaxyMap() {
             refreshTrigger={refreshTrigger}
           />
           <SpaceGridLayer />
-          <MapControls minersAvailable={minersAvailable} />
+          <MapControls filter={filter} change={setFilter} minersAvailable={minersAvailable} />
           {loadingMap && (
             <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-1000 bg-inset/80 text-foreground px-4 py-2 rounded-full text-sm border border-border pointer-events-none">
               Scanning Sector...
@@ -477,7 +569,7 @@ export default function GalaxyMap() {
                   movements={movements.filter(
                     (m) => m.targetId === active.id || m.originId === active.id,
                   )}
-                  refreshTrigger={refreshTrigger}
+                  refreshTrigger={refreshTrigger + dispatchVersion}
                   onDispatched={() => setDispatchVersion((v) => v + 1)}
                 />
               )}

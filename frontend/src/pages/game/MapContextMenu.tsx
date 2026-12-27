@@ -1,3 +1,4 @@
+import { MiningPanel, type Field } from "./Mining";
 import { Intelligence, ScanDialog, ScanCountdown, type Intel } from "./Scanning";
 import WikiLink from "@/wiki/WikiLink";
 import { ownership, ownershipLabels, type PlanetType } from "@/lib/planets";
@@ -9,7 +10,6 @@ import type { Movement } from "./FlightPaths";
 import { markerArt } from "./MapMarker";
 import {
   Crosshair,
-  Pickaxe,
   WifiHigh,
   X,
   Orbit,
@@ -22,7 +22,6 @@ import {
 import { useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import api from "@/lib/api";
-import { TitaniumIcon, SilicateIcon, IsotopeIcon } from "@/components/ui/icons";
 import { formatNumber } from "@/lib/utils";
 import { useGame } from "@/context/GameContext";
 import { toast } from "sonner";
@@ -30,6 +29,7 @@ import { toast } from "sonner";
 export type SpaceObject = {
   id: string;
   type: "planet" | "asteroid" | "anomaly" | "wormhole" | "star";
+  field?: Field;
   star?: StarInfo;
   system?: SystemInfo;
   name: string;
@@ -55,7 +55,7 @@ export type SpaceObject = {
   };
 };
 
-interface MapDetailPanelProps {
+export interface MapDetailPanelProps {
   operation?: import("./RiftStatus").Rift;
   object: SpaceObject;
   movements: Movement[];
@@ -64,7 +64,14 @@ interface MapDetailPanelProps {
   onClose: () => void;
 }
 
-export function MapDetailPanel({
+export function MapDetailPanel(props: MapDetailPanelProps) {
+  return props.object.type === "asteroid" ? (
+    <MiningPanel key={props.object.id} {...props} />
+  ) : (
+    <ObjectPanel {...props} />
+  );
+}
+function ObjectPanel({
   operation,
   object,
   movements,
@@ -74,23 +81,12 @@ export function MapDetailPanel({
 }: MapDetailPanelProps) {
   const navigate = useNavigate();
   const [mission, setMission] = useState<Mission | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [quantity, setQuantity] = useState<number | null>(null);
   const [revision, setRevision] = useState(0);
   const { selectedPlanet, user, refreshUser, selectPlanet } = useGame();
   const [showMapTagsDropdown, setShowMapTagsDropdown] = useState(false);
 
-  const isAsteroid = object.type === "asteroid";
   const isPlanet = object.type === "planet";
 
-  const [resources, setResources] = useState({
-    titanium: object.titanium || 0,
-    silicate: object.silicate || 0,
-    isotope: object.isotope || 0,
-  });
-
-  const [minersAvailable, setMinersAvailable] = useState<number | null>(null);
-  const [minerCapacity, setMinerCapacity] = useState<number>(1000);
   const [scannersAvailable, setScannersAvailable] = useState<number | null>(null);
   const [scanReport, setScanReport] = useState<Intel>();
 
@@ -99,29 +95,12 @@ export function MapDetailPanel({
     : 0;
 
   useEffect(() => {
-    if (isAsteroid) {
-      api
-        .get(`/map/objects/${object.id}/resources`)
-        .then((res) => setResources(res.data.data))
-        .catch((err) => console.error("Failed to fetch asteroid resources", err));
-    }
-  }, [object.id, isAsteroid, refreshTrigger]);
-
-  useEffect(() => {
-    if (selectedPlanet && (isPlanet || isAsteroid)) {
+    if (selectedPlanet && isPlanet) {
       api
         .get(`/ships/ships?planetId=${selectedPlanet.id}`)
         .then((res) => {
           const data = res.data.data;
           const ships = data.current;
-          if (isAsteroid) {
-            const miner = ships.find((s: any) => s.type === "MINER");
-            setMinersAvailable(miner ? miner.count : 0);
-            const availableModels = data.available;
-            if (availableModels?.["MINER"]) {
-              setMinerCapacity(availableModels["MINER"].capacity || 1000);
-            }
-          }
           if (isPlanet) {
             const scanner = ships.find((s: any) => s.type === "SCANNER");
             setScannersAvailable(scanner ? scanner.count : 0);
@@ -129,7 +108,7 @@ export function MapDetailPanel({
         })
         .catch((err) => console.error(err));
     }
-  }, [object.id, isAsteroid, isPlanet, selectedPlanet?.id, revision, refreshTrigger]);
+  }, [object.id, isPlanet, selectedPlanet?.id, revision, refreshTrigger]);
 
   useEffect(() => {
     if (!isPlanet || !selectedPlanet) return;
@@ -147,11 +126,6 @@ export function MapDetailPanel({
     return () => controller.abort();
   }, [isPlanet, object.id, object.owner, object.scanStatus, selectedPlanet?.id, refreshTrigger]);
 
-  const totalRes = resources.titanium + resources.silicate + resources.isotope;
-  const requiredMiners = Math.ceil(totalRes / minerCapacity);
-  const maximum = Math.max(0, Math.min(requiredMiners, minersAvailable || 0));
-
-  const validToSend = Math.min(quantity ?? maximum, maximum);
   const control = ownership(object.owner, user?.id);
   const isSelf = isPlanet && control === "own";
   const userPlanet = isSelf ? user?.planets?.find((p) => p.id === object.id) : undefined;
@@ -172,29 +146,11 @@ export function MapDetailPanel({
 
   const [scanning, configure] = useState(false);
   const pending = movements.find(
-    (m) => m.missionType === "SCAN" && m.status === "EN_ROUTE" && m.targetId === object.id,
+    (m) =>
+      m.missionType === "SCAN" &&
+      ["EN_ROUTE", "OPERATING"].includes(m.status) &&
+      m.targetId === object.id,
   );
-  const quickDispatch = async () => {
-    const count = validToSend;
-    if (!selectedPlanet || !count || busy) return;
-    setBusy(true);
-    try {
-      await api.post("/fleet/dispatch", {
-        originId: selectedPlanet.id,
-        targetId: object.id,
-        missionType: "MINE",
-        ships: { MINER: count },
-      });
-      toast.success(`Sent ${count} miner${count === 1 ? "" : "s"} to ${object.name}`);
-      setMinersAvailable((prev) => Math.max(0, (prev ?? 0) - count));
-
-      onDispatched();
-    } catch (error: any) {
-      toast.error(error.response?.data?.error || "Dispatch failed");
-    } finally {
-      setBusy(false);
-    }
-  };
   const occupied = isPlanet && control !== "empty";
   const closed = object.wormhole?.isClosed;
   const intel = isPlanet
@@ -220,7 +176,7 @@ export function MapDetailPanel({
           src={`/assets/map/${markerArt(object)}.svg`}
         />
         <div>
-          <h2>{isAsteroid ? "Asteroid Field" : object.name}</h2>
+          <h2>{object.name}</h2>
           <span>
             {object.system && object.system.name + " · "}[{object.x}, {object.y}]{" "}
             {selectedPlanet && <> · {distance.toFixed(1)} ly</>}
@@ -230,13 +186,11 @@ export function MapDetailPanel({
           topic={
             object.wormhole
               ? "wormholes"
-              : isAsteroid
-                ? "mining"
-                : object.conquest?.isActive
-                  ? "conquest"
-                  : isPlanet && !isSelf
-                    ? "scanning"
-                    : "map"
+              : object.conquest?.isActive
+                ? "conquest"
+                : isPlanet && !isSelf
+                  ? "scanning"
+                  : "map"
           }
         />
         <button aria-label="Close map details" onClick={onClose}>
@@ -268,12 +222,6 @@ export function MapDetailPanel({
                 {selectedPlanet.name} [{selectedPlanet.x}, {selectedPlanet.y}]
               </strong>
             </div>
-            {isAsteroid && (
-              <div className="intel-row">
-                <span>Cargo capacity</span>
-                <strong>{formatNumber(minerCapacity * validToSend)}</strong>
-              </div>
-            )}
             {isPlanet && !isSelf && (
               <div className="intel-row">
                 <span>Available probes</span>
@@ -329,56 +277,6 @@ export function MapDetailPanel({
             )}
           </div>
         )}
-        {/* Resources — for asteroids, always show; for planets, show from scan report */}
-        {isAsteroid && (
-          <>
-            <div className="grid grid-cols-3 gap-2">
-              <ResourceCard
-                icon={TitaniumIcon}
-                label="Titanium"
-                value={resources.titanium}
-                color="text-chart-2"
-              />
-              <ResourceCard
-                icon={SilicateIcon}
-                label="Silicate"
-                value={resources.silicate}
-                color="text-chart-3"
-              />
-              <ResourceCard
-                icon={IsotopeIcon}
-                label="Isotope"
-                value={resources.isotope}
-                color="text-chart-4"
-              />
-            </div>
-            <div className="miner-control">
-              <label htmlFor="miners">Miners</label>
-              <input
-                id="miners"
-                type="range"
-                min={maximum ? 1 : 0}
-                max={maximum}
-                disabled={maximum < 2}
-                value={validToSend}
-                onChange={(e) => setQuantity(+e.target.value)}
-              />
-              <input
-                type="number"
-                aria-label="Miner count"
-                min={1}
-                max={maximum}
-                disabled={!maximum}
-                value={validToSend || ""}
-                placeholder="0"
-                onChange={(e) => setQuantity(Math.max(0, Math.floor(+e.target.value)))}
-              />
-              <button onClick={() => setQuantity(null)} disabled={!maximum}>
-                Max
-              </button>
-            </div>
-          </>
-        )}
 
         {isPlanet && !isSelf && scanReport && <Intelligence report={scanReport} />}
         {object.wormhole && (
@@ -425,19 +323,7 @@ export function MapDetailPanel({
 
       {!closed && (
         <footer className="selection-actions">
-          {isAsteroid ? (
-            <>
-              <button className="main-action" disabled={busy || !validToSend} onClick={quickDispatch}>
-                <Pickaxe size={16} />{" "}
-                {minersAvailable === 0
-                  ? "No miners"
-                  : totalRes === 0
-                    ? "Depleted"
-                    : "Mine (" + validToSend + ")"}
-              </button>
-              <button onClick={() => setMission("MINE")}>Plan fleet</button>
-            </>
-          ) : object.wormhole ? (
+          {object.wormhole ? (
             <>
               <button className="main-action" disabled={closed} onClick={() => setMission("HOLD")}>
                 Join operation
@@ -556,35 +442,13 @@ function Section({
   );
 }
 
-function ResourceCard({
-  icon: Icon,
-  label,
-  value,
-  color,
-}: {
-  icon: any;
-  label: string;
-  value: number;
-  color: string;
-}) {
-  return (
-    <div className="flex flex-col items-center gap-1 min-w-0">
-      <Icon className={`size-4 ${color}`} />
-      <span className={`text-[13px] font-bold break-all ${color}`}>
-        {formatNumber(Math.floor(value))}
-      </span>
-      <span className="text-[13px] font-bold tracking-normal text-subtle">{label}</span>
-    </div>
-  );
-}
-
 function FleetActivityItem({ fleet }: { fleet: any }) {
   const [timeLeft, setTimeLeft] = useState<number>(0);
 
   useEffect(() => {
     const updateTime = () => {
       let targetTime = 0;
-      if (fleet.status === "EN_ROUTE") {
+      if (["EN_ROUTE", "OPERATING"].includes(fleet.status)) {
         targetTime = new Date(fleet.arrivalTime).getTime();
       } else if (fleet.returnArrivalTime) {
         targetTime = new Date(fleet.returnArrivalTime).getTime();
@@ -625,7 +489,7 @@ function FleetActivityItem({ fleet }: { fleet: any }) {
           {fleet.scanMode ?? fleet.missionType} {fleet.scanMode ? "scan" : "mission"}
         </span>
         <span className="text-[13px] font-mono font-semibold uppercase tracking-wide opacity-80">
-          {fleet.status === "EN_ROUTE"
+          {["EN_ROUTE", "OPERATING"].includes(fleet.status)
             ? fleet.scanMode && timeLeft <= fleet.scanSeconds
               ? "Scanning"
               : "En Route"

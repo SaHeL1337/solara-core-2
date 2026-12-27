@@ -1,0 +1,153 @@
+import ships from "../../config/ships.json";
+export const materials = ["titanium", "silicate", "isotope"] as const;
+export type Ore = Record<(typeof materials)[number], number>;
+export const total = (s: Ore) => s.titanium + s.silicate + s.isotope;
+export const empty = (): Ore => ({ titanium: 0, silicate: 0, isotope: 0 });
+export const minute = 60000;
+export const recoveryMs = 20000;
+export const tiers = ["Common", "Uncommon", "Rare", "Epic", "Legendary", "Regional"];
+export const compositions = ["Metallic", "Crystalline", "Radioactive", "Mixed", "Ancient"];
+export function deposit(random = Math.random, belt = false) {
+  const roll = random() * 100;
+  const rarity = belt ? 5 : roll < 60 ? 0 : roll < 85 ? 1 : roll < 95 ? 2 : roll < 99 ? 3 : 4;
+  const kind = belt ? 4 : Math.floor(random() * (rarity >= 2 ? 5 : 4));
+  const composition = compositions[kind];
+  const size =
+    (18000 + Math.floor(random() * 22000)) *
+    [1, 2, 4, 8, 20, 180][rarity] *
+    (kind === 4 && !belt ? 2 : 1);
+  const weights = materials.map((_, i) => (i === kind ? 7 : kind >= 3 ? 3 : 1) + random() * 2);
+  const [titanium, silicate, isotope] = split(size, weights);
+  return {
+    name: belt ? "Massive Asteroid Belt" : composition + " Asteroid",
+    titanium,
+    silicate,
+    isotope,
+    composition,
+    rarity,
+    initial: size,
+    reserve: Math.floor(size / 10),
+  };
+}
+export function delay(grade: number, random = Math.random) {
+  const [min, max] = [
+    [5, 10],
+    [10, 20],
+    [20, 40],
+    [60, 120],
+    [90, 150],
+    [480, 480],
+  ][grade];
+  return Math.round((min + random() * (max - min)) * minute);
+}
+export function equipment(tech: string[], playerClass?: string | null) {
+  const speed = (tech.includes("EXCAVATION") ? 1.25 : 1) * (playerClass === "Harvester" ? 1.2 : 1);
+  const capacity = tech.includes("COMPRESSION") ? 1.25 : 1;
+  return {
+    MINER: {
+      rate: Math.round(250 * speed),
+      capacity: ships.MINER.capacity * capacity,
+      speed: ships.MINER.distancePerSecond,
+    },
+    EXCAVATOR: {
+      rate: Math.round(1250 * speed),
+      capacity: ships.EXCAVATOR.capacity * capacity,
+      speed: ships.EXCAVATOR.distancePerSecond,
+    },
+  };
+}
+export function discovery(progress: number, ore: number, weight: number, random = Math.random) {
+  // Fixed thresholds shared across all of a commander's fleets prevent extra rolls from splitting.
+  let points = progress + ore * weight,
+    flux = 0;
+  while (points >= 20000) {
+    points -= 20000;
+    const r = random();
+    if (r < 0.002) flux += 15 + Math.floor(random() * 11);
+    else if (r < 0.02) flux += 5 + Math.floor(random() * 6);
+    else if (r < 0.14) flux += 1 + Math.floor(random() * 3);
+  }
+  return { points, flux };
+}
+// Largest remainders conserve whole units across both miners and materials.
+export function split(amount: number, weights: number[]) {
+  const sum = weights.reduce((a, b) => a + b, 0);
+  if (!sum) return weights.map(() => 0);
+  const parts = weights.map((w) => (amount * w) / sum);
+  const out = parts.map(Math.floor);
+  const order = parts.map((n, i) => ({ i, f: n - out[i] })).sort((a, b) => b.f - a.f);
+  const left = amount - out.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < left; i++) out[order[i].i]++;
+  return out;
+}
+export function take(stock: Ore, n: number) {
+  const result = empty();
+  const parts = split(
+    Math.min(n, total(stock)),
+    materials.map((k) => stock[k]),
+  );
+  materials.forEach((k, i) => {
+    stock[k] -= parts[i];
+    result[k] = parts[i];
+  });
+  return result;
+}
+export type Rig = {
+  arrivalTime: Date;
+  miningRate: number;
+  cargoLimit: number;
+  load: Ore;
+  recovery: boolean;
+};
+// Use cumulative entitlement, including fractional seconds, so worker cadence cannot alter yield.
+function demand(r: Rig, time: number) {
+  return Math.max(
+    0,
+    Math.min(r.cargoLimit, Math.floor(((time - +r.arrivalTime) * r.miningRate) / minute)) -
+      total(r.load),
+  );
+}
+function distribute(stock: Ore, rigs: Rig[], weights: number[], amount: number) {
+  const shares = split(amount, weights);
+  rigs.forEach((r, i) => {
+    const chunk = take(stock, shares[i]);
+    for (const k of materials) r.load[k] += chunk[k];
+  });
+}
+export function extract(stock: Ore, reserve: number, rigs: Rig[], now: number) {
+  const wanted = rigs.map((r) => demand(r, now));
+  const available = Math.max(0, total(stock) - reserve);
+  const requested = wanted.reduce((a, b) => a + b, 0);
+  if (requested < available) {
+    distribute(stock, rigs, wanted, requested);
+    return null;
+  }
+  // Cumulative demand already accounts for staggered arrivals and full holds.
+  if (!available) return now;
+  let lo = Math.min(...rigs.map((r) => +r.arrivalTime)),
+    hi = now;
+  while (lo < hi) {
+    const t = Math.floor((lo + hi) / 2);
+    if (rigs.reduce((n, r) => n + demand(r, t), 0) >= available) hi = t;
+    else lo = t + 1;
+  }
+  distribute(
+    stock,
+    rigs,
+    rigs.map((r) => demand(r, hi)),
+    available,
+  );
+  const late = rigs.filter((r) => +r.arrivalTime >= hi && !total(r.load));
+  const limits = late.map((r) => Math.floor(r.cargoLimit * 0.15));
+  distribute(
+    stock,
+    late,
+    limits,
+    Math.min(
+      total(stock),
+      limits.reduce((a, b) => a + b, 0),
+    ),
+  );
+  for (const r of late) r.recovery = true;
+  return hi;
+}

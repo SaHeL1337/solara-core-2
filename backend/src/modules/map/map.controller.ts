@@ -1,3 +1,4 @@
+import {fieldInfo,visibleStock} from "../mining/mining.service";
 import { forecast, isMode, modes } from "../scans/rules";
 import { overview } from "../rifts/overview";
 import { tiers } from "../rifts/rules";
@@ -114,7 +115,7 @@ export const getObjectsInBounds = async (req: Request, res: Response) => {
         planetType: obj.planet?.planetType,
         owner: obj.planet?.ownerId,
         ...(mappedType === "asteroid"
-          ? { titanium: obj.titanium, silicate: obj.silicate, isotope: obj.isotope }
+          ? {...visibleStock(obj,obj.asteroid),field:obj.asteroid?fieldInfo(obj.asteroid,obj,obj.incomingFleets):undefined}
           : {}),
         scanStatus,
         conquest: conquestData,
@@ -188,7 +189,7 @@ export const getTargetInfo = async (req: Request, res: Response) => {
       owner: obj.planet?.ownerId,
       distance: Number(distance.toFixed(2)),
       ...(mappedType === "asteroid"
-        ? { titanium: obj.titanium, silicate: obj.silicate, isotope: obj.isotope }
+        ? visibleStock(obj,obj.asteroid)
         : {}),
       conquest: conquestData,
       wormhole: wormholeData,

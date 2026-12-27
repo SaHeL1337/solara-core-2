@@ -70,6 +70,17 @@ it("separates scan duration from flight, and preserves timestamped sections on p
   await setup();
   const full = await send(30, "DEEP");
   expect(+full.arrivalTime - +full.startTime).toBe(130000);
+  expect(+full.operateAt - +full.startTime).toBe(10000);
+  await prisma.fleetMovement.update({
+    where: { id: full.id },
+    data: { operateAt: new Date(Date.now() - 1000) },
+  });
+  await jobService.processFleetMovements();
+  expect((await prisma.fleetMovement.findUniqueOrThrow({ where: { id: full.id } })).status).toBe(
+    "OPERATING",
+  );
+  expect(await getSpaceObjectReport("alice", "bob")).toBeNull();
+  await expect(send(5)).rejects.toThrow();
   const back = await finish(full);
   expect(back.status).toBe("RETURNING");
   expect(+back.returnArrivalTime! - +back.arrivalTime).toBeLessThan(12000);

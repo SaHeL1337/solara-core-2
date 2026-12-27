@@ -1,0 +1,29 @@
+<svg viewBox="0 0 320 240" xmlns="http://www.w3.org/2000/svg">
+<defs>
+ <radialGradient id="sky"><stop stop-color="#214052"/><stop offset="1" stop-color="#080e19"/></radialGradient>
+ <linearGradient id="metal" x2="0" y2="1"><stop stop-color="#abbec6"/><stop offset=".32" stop-color="#51677a"/><stop offset=".34" stop-color="#263845"/><stop offset="1" stop-color="#0b1621"/></linearGradient>
+ <linearGradient id="ore" x2="0" y2="1"><stop stop-color="#ffe4a3"/><stop offset=".18" stop-color="#f89f35"/><stop offset=".51" stop-color="#bd5523"/><stop offset=".52" stop-color="#723e2a"/><stop offset="1" stop-color="#372726"/></linearGradient>
+ <linearGradient id="jet"><stop stop-color="#20dbff" stop-opacity="0"/><stop offset="1" stop-color="#b6ffff"/></linearGradient>
+ <g id="arm" stroke="#111b27" stroke-width="2">
+ <path fill="url(#jet)" stroke="none" d="M66 3L-8 12 66 21Z"/>
+ <path fill="url(#metal)" d="M57 1H189L253 9V17L180 26H57Z"/>
+ <path fill="url(#ore)" d="M72 -4H160L195 4V21L160 30H72L63 19V5Z"/>
+ <path stroke="#283342" stroke-width="6" d="M83 -3V29M89 -3V29M151 -3V29M157 -3V29"/>
+ <path fill="url(#metal)" d="M208 1H238L260 14 238 26H208Z"/>
+ <path fill="url(#ore)" d="M237 0L295 14 237 27Z"/>
+ <path stroke="#522e28" stroke-width="5" d="M253 2L244 25M266 5L260 22M278 9L274 19"/>
+ <path stroke="#9bffff" stroke-width="4" d="M57 4V19M99 2H122"/>
+ </g>
+</defs>
+<path fill="url(#sky)" d="M0 0H320V240H0Z"/>
+<path stroke="#8ba6b7" stroke-width="2" d="M25 29h2m171 6h2m53 15h1m36 139h3M98 206h2m66 5h1M33 87h1m22 107h2"/>
+<g transform="rotate(-23 160 120)">
+<path fill="url(#metal)" stroke="#0a1422" stroke-width="4" d="M90 69H202L176 166H90Z"/>
+<use href="#arm" y="58"/>
+<path fill="url(#jet)" d="M86 96L-23 119 86 137Z"/>
+<path fill="url(#metal)" stroke="#0c1926" stroke-width="4" d="M64 89H178L246 111 209 146H64Z"/>
+<path fill="url(#ore)" d="M88 85H173L212 102H119L91 138H72Z"/>
+<path fill="#102535" stroke="#8ceafa" stroke-width="3" d="M174 101L207 104 227 113H177Z"/>
+<path stroke="#85ffff" stroke-width="5" d="M64 98V132M124 119H160"/>
+<use href="#arm" y="139"/>
+</g></svg>

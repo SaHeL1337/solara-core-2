@@ -26,10 +26,10 @@ type Cargo = {
 };
 type Day = {
   date: string;
-  mining: Cargo;
+  mining: Cargo & { rare: number; capacity: number; loaded: number; discoveries: number };
   raids: Cargo;
   launches: { total: number; missions: Record<string, number> };
-  flux: { rifts: number; total: number; exchanges: number; largest: number };
+  flux: { mining: number; rifts: number; total: number; exchanges: number; largest: number };
 };
 type Report = { days: Day[]; serverTime: string; resetAt: string };
 const metrics = {
@@ -109,7 +109,7 @@ export function DashboardStats() {
   return (
     <section className="module empire-stats">
       <h2>
-        Empire today <WikiLink topic="statistics"/> <span>Resets 00:00 UTC</span>
+        Empire today <WikiLink topic="statistics" /> <span>Resets 00:00 UTC</span>
       </h2>
       {failed ? (
         <button className="stats-retry" onClick={() => setRetry((r) => r + 1)}>
@@ -349,7 +349,10 @@ function Breakdown({ day, metric }: { day: Day; metric: Metric }) {
         <div>
           Wormhole rewards<strong>{fmt(day.flux.rifts ?? 0)} Flux</strong>
         </div>
-        <small>Flux received from Trading Hubs, before spending.</small>
+        <div>
+          Mineral discoveries<strong>{fmt(day.flux.mining ?? 0)} Flux</strong>
+        </div>
+        <small>Before spending.</small>
       </div>
     );
   const cargo = day[metric];
@@ -383,7 +386,63 @@ function Breakdown({ day, metric }: { day: Day; metric: Metric }) {
       <div>
         Largest haul<strong>{fmt(cargo.largest)}</strong>
       </div>
+      {metric === "mining" && (
+        <>
+          <div>
+            Hold utilization
+            <strong>
+              {day.mining.capacity
+                ? Math.round((day.mining.loaded * 100) / day.mining.capacity) + "%"
+                : "—"}
+            </strong>
+          </div>
+          <div>
+            Rare or better<strong>{day.mining.rare ?? 0} trips</strong>
+          </div>
+          <div>
+            Discoveries<strong>{day.mining.discoveries ?? 0} Flux</strong>
+          </div>
+          <MiningRecords />
+        </>
+      )}
       <small>Cargo counted on arrival home, before storage limits.</small>
     </div>
+  );
+}
+
+function MiningRecords() {
+  const [records, setRecords] = useState<
+    { name: string | null; mine: boolean; haul: number; best: number }[]
+  >([]);
+  useEffect(() => {
+    api
+      .get("/statistics/miners")
+      .then((r) => setRecords(r.data.data))
+      .catch(() => setRecords([]));
+  }, []);
+  if (!records?.length) return null;
+  const best = records[0].best ?? 0;
+  return (
+    <>
+      <div>
+        Best day<strong>{fmt(best)}</strong>
+      </div>
+      <small>
+        {best >= 100000
+          ? "★ Industrialist · 100,000 in one day"
+          : best
+            ? "★ First haul · Next goal 100,000 in a day"
+            : "First haul · Bring home ore to unlock"}
+      </small>
+      {records.length > 1 && <small>Top miners today · UTC</small>}
+      {records.slice(1).map((r, i) => (
+        <div key={i}>
+          <span>
+            {i + 1}. {r.mine ? "You" : r.name || "Commander"}
+          </span>
+          <strong>{fmt(r.haul)}</strong>
+        </div>
+      ))}
+    </>
   );
 }

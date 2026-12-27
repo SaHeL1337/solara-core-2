@@ -1,3 +1,4 @@
+import {advanceMining,deliver} from "../mining/mining.service";
 import {resolveScan} from "../scans/scan.service";
 import {lockRift} from "../rifts/events";
 import { conquestChange, holdingPopulation } from "../conquest/progress";
@@ -9,7 +10,7 @@ import {
 } from "../../generated/prisma";
 import { prisma } from "../../lib/prisma";
 import { getBuildingConfig } from "../buildings/buildings.config.service";
-import { getShipConfig } from "../ships/ships.config.service";
+
 import { getBuildingLevel } from "../buildings/buildings.service";
 import { createMessage } from "../messages/messages.service";
 import { MessageCategory } from "../../generated/prisma";
@@ -203,11 +204,14 @@ export class JobService {
 
   async processFleetMovements() {
     try {
-      // 1. Process EN_ROUTE fleets that have arrived at their target
+      const now=new Date();
+      await prisma.fleetMovement.updateMany({where:{missionType:"SCAN",status:"EN_ROUTE",operateAt:{lte:now}},data:{status:"OPERATING"}});
+      await advanceMining(now);
       const arrivingFleets = await (prisma as any).fleetMovement.findMany({
         where: {
-          status: FleetMovementStatus.EN_ROUTE,
-          arrivalTime: { lte: new Date() },
+          status:{in:["EN_ROUTE","OPERATING"]},
+          OR:[{missionType:{not:"MINE"}},{targetId:null}],
+          arrivalTime:{lte:now},
         },
         include: { ships: true, origin: true, target: true },
       });
@@ -333,131 +337,7 @@ export class JobService {
       }
 
       if (missionType === MissionType.MINE) {
-        if (!targetId) {
-          console.log(
-            `  Mission ${id} target was destroyed before arrival. Skipping mining.`,
-          );
-          await createMessage({
-            recipientId: fleet.userId,
-            title: "Mining Mission: Target Lost",
-            body: JSON.stringify({
-              type: "MINE_FAIL",
-              message:
-                "Your fleet arrived at the coordinates, but the asteroid was no longer there.",
-              targetX: fleet.targetX,
-              targetY: fleet.targetY,
-            }),
-            category: MessageCategory.MINING,
-            tags: ["mining", "system"],
-          });
-        } else {
-          const target = await tx.spaceObject.findUnique({
-            where: { id: targetId },
-          });
-          if (target) {
-            console.log(`  Executing mining mission at ${target.name}`);
-
-            let totalCapacity = 0;
-            for (const ship of ships) {
-              const config = getShipConfig(ship.type, 0);
-              totalCapacity += config.capacity * ship.count;
-            }
-
-            const amountToMine = totalCapacity;
-            console.log(
-              `  Total mining capacity: ${totalCapacity}, Target resources: Ti:${(target as any).titanium}, Si:${(target as any).silicate}, Is:${(target as any).isotope}`,
-            );
-
-            const resources = ["titanium", "silicate", "isotope"];
-            let remainingToMine = amountToMine;
-            const collected: Record<string, number> = {
-              titanium: 0,
-              silicate: 0,
-              isotope: 0,
-            };
-
-            const shuffledResources = [...resources].sort(
-              () => Math.random() - 0.5,
-            );
-            // Distribute amountToMine across resources that are available
-            for (const res of shuffledResources) {
-              const available = (target as any)[res];
-              const taken = Math.min(available, remainingToMine);
-              collected[res] = taken;
-              remainingToMine -= taken;
-            }
-
-            console.log(`  Fleet ${id} mined:`, collected);
-
-            await tx.spaceObject.update({
-              where: { id: targetId },
-              data: {
-                titanium: { decrement: collected.titanium },
-                silicate: { decrement: collected.silicate },
-                isotope: { decrement: collected.isotope },
-              },
-            });
-
-            const updatedTarget = await tx.spaceObject.findUnique({
-              where: { id: targetId },
-            });
-            let isDestroyed = false;
-            let remainingResources = 0;
-
-            if (updatedTarget) {
-              remainingResources =
-                updatedTarget.titanium +
-                updatedTarget.silicate +
-                updatedTarget.isotope;
-              if (
-                remainingResources <= 0 &&
-                updatedTarget.type === "ASTEROID"
-              ) {
-                console.log(
-                  `  Asteroid ${target.name} depleted and destroyed.`,
-                );
-                await tx.spaceObject.delete({ where: { id: targetId } });
-                isDestroyed = true;
-                remainingResources = 0;
-              }
-            } else {
-              isDestroyed = true;
-            }
-
-            for (const [type, amount] of Object.entries(collected)) {
-              if (amount > 0) {
-                console.log(
-                  `  Creating FleetResource: ${type.toUpperCase()} x ${amount}`,
-                );
-                await (tx as any).fleetResource.create({
-                  data: {
-                    fleetMovementId: id,
-                    type: type.toUpperCase(),
-                    amount,
-                  },
-                });
-              }
-            }
-
-            // Create Mining Report Message
-            await createMessage({
-              recipientId: fleet.userId,
-              title: `Mining Report: ${target.name}`,
-              body: JSON.stringify({
-                type: "MINE_REPORT",
-                targetName: target.name,
-                collected,
-                remainingResources,
-                capacity: totalCapacity,
-                isDepleted: isDestroyed,
-                targetX: target.x !== undefined ? target.x : fleet.targetX,
-                targetY: target.y !== undefined ? target.y : fleet.targetY,
-              }),
-              category: MessageCategory.MINING,
-              tags: ["mining", "system"],
-            });
-          }
-        }
+        // Only orphaned expeditions reach this path. Return their ships normally.
       } else if (missionType === MissionType.SCAN) {
         if(!await resolveScan(tx,id))return;
       } else if (missionType === MissionType.CONQUER) {
@@ -1111,6 +991,9 @@ export class JobService {
     console.log(`Fleet ${fleet.id} arrived back at home ${fleet.originId}`);
     await prisma.$transaction(async (tx: any) => {
       const { originId, ships, resources } = fleet;
+      if(originId)await tx.$queryRaw`SELECT id FROM "Planet" WHERE id=${originId} FOR UPDATE`;
+      const claimed=await tx.fleetMovement.updateMany({where:{id:fleet.id,status:"RETURNING"},data:{status:"COMPLETED"}});
+      if(!claimed.count)return;
 
       if (!originId) {
         console.log(
@@ -1139,7 +1022,7 @@ export class JobService {
 
       if (planet) {
         const capacity = planet.storageCapacity;
-        const addition: Record<string, number> = {
+        const addition: import("../mining/rules").Ore & Record<string, number> = {
           titanium: 0,
           silicate: 0,
           isotope: 0,
@@ -1160,6 +1043,7 @@ export class JobService {
           currentRes[type] += amount;
         }
 
+        if(fleet.missionType==="MINE")await deliver(tx,fleet,addition);
         console.log(
           `  Returned resources to ${planet.name}: titanium:${addition.titanium}, silicate:${addition.silicate}, isotope:${addition.isotope}`,
         );
@@ -1175,11 +1059,6 @@ export class JobService {
         });
       }
 
-      // 3. Mark as COMPLETED (or delete)
-      await (tx as any).fleetMovement.update({
-        where: { id: fleet.id },
-        data: { status: FleetMovementStatus.COMPLETED },
-      });
       console.log(`  Fleet mission ${fleet.id} COMPLETED.`);
     });
   }
@@ -1326,7 +1205,7 @@ export class JobService {
       const transitFleets = await tx.fleetMovement.findMany({
         where: {
           originId: spaceObject.planet.id,
-          status: { in: [FleetMovementStatus.EN_ROUTE, FleetMovementStatus.RETURNING] },
+          status: { in: [FleetMovementStatus.EN_ROUTE,FleetMovementStatus.OPERATING,FleetMovementStatus.RETURNING] },
         },
         include: { ships: true },
       });

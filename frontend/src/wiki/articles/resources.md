@@ -18,4 +18,4 @@ The population cost of ships also determines their contribution to a [planetary 
 
 ## Flux
 
-A [Trading Hub](trading.md) converts local stock into Flux. [Wormhole rewards](wormholes.md#rewards) also add to the same balance. You can spend it on research and upgrades that list a Flux cost.
+A [Trading Hub](trading.md) converts local stock into Flux. [Mineral discoveries](mining.md#discoveries) and [wormhole rewards](wormholes.md#rewards) also add to the same balance. You can spend it on research and upgrades that list a Flux cost.

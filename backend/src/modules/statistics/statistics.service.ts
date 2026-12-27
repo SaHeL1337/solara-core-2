@@ -8,10 +8,10 @@ function cargo() {
 function daily(date: string) {
   return {
     date,
-    mining: cargo(),
+    mining: { ...cargo(), rare: 0, capacity: 0, loaded: 0, discoveries: 0 },
     raids: cargo(),
     launches: { total: 0, missions: {} as Partial<Record<MissionType, number>> },
-    flux: { total: 0, exchanges: 0, largest: 0, rifts: 0 },
+    flux: { mining: 0, total: 0, exchanges: 0, largest: 0, rifts: 0 },
   };
 }
 
@@ -26,7 +26,7 @@ export class StatisticsService {
 
     // Prisma timestamps are stored in UTC. Aggregate in PostgreSQL so the response and
     // application memory stay bounded even for players sending thousands of fleets.
-    const [cargoRows, launches, exchanges, bonuses] = await Promise.all([
+    const [cargoRows, launches, exchanges, bonuses, ore] = await Promise.all([
       prisma.$queryRaw<({ date: string; kind: "mining" | "raids" } & ReturnType<typeof cargo>)[]>`
         WITH trips AS (
           SELECT f.id, f."returnArrivalTime"::date AS day, f."missionType" AS mission,
@@ -50,7 +50,9 @@ export class StatisticsService {
         SELECT to_char("startTime",'YYYY-MM-DD') AS date, "missionType" AS mission, count(*)::int AS count
         FROM "FleetMovement" WHERE "userId"=${userId} AND "startTime" BETWEEN ${start} AND ${now}
         GROUP BY 1,2`,
-      prisma.$queryRaw<({ date: string } & Omit<ReturnType<typeof daily>["flux"], "rifts">)[]>`
+      prisma.$queryRaw<
+        ({ date: string } & Omit<ReturnType<typeof daily>["flux"], "rifts" | "mining">)[]
+      >`
         SELECT to_char("createdAt",'YYYY-MM-DD') AS date, sum("fluxGained")::float8 AS total,
           count(*)::int AS exchanges, max("fluxGained") AS largest
         FROM "FluxTrade" WHERE "userId"=${userId} AND "createdAt" BETWEEN ${start} AND ${now}
@@ -59,18 +61,36 @@ export class StatisticsService {
         SELECT to_char("closedAt",'YYYY-MM-DD') AS date, sum(reward)::float8 AS reward
         FROM "RiftContribution" WHERE "userId"=${userId} AND "closedAt" BETWEEN ${start} AND ${now}
         GROUP BY 1`,
+      prisma.$queryRaw<
+        { date: string; rare: number; capacity: number; loaded: number; discoveries: number }[]
+      >`
+        SELECT to_char(f."returnArrivalTime",'YYYY-MM-DD') AS date,
+        count(*) FILTER(WHERE f."miningGrade">=2 AND EXISTS(SELECT 1 FROM "FleetResource" r WHERE r."fleetMovementId"=f.id AND r.amount>0))::int AS rare,
+        sum(f."cargoLimit")::float8 AS capacity,
+        coalesce(sum((SELECT sum(r.amount) FROM "FleetResource" r WHERE r."fleetMovementId"=f.id)),0)::float8 AS loaded,
+        sum(f."minedFlux")::float8 AS discoveries
+        FROM "FleetMovement" f WHERE f."userId"=${userId} AND f."missionType"='MINE' AND f.status='COMPLETED'
+        AND f."cargoLimit">0 AND f."returnArrivalTime" BETWEEN ${start} AND ${now}
+        AND EXISTS(SELECT 1 FROM "FleetShip" s WHERE s."fleetMovementId"=f.id AND s.count>0)
+        GROUP BY 1`,
     ]);
-    for (const { date, kind, ...cargo } of cargoRows) byDate.get(date)![kind] = cargo;
+    for (const { date, kind, ...cargo } of cargoRows) Object.assign(byDate.get(date)![kind], cargo);
     for (const { date, mission, count } of launches) {
       const summary = byDate.get(date)!.launches;
       summary.missions[mission] = count;
       summary.total += count;
     }
-    for (const { date, ...flux } of exchanges) byDate.get(date)!.flux = { ...flux, rifts: 0 };
+    for (const { date, ...flux } of exchanges) byDate.get(date)!.flux = { ...flux, rifts: 0, mining: 0 };
     for (const { date, reward } of bonuses) {
       const item = byDate.get(date)!.flux;
       item.total += reward;
       item.rifts = reward;
+    }
+    for (const { date, ...details } of ore) {
+      const day = byDate.get(date)!;
+      Object.assign(day.mining, details);
+      day.flux.mining = details.discoveries;
+      day.flux.total += details.discoveries;
     }
     return { days, resetAt: new Date(midnight + dayMs), serverTime: now };
   }

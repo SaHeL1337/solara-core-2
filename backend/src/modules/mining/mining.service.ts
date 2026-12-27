@@ -1,0 +1,372 @@
+import { Prisma, Asteroid } from "../../generated/prisma";
+import { prisma } from "../../lib/prisma";
+import {
+  delay,
+  discovery,
+  empty,
+  equipment,
+  extract,
+  materials,
+  minute,
+  Ore,
+  recoveryMs,
+  take,
+  total,
+} from "./rules";
+
+type Tx = Prisma.TransactionClient;
+type Unit = { type: string; count: number };
+const active = ["EN_ROUTE", "OPERATING"] as const;
+export async function lockField(tx: Tx, id: string) {
+  await tx.$queryRaw`SELECT id FROM "Asteroid" WHERE id=${id} FOR UPDATE`;
+  return tx.asteroid.findUnique({ where: { id }, include: { object: true } });
+}
+export async function miningOrder(tx: Tx, id: string, userId: string, ships: Record<string, number>) {
+  const field = await lockField(tx, id);
+  if (!field || field.depletedAt) throw new Error("This field is depleted. Choose another asteroid.");
+  // A worker tick may still be pending. Orders placed after depletion cannot claim debris.
+  const now = Date.now();
+  const arrived = await tx.fleetMovement.findMany({
+    where: { ...fieldFleets.where, targetId: id, arrivalTime: { lte: new Date(now) } },
+    select: fieldFleets.select,
+  });
+  const uncredited = arrived.reduce(
+    (sum, f) =>
+      sum +
+      Math.max(
+        0,
+        Math.min(f.cargoLimit, Math.floor(((now - +f.arrivalTime) * f.miningRate) / minute)) -
+          total(loadOre(f.resources)),
+      ),
+    0,
+  );
+  if (uncredited >= total(field.object) - field.reserve)
+    throw new Error("This field is depleted. Choose another asteroid.");
+  const user = await tx.user.findUniqueOrThrow({
+    where: { id: userId },
+    include: { researchedNodes: true },
+  });
+  const tech = user.researchedNodes.map((t) => t.nodeId);
+  const models = equipment(tech, user.playerClass);
+  let miningRate = 0,
+    cargoLimit = 0;
+  for (const [type, count] of Object.entries(ships)) {
+    if (!(type === "MINER" || type === "EXCAVATOR") || !Number.isSafeInteger(count) || count <= 0)
+      throw new Error("Send mining vessels only.");
+    miningRate += models[type].rate * count;
+    cargoLimit += models[type].capacity * count;
+  }
+  if (!miningRate || cargoLimit > 2147483647) throw new Error("Invalid mining fleet size.");
+  return {
+    miningRate,
+    cargoLimit,
+    miningGrade: field.rarity,
+    discoveryWeight: (tech.includes("ANALYSIS") ? 3 : 2) * (field.rarity === 5 ? 2 : 1),
+    expiresAt: field.expiresAt,
+  };
+}
+type Cargo = { type: string; amount: number };
+export function loadOre(resources: Cargo[]) {
+  const load = empty();
+  for (const r of resources) {
+    const k = r.type.toLowerCase() as keyof Ore;
+    if (materials.includes(k)) load[k] += r.amount;
+  }
+  return load;
+}
+type Summary = {
+  status: string;
+  miningRate: number;
+  cargoLimit: number;
+  userId: string;
+  ships: Unit[];
+  resources: Cargo[];
+  arrivalTime: Date;
+};
+export function fieldInfo(field: Asteroid, stock: Ore, flights: Summary[], now = Date.now()) {
+  const available = field.depletedAt ? 0 : Math.max(0, total(stock) - field.reserve);
+  const working = flights.filter((f) => f.status === "OPERATING");
+  const rate = working.reduce((n, f) => n + f.miningRate, 0);
+  const miners = working.reduce((n, f) => n + f.ships.reduce((sum, s) => sum + s.count, 0), 0);
+  const demand = flights.map((f) => ({
+    rate: f.miningRate,
+    room: f.cargoLimit - total(loadOre(f.resources)),
+    start: Math.max(now, +f.arrivalTime),
+  }));
+  const amount = (t: number) =>
+    demand.reduce((n, f) => n + Math.min(f.room, (Math.max(0, t - f.start) * f.rate) / minute), 0);
+  let depletion: number | null = null;
+  if (available && demand.length) {
+    let lo = now,
+      hi =
+        Math.max(...demand.map((f) => f.start + Math.ceil((f.room * minute) / Math.max(1, f.rate)))) + 1;
+    if (amount(hi) >= available) {
+      while (hi - lo > 1000) {
+        const t = Math.floor((lo + hi) / 2);
+        if (amount(t) < available) lo = t;
+        else hi = t;
+      }
+      depletion = hi;
+    }
+  }
+  return {
+    composition: field.composition,
+    rarity: field.rarity,
+    initial: field.initial - field.reserve,
+    available,
+    miners,
+    rate,
+    commanders: new Set(working.map((f) => f.userId)).size,
+    depletedAt: field.depletedAt,
+    expiresAt: field.expiresAt,
+    depletion,
+    demand: field.depletedAt ? [] : demand,
+  };
+}
+export function visibleStock(s: Ore, field?: Asteroid | null) {
+  const copy = { titanium: s.titanium, silicate: s.silicate, isotope: s.isotope };
+  if (field?.depletedAt) return empty();
+  if (field) take(copy, field.reserve);
+  return copy;
+}
+export const fieldFleets = {
+  where: { missionType: "MINE", status: { in: [...active] } },
+  select: {
+    userId: true,
+    status: true,
+    miningRate: true,
+    cargoLimit: true,
+    arrivalTime: true,
+    ships: { select: { type: true, count: true } },
+    resources: { select: { type: true, amount: true } },
+  },
+} satisfies Prisma.FleetMovementFindManyArgs;
+export async function settle(
+  tx: Tx,
+  id: string,
+  at: Date,
+  recall?: { userId: string; fleetId: string },
+) {
+  const field = await lockField(tx, id);
+  if (!field) return false;
+  const { object: o } = field;
+  const stock = { titanium: o.titanium, silicate: o.silicate, isotope: o.isotope };
+  const until = Math.min(+at, field.expiresAt ? +field.expiresAt : Infinity);
+  const fleets = await tx.fleetMovement.findMany({
+    where: { targetId: id, status: { in: [...active] }, missionType: "MINE" },
+    include: { ships: true, resources: true },
+    orderBy: [{ arrivalTime: "asc" }, { id: "asc" }],
+  });
+  const selected = recall && fleets.find((f) => f.id === recall.fleetId && f.userId === recall.userId);
+  if (recall && (!selected || selected.recovery || +selected.arrivalTime > +at)) return false;
+  const rigs = fleets.map((f) => {
+    const count = f.ships.find((s) => s.type === "MINER")?.count ?? 0;
+    return {
+      ...f,
+      originalRecovery: f.recovery,
+      load: loadOre(f.resources),
+      miningRate: f.miningRate || 250 * count,
+      cargoLimit: f.cargoLimit || 1000 * count,
+    };
+  });
+  let depleted = field.depletedAt;
+  if (!depleted) {
+    const exhausted = extract(stock, field.reserve, rigs, until);
+    if (exhausted !== null || (field.expiresAt && +field.expiresAt <= +at)) {
+      depleted = new Date(exhausted ?? until);
+      await tx.asteroid.update({
+        where: { id },
+        data: { depletedAt: depleted, respawnAt: new Date(+depleted + delay(field.rarity)) },
+      });
+    }
+    await tx.spaceObject.update({ where: { id }, data: depleted ? empty() : stock });
+  }
+  for (const r of rigs) {
+    const stored = loadOre(r.resources);
+    for (const k of materials) {
+      if (r.load[k] === stored[k]) continue;
+      const existing = r.resources.find((t) => t.type === k.toUpperCase());
+      if (existing)
+        await tx.fleetResource.update({ where: { id: existing.id }, data: { amount: r.load[k] } });
+      else
+        await tx.fleetResource.create({
+          data: { fleetMovementId: r.id, type: k.toUpperCase(), amount: r.load[k] },
+        });
+    }
+    const arrived = +r.arrivalTime <= +at;
+    const done = r.recovery
+      ? +at >= +r.arrivalTime + recoveryMs
+      : !!depleted || total(r.load) >= r.cargoLimit || selected?.id === r.id;
+    const status = !arrived ? "EN_ROUTE" : done ? "RETURNING" : "OPERATING";
+    if (status !== r.status || r.recovery !== r.originalRecovery) {
+      await tx.fleetMovement.update({
+        where: { id: r.id },
+        data: {
+          status,
+          recovery: r.recovery,
+          miningRate: r.miningRate,
+          cargoLimit: r.cargoLimit,
+          ...(status === "RETURNING"
+            ? {
+                departedAt: at,
+                returnArrivalTime: new Date(+at + Math.max(0, +r.arrivalTime - +r.startTime)),
+              }
+            : {}),
+        },
+      });
+    }
+  }
+  return true;
+}
+export async function recallMining(userId: string, fleetId: string) {
+  const fleet = await prisma.fleetMovement.findFirst({
+    where: { id: fleetId, userId, missionType: "MINE", status: "OPERATING" },
+  });
+  if (!fleet?.targetId) return false;
+  return prisma.$transaction((tx) => settle(tx, fleet.targetId!, new Date(), { userId, fleetId }), {
+    timeout: 30000,
+  });
+}
+export async function advanceMining(now = new Date()) {
+  const [working, expired] = await Promise.all([
+    prisma.fleetMovement.findMany({
+      where: {
+        missionType: "MINE",
+        status: { in: [...active] },
+        arrivalTime: { lte: now },
+        targetId: { not: null },
+      },
+      distinct: ["targetId"],
+      select: { targetId: true },
+    }),
+    prisma.asteroid.findMany({
+      where: { expiresAt: { lte: now }, depletedAt: null },
+      select: { id: true },
+    }),
+  ]);
+  for (const id of new Set([...working.map((r) => r.targetId!), ...expired.map((r) => r.id)])) {
+    try {
+      await prisma.$transaction((tx) => settle(tx, id, now), { timeout: 30000 });
+    } catch (e) {
+      console.error("Mining tick failed", id, e);
+    }
+  }
+}
+export async function deliver(
+  tx: Tx,
+  fleet: {
+    id: string;
+    userId: string;
+    targetX: number | null;
+    targetY: number | null;
+    resources: Cargo[];
+    discoveryWeight: number;
+    cargoLimit: number;
+    recovery: boolean;
+    miningGrade: number;
+  },
+  addition: Ore,
+) {
+  await tx.$queryRaw`SELECT id FROM "User" WHERE id=${fleet.userId} FOR UPDATE`;
+  const u = await tx.user.findUniqueOrThrow({
+    where: { id: fleet.userId },
+    select: { discoveryProgress: true },
+  });
+  const collected = loadOre(fleet.resources);
+  const { points, flux } = discovery(u.discoveryProgress, total(collected), fleet.discoveryWeight);
+  await tx.user.update({
+    where: { id: fleet.userId },
+    data: { discoveryProgress: points, flux: { increment: flux } },
+  });
+  await tx.fleetMovement.update({ where: { id: fleet.id }, data: { minedFlux: flux } });
+  await tx.message.create({
+    data: {
+      recipientId: fleet.userId,
+      senderId: "0",
+      category: "MINING",
+      tags: ["mining", "report"],
+      title:
+        (fleet.recovery ? "Debris recovered" : "Mining delivery") +
+        " · " +
+        total(addition).toLocaleString("en-US") +
+        (flux ? " · +" + flux + " Flux" : ""),
+      body: JSON.stringify({
+        type: "MINING_DELIVERY",
+        collected,
+        addition,
+        flux,
+        grade: fleet.miningGrade,
+        recovery: fleet.recovery,
+        capacity: fleet.cargoLimit,
+        x: fleet.targetX,
+        y: fleet.targetY,
+      }),
+    },
+  });
+}
+
+// Share only ships physically present. Incoming fleets influence the forecast anonymously.
+export async function miningOverview(id: string, viewer: string) {
+  const site = await prisma.spaceObject.findUnique({
+    where: { id, type: "ASTEROID" },
+    select: {
+      name: true,
+      x: true,
+      y: true,
+      titanium: true,
+      silicate: true,
+      isotope: true,
+      asteroid: true,
+      incomingFleets: {
+        where: {
+          missionType: "MINE",
+          OR: [{ status: { in: [...active] } }, { status: "RETURNING", userId: viewer }],
+        },
+        select: {
+          ...fieldFleets.select,
+          id: true,
+          recovery: true,
+          user: { select: { displayName: true } },
+          origin: { select: { name: true } },
+          returnArrivalTime: true,
+        },
+        orderBy: { arrivalTime: "asc" },
+      },
+    },
+  });
+  if (!site?.asteroid) return null;
+  const fleets = site.incomingFleets.filter((f) => f.status !== "RETURNING");
+  const { demand, ...field } = fieldInfo(site.asteroid, site, fleets);
+  const players = new Map<
+    string,
+    { name: string; mine: boolean; miners: number; excavators: number; rate: number }
+  >();
+  for (const f of fleets) {
+    if (f.status !== "OPERATING") continue;
+    const entry = players.get(f.userId) ?? {
+      name: f.user.displayName || "Commander",
+      mine: f.userId === viewer,
+      miners: 0,
+      excavators: 0,
+      rate: 0,
+    };
+    for (const s of f.ships) {
+      if (s.type === "MINER") entry.miners += s.count;
+      if (s.type === "EXCAVATOR") entry.excavators += s.count;
+    }
+    if (!f.recovery) entry.rate += f.miningRate;
+    players.set(f.userId, entry);
+  }
+  const own = site.incomingFleets
+    .filter((f) => f.userId === viewer)
+    .map(({ user, userId, ...f }) => ({ ...f, resources: f.status === "EN_ROUTE" ? [] : f.resources }));
+  return {
+    name: site.name,
+    x: site.x,
+    y: site.y,
+    ...visibleStock(site, site.asteroid),
+    field: { ...field, rate: field.depletedAt ? 0 : field.rate },
+    own,
+    players: [...players.values()].sort((a, b) => Number(b.mine) - Number(a.mine) || b.rate - a.rate),
+  };
+}

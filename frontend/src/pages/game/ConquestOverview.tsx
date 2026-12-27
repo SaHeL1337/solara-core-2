@@ -1,3 +1,4 @@
+import {shipArt} from "@/lib/shipArt";
 import WikiLink from "@/wiki/WikiLink";
 import { planetImage } from "@/lib/planets";
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
@@ -305,7 +306,7 @@ function Siege({ id }: { id: string }) {
             </summary>
             {p.ships.map((s) => (
               <div key={s.type}>
-                <img src={"/ships/" + s.type.toLowerCase() + ".webp"} alt="" />
+                <img src={shipArt(s.type)} alt="" />
                 <span>
                   {s.count} × {shipName(s.type)}
                 </span>

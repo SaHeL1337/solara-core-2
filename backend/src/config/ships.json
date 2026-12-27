@@ -1,7 +1,7 @@
 {
   "MINER": {
     "name": "Miner",
-    "description": "Utility vessel designed to extract resources from asteroid fields.",
+    "description": "Extracts 250 units per minute. Carries 1,000 units per expedition.",
     "cost": {
       "titanium": 500,
       "silicate": 200,
@@ -19,6 +19,21 @@
     "defVsFighter": 10,
     "defVsBattleship": 10,
     "allowedClasses": null
+  },
+  "EXCAVATOR": {
+    "name": "Deep Space Excavator",
+    "description": "Extracts 1,250 units per minute. Carries 5,000 units per expedition.",
+    "cost": {"titanium":3500,"silicate":1800,"isotope":500,"population":4},
+    "requirements":{"SHIPYARD":5},
+    "requiredTech":["DEEP_MINING"],
+    "buildTimeInSeconds":"100 * (10 / (9 + shipyardLevel))",
+    "distancePerSecond":1.5,
+    "capacity":5000,
+    "offense":0,
+    "offenseType":"FIGHTER",
+    "defVsFighter":25,
+    "defVsBattleship":25,
+    "allowedClasses":null
   },
   "SCANNER": {
     "name": "Scanner Probe",
