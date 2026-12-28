@@ -39,6 +39,12 @@ export const evaluateFormula = (
   }
 };
 
+export const baseStorage = 10000;
+
+export function storageCapacity(level: number) {
+  return baseStorage + evaluateFormula(availableBuildings.STORAGE.production, level);
+}
+
 export const getBuildingConfig = (
   buildingType: string,
   currentLevel: number,

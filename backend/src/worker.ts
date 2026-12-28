@@ -1,3 +1,6 @@
+import { startHighscores } from "./modules/statistics/highscores";
+import { waitForDatabase } from "./lib/database-ready";
+import { writeFile } from "node:fs/promises";
 import { automate } from "./modules/empire/orders";
 import { initializeFieldTimers } from "./modules/mining/mining.service";
 import { fastRespawn, maintainFields } from "./modules/mining/spawn";
@@ -7,6 +10,8 @@ import { jobService } from "./modules/jobs/job.service";
 const POLL_INTERVAL_MS = 5000;
 
 async function startWorker() {
+  await waitForDatabase();
+  startHighscores();
   console.log("Starting background worker...");
 
   await initializeFieldTimers().catch((error) =>
@@ -75,8 +80,11 @@ async function startWorker() {
         await spawnRifts(now);
         nextSpawnCheck = +now + 5 * 60 * 1000;
       }
+      if (process.env.WORKER_HEARTBEAT) {
+        await writeFile(process.env.WORKER_HEARTBEAT, String(Date.now()));
+      }
     } catch (error) {
-      console.error("Wormhole worker error", error);
+      console.error("Worker tick failed", error);
     } finally {
       running = false;
     }

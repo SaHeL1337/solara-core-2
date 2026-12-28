@@ -1,21 +1,22 @@
 import empireRoutes from "./modules/empire/empire.routes";
 import express from "express";
-import buildingsRoutes from "../src/modules/buildings/buildings.routes";
-import usersRoutes from "../src/modules/users/users.routes";
-import planetsRoutes from "../src/modules/planets/planets.routes";
-import mapRoutes from "../src/modules/map/map.routes";
-import shipsRoutes from "../src/modules/ships/ships.routes";
-import fleetRoutes from "../src/modules/fleet/fleet.routes";
-import messagesRoutes from "../src/modules/messages/messages.routes";
-import statisticsRoutes from "../src/modules/statistics/statistics.routes";
-import adminRoutes from "../src/modules/admin/admin.routes";
-import tagsRoutes from "../src/modules/tags/tags.routes";
-import templatesRoutes from "../src/modules/templates/templates.routes";
-import tradingRoutes from "../src/modules/trading/trading.routes";
-import techtreeRoutes from "../src/modules/techtree/techtree.routes";
-import conquestRoutes from "../src/modules/conquest/conquest.routes";
+import buildingsRoutes from "./modules/buildings/buildings.routes";
+import usersRoutes from "./modules/users/users.routes";
+import planetsRoutes from "./modules/planets/planets.routes";
+import mapRoutes from "./modules/map/map.routes";
+import shipsRoutes from "./modules/ships/ships.routes";
+import fleetRoutes from "./modules/fleet/fleet.routes";
+import messagesRoutes from "./modules/messages/messages.routes";
+import statisticsRoutes from "./modules/statistics/statistics.routes";
+import adminRoutes from "./modules/admin/admin.routes";
+import tagsRoutes from "./modules/tags/tags.routes";
+import templatesRoutes from "./modules/templates/templates.routes";
+import tradingRoutes from "./modules/trading/trading.routes";
+import techtreeRoutes from "./modules/techtree/techtree.routes";
+import conquestRoutes from "./modules/conquest/conquest.routes";
 
 const app = express();
+app.disable("x-powered-by");
 
 app.use(
   express.json({

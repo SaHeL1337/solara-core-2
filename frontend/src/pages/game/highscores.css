@@ -1,0 +1,442 @@
+.game-space > .highscores {
+  max-width: 1150px;
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+}
+.highscores header,
+.highscores h1,
+.hs-summary,
+.hs-summary span,
+.hs-summary p,
+.hs-toolbar,
+.hs-modes,
+.hs-search,
+.hs-find,
+.hs-position,
+.hs-move,
+.hs-panel footer,
+.hs-panel footer div,
+.hs-table button,
+.hs-choose {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.highscores header,
+.hs-panel footer {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+.highscores h1 {
+  color: var(--foreground);
+}
+.hs-late {
+  color: var(--chart-5);
+}
+.hs-summary {
+  margin-top: 18px;
+  min-height: 134px;
+  padding: 22px clamp(18px, 3cqw, 38px);
+  gap: clamp(20px, 4cqw, 52px);
+  border-radius: 7px;
+  background:
+    linear-gradient(90deg, #061519 0%, #061519f7 23%, #061519bc 57%, #06151914 98%),
+    url("/scenes/fleet.webp") center 48% / cover;
+  border: 1px solid var(--border);
+}
+.hs-summary div + div {
+  border-left: 1px solid #faf6ea30;
+  padding-left: clamp(20px, 4cqw, 52px);
+}
+.hs-summary span {
+  font-size: 15px;
+  color: var(--muted-foreground);
+  font-weight: 550;
+}
+.hs-summary strong {
+  display: block;
+  font-size: clamp(26px, 3.4cqw, 38px);
+  line-height: 1.2;
+  margin-top: 6px;
+  letter-spacing: -0.03em;
+}
+.hs-summary div:first-child strong {
+  color: var(--primary);
+}
+.hs-summary small {
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  letter-spacing: normal;
+}
+.hs-summary p {
+  font-size: 15px;
+  gap: 6px;
+  color: var(--foreground);
+  text-shadow: 0 1px 5px #000;
+  flex-wrap: wrap;
+}
+.hs-summary p :is(svg, b) {
+  color: var(--chart-5);
+}
+.hs-panel {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  margin-top: 18px;
+  overflow: clip;
+}
+.hs-toolbar {
+  padding: 14px 18px;
+  flex-wrap: wrap;
+  font-size: 15px;
+}
+.hs-modes {
+  background: var(--inset);
+  padding: 3px;
+  border-radius: 6px;
+  gap: 2px;
+}
+.hs-modes button {
+  padding: 7px 17px;
+  color: var(--muted-foreground);
+  font-weight: 600;
+}
+.hs-modes button[aria-pressed="true"] {
+  background: var(--secondary);
+  color: var(--primary);
+}
+.hs-search,
+.hs-find,
+.hs-choose {
+  background: var(--panel);
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  height: 40px;
+  padding: 0 12px;
+}
+.hs-search {
+  color: var(--subtle);
+  margin-left: auto;
+  max-width: 235px;
+  min-width: 0;
+}
+.hs-search input {
+  width: 100%;
+  min-width: 0;
+  color: var(--foreground);
+  outline: none;
+}
+.hs-search svg {
+  flex-shrink: 0;
+}
+.hs-search:focus-within,
+.hs-find:enabled:hover,
+.hs-panel footer button:enabled:hover {
+  border-color: var(--primary);
+}
+.hs-find {
+  color: var(--primary);
+  font-weight: 600;
+}
+.hs-find:disabled,
+.hs-panel footer button:disabled {
+  opacity: 0.5;
+}
+.hs-table {
+  width: 100%;
+  font-size: 15px;
+  white-space: nowrap;
+  border-collapse: collapse;
+}
+.hs-table thead,
+.hs-panel footer {
+  background: var(--panel);
+}
+.hs-table :is(td, th) {
+  text-align: right;
+  padding: 0 14px;
+  height: 48px;
+  border-top: 1px solid var(--secondary);
+}
+.hs-table td {
+  color: var(--muted-foreground);
+}
+.hs-table thead th {
+  color: var(--muted-foreground);
+  font-size: 14px;
+  font-weight: 550;
+  height: 44px;
+}
+.hs-table :is(td, th):nth-child(-n + 2) {
+  width: 76px;
+  text-align: center;
+  padding: 0 7px;
+}
+.hs-table th:nth-child(3) {
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 115px;
+  max-width: 230px;
+}
+.hs-table th:last-child,
+.hs-table td:last-child {
+  padding-right: 20px;
+}
+.hs-table button {
+  width: 100%;
+  justify-content: flex-end;
+  gap: 4px;
+  min-height: 42px;
+}
+.hs-table .chosen {
+  background: #83b9d109;
+  color: var(--foreground);
+  font-weight: 650;
+}
+.hs-table thead .chosen,
+.hs-table button:hover,
+.hs-panel tr.me .chosen,
+.hs-panel tr.me th {
+  color: var(--primary);
+}
+.hs-table tbody tr:hover {
+  background: #ffffff06;
+}
+.hs-panel tr.me {
+  background: #ff914a10;
+  box-shadow: inset 3px 0 var(--primary);
+}
+.hs-table small {
+  margin-left: 7px;
+  font-size: 12px;
+  color: var(--foreground);
+  font-weight: 500;
+}
+.hs-position,
+.highscores .hs-move {
+  justify-content: center;
+  gap: 3px;
+}
+.hs-position {
+  font-weight: 600;
+}
+.hs-position[data-rank="1"] {
+  color: var(--chart-5);
+}
+.hs-position[data-rank="2"] {
+  color: #cedce5;
+}
+.hs-position[data-rank="3"] {
+  color: #f3a176;
+}
+.highscores .hs-move {
+  color: var(--subtle);
+  font-size: 14px;
+  font-weight: 600;
+}
+.highscores .hs-move.up {
+  color: var(--chart-4);
+}
+.highscores .hs-move.down {
+  color: #ff987d;
+}
+.hs-panel footer {
+  padding: 13px 18px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+.hs-panel footer button {
+  padding: 7px;
+  border: 1px solid var(--border);
+}
+.hs-note {
+  padding: 28px 14px;
+  text-align: center;
+  color: var(--muted-foreground);
+}
+.hs-note button {
+  color: var(--primary);
+}
+.hs-choose {
+  display: none;
+}
+@container (max-width: 880px) {
+  .hs-table .other {
+    display: none;
+  }
+  .hs-choose {
+    display: flex;
+    position: relative;
+    padding: 0;
+  }
+  .hs-choose select {
+    appearance: none;
+    width: 100%;
+    height: 100%;
+    padding: 0 30px 0 12px;
+    background: var(--panel);
+    color: var(--primary);
+    font-weight: 600;
+  }
+  .hs-choose svg {
+    position: absolute;
+    right: 9px;
+    pointer-events: none;
+    color: var(--primary);
+  }
+  .hs-table th:nth-child(3) {
+    max-width: none;
+  }
+  .hs-summary {
+    background-position: 66% center;
+    flex-wrap: wrap;
+  }
+  .hs-summary p {
+    background: #061519b5;
+    padding: 6px 10px;
+    border-radius: 4px;
+  }
+}
+@container (max-width: 740px) {
+  .hs-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+    padding: 12px;
+  }
+  .hs-search {
+    margin: 0;
+    max-width: none;
+    width: 100%;
+  }
+  .hs-modes button {
+    flex: 1;
+    padding-inline: 5px;
+  }
+  .hs-find {
+    justify-content: center;
+  }
+  .hs-summary {
+    gap: 14px 24px;
+    min-height: 0;
+    padding: 16px;
+  }
+  .hs-summary p {
+    flex-basis: 100%;
+    font-size: 14px;
+    padding: 0;
+    background: transparent;
+  }
+  .hs-summary span {
+    font-size: 14px;
+  }
+  .hs-summary small {
+    font-size: 14px;
+  }
+  .highscores header {
+    gap: 5px;
+    font-size: 13px;
+  }
+  .hs-table :is(td, th) {
+    padding: 0 8px;
+    font-size: 14px;
+  }
+  .hs-table :is(td, th):nth-child(-n + 2) {
+    width: 54px;
+    padding-inline: 4px;
+  }
+  .hs-table th:last-child,
+  .hs-table td:last-child {
+    padding-right: 12px;
+  }
+  .hs-table th:nth-child(3) {
+    min-width: 0;
+  }
+  .hs-panel footer {
+    padding: 12px;
+  }
+}
+@container (max-width: 460px) {
+  .hs-summary {
+    background-image: linear-gradient(90deg, #061519fa, #061519ad), url("/scenes/fleet.webp");
+    gap: 12px 16px;
+  }
+  .hs-summary strong {
+    font-size: 23px;
+  }
+  .hs-summary div + div {
+    padding-left: 16px;
+  }
+  .hs-summary,
+  .hs-panel {
+    margin-top: 12px;
+  }
+  .hs-table thead th {
+    font-size: 12px;
+  }
+  .hs-table .chosen button svg {
+    display: none;
+  }
+  .hs-table :is(td, th):nth-child(-n + 2) {
+    width: 45px;
+    padding-inline: 2px;
+  }
+  .hs-table small {
+    display: block;
+    margin-left: 0;
+  }
+  .hs-table .hs-position svg {
+    width: 14px;
+  }
+  .hs-table .chosen {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    max-width: 100px;
+  }
+  .hs-modes,
+  .hs-toolbar {
+    font-size: 14px;
+  }
+}
+@container (max-width: 350px) {
+  .hs-toolbar {
+    padding: 8px;
+    gap: 8px;
+  }
+  .hs-modes button,
+  .hs-choose select {
+    font-size: 14px;
+  }
+  .hs-summary {
+    padding: 12px;
+    gap: 10px;
+  }
+  .hs-summary div + div {
+    padding-left: 10px;
+  }
+  .hs-table :is(td, th) {
+    padding-inline: 3px;
+    font-size: 13px;
+  }
+  .hs-table :is(td, th):nth-child(2) {
+    width: 39px;
+  }
+  .hs-table thead th {
+    font-size: 11px;
+  }
+}
+
+.hs-first {
+  color: var(--muted-foreground);
+  padding: 0 18px 12px;
+  font-size: 14px;
+}
+.hs-table th button:hover,
+.hs-table th button:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}

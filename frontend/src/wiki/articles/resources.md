@@ -12,6 +12,8 @@ The Harvester class adds 15%. [Basic Production](research.md) adds 1% and Advanc
 
 Storage sets the same limit for each material. With 10,000 storage, a planet can hold 10,000 titanium and 10,000 silicate at the same time. A full titanium store stops titanium production while the other two can keep growing.
 
+Each Storage upgrade adds more space than the previous one. Level 10 holds 989,000 of each material, level 20 holds 6,011,000 and level 40 holds 221,126,000. At level 40 that's about 12½ hours of titanium production from an equally developed mine before bonuses.
+
 **Returning cargo needs room.** The part of a mining haul or raid that exceeds each storage limit is lost. Spending resources before the fleet arrives can free space.
 
 ## Population

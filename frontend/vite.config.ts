@@ -12,14 +12,7 @@ export default defineConfig({
     },
   },
   server: {
-    host: true,
-    allowedHosts: true,
-    watch: {
-      usePolling: true,
-      interval: 100,
-    },
-    hmr: {
-      clientPort: 443,
-    },
+    host: "127.0.0.1",
+    proxy: { "/api": "http://127.0.0.1:3000" },
   },
 });

@@ -1,0 +1,17 @@
+[Unit]
+Description=Solara public interface firewall
+DefaultDependencies=no
+After=local-fs.target nftables.service
+Before=network-pre.target docker.service shutdown.target
+Wants=network-pre.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=/usr/sbin/nft -c -f /etc/solara/solara.nft
+ExecStart=/usr/sbin/nft -f /etc/solara/solara.nft
+ExecReload=/usr/sbin/nft -f /etc/solara/solara.nft
+
+[Install]
+WantedBy=multi-user.target

@@ -35,48 +35,68 @@ Built to scale, Solara Core utilizes a modern TypeScript stack to ensure type sa
 
 ### 1. Environment Configuration
 
-Create a `.env` file in the root directory and add your Clerk credentials:
+Create a `.env` file in the root directory with these Clerk credentials.
 
 ```env
 CLERK_SECRET_KEY=your_secret_key_here
 VITE_CLERK_PUBLISHABLE_KEY=your_publishable_key_here
 ```
 
-### 2. Launch the Application
+The API also reads `backend/.env` for the Clerk webhook secret. Keep both files private. The worker receives only its database and simulation settings.
 
-For development with hot-reloading (syncing local changes to containers):
+### 2. Deploy with Docker Compose
 
-```bash
-docker-compose up --watch
-```
-
-This command automatically provisions:
-- The React frontend (Vite)
-- The Express backend API
-- The PostgreSQL database
-- Nginx reverse proxy and SSL management
-
-### 3. Rebuilding
-
-If you modify dependencies (`package.json`) or Docker configurations, a manual rebuild is required:
+The HTTPS proxy expects certificates for the configured domain in `data/certbot/conf`. On a configured server, start the stack from the repository root.
 
 ```bash
-docker-compose build --no-cache
+docker compose up -d --build
 ```
+
+The frontend build embeds only the Clerk publishable key. Nginx serves the compiled site from a read-only container on a private network. The public proxy forwards `/api` to Express and page requests to the static site. Keep Vite local to your development machine.
+
+The direct API port (3000) and pgAdmin (8888) bind to server loopback. PostgreSQL has no published host port. For remote pgAdmin access, run `ssh -N -L 8888:127.0.0.1:8888 user@server` on your workstation using your normal SSH login. Open `http://127.0.0.1:8888` while the tunnel is connected. Keep these ports off public interfaces.
+
+After changing frontend code, assets or the publishable key, rebuild just the site and check the public endpoints.
+
+```bash
+docker compose up -d --build --no-deps frontend
+curl -fsS -o /dev/null https://solara-core.de/
+curl -fsS https://solara-core.de/api/health
+```
+
+The backend and worker run compiled JavaScript. After changing game logic, rebuild both services. The worker and PostgreSQL use an internal Docker network. The production images omit the TypeScript compiler and Prisma CLI.
+
+```bash
+docker compose up -d --build --no-deps --wait backend worker
+```
+
+For schema work, use the separate maintenance image. Read [the database workflow](.agents/workflows/update-database.md) before applying changes. See [server operations](ops/README.md) for the firewall rules, backups, alerts and image updates.
+
+### 3. Local development
+
+On a development machine, set `VITE_CLERK_PUBLISHABLE_KEY` in `frontend/.env.local` or export it in your shell. Keep the secret key on the backend. Run the following from the repository root with Node.js 22 installed.
+
+```bash
+docker compose up -d db backend worker
+cd frontend
+npm ci
+npm run dev
+```
+
+Open the loopback address that Vite prints. It proxies `/api` to the local backend on port 3000. No local TLS proxy is needed.
 
 ## Project Structure
+
+The [gameplay backlog](userstories/README.md) contains proposed features and acceptance checks. The in-game wiki covers current mechanics.
 
 ```text
 .
 ├── backend/            # Express API & background processing
 ├── frontend/           # React + Vite application
 ├── nginx/              # Proxy & SSL configuration
-├── data/               # Persistent storage (DB & SSL)
+├── data/               # Database backups and SSL certificates
+├── ops/                # Host firewall, timers, monitoring and backup scripts
+├── userstories/        # Gameplay proposals for future development
 ├── .env                # Local secrets (Clerk keys)
 └── docker-compose.yml  # Container orchestration
 ```
-
-## Development Notes
-
-1. **Domain Configuration**: The `nginx.conf` file is currently pre-configured for `solara-core.de`. For pure local development or alternative domains, update the `server_name` directive in `nginx/nginx.conf` and disable the Let's Encrypt blocks if not needed.
-2. **Clerk Authentication**: The application will not function without valid Clerk keys in the `.env` file. Both frontend and backend rely on these keys to verify active sessions.

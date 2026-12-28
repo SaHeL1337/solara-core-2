@@ -1,80 +1,121 @@
+x-logging: &logging
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+    compress: "true"
+
+x-runtime: &runtime
+  logging: *logging
+  build: ./backend
+  restart: unless-stopped
+  user: node
+  init: true
+  read_only: true
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  pids_limit: 128
+  cpus: 2.0
+  mem_limit: 1g
+  depends_on:
+    db:
+      condition: service_healthy
+
 services:
   worker:
-    build: ./backend
-    command: npm run start:worker
-    develop:
-      watch:
-        - action: sync+restart
-          path: ./backend
-          target: /usr/src/app
-          ignore:
-            - node_modules/
-        - action: rebuild
-          path: ./backend/package.json
-    env_file:
-      - ./backend/.env
+    <<: *runtime
+    command: ["node", "dist/worker.js"]
     environment:
       - ASTEROID_TEST_RESPAWN_SECONDS=${ASTEROID_TEST_RESPAWN_SECONDS:-0}
+      - WORKER_HEARTBEAT=/tmp/last-tick
       - DATABASE_URL=postgres://user:password@db:5432/db
-      - CLERK_SECRET_KEY=${CLERK_SECRET_KEY}
-    depends_on:
-      - db
+    networks: [database]
+    healthcheck:
+      test: ["CMD", "node", "-e", "process.exit(Date.now() - require('fs').statSync(process.env.WORKER_HEARTBEAT).mtimeMs > 180000 ? 1 : 0)"]
+      interval: 60s
+      timeout: 5s
+      start_period: 90s
+      retries: 2
 
   backend:
-    build: ./backend
-    develop:
-      watch:
-        - action: sync+restart
-          path: ./backend
-          target: /usr/src/app
-          ignore:
-            - node_modules/
-        - action: rebuild
-          path: ./backend/package.json
+    <<: *runtime
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     env_file:
       - ./backend/.env
     environment:
       - DATABASE_URL=postgres://user:password@db:5432/db
       - CLERK_SECRET_KEY=${CLERK_SECRET_KEY}
+    networks: [api, database]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok ? 0 : 1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+  # Keep the Prisma CLI and migration scripts out of the running game.
+  tools:
+    logging: *logging
+    profiles: [tools]
+    build:
+      context: ./backend
+      target: tools
+    environment:
+      - DATABASE_URL=postgres://user:password@db:5432/db
+    networks: [database]
     depends_on:
-      - db
+      db:
+        condition: service_healthy
+    command: ["./node_modules/.bin/prisma", "--version"]
 
   frontend:
-    build: ./frontend
-    develop:
-      watch:
-        - action: sync+restart
-          path: ./frontend
-          target: /usr/src/app
-          ignore:
-            - node_modules/
-        - action: rebuild
-          path: ./frontend/package.json
-    ports:
-      - "5173:5173"
-    depends_on:
-      - backend
-    environment:
-      - VITE_CLERK_PUBLISHABLE_KEY=${VITE_CLERK_PUBLISHABLE_KEY}
+    logging: *logging
+    build:
+      context: ./frontend
+      args:
+        VITE_CLERK_PUBLISHABLE_KEY: ${VITE_CLERK_PUBLISHABLE_KEY:?Set the Clerk publishable key}
+    restart: unless-stopped
+    read_only: true
+    cpus: 1.0
+    pids_limit: 64
+    mem_limit: 128m
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - site
 
   db:
+    logging: *logging
     image: postgres:15
+    stop_grace_period: 60s
     environment:
       - POSTGRES_USER=user
       - POSTGRES_PASSWORD=password
       - POSTGRES_DB=db
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+    networks: [database]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_interval: 1s
+      start_period: 15s
 
   nginx:
+    logging: *logging
     build: ./nginx
-    develop:
-      watch:
-        - action: sync+restart
-          path: ./nginx/nginx.conf
-          target: /etc/nginx/nginx.conf
+    restart: unless-stopped
+    networks: [api, site]
     ports:
       - "80:80"
       - "443:443"
@@ -87,7 +128,10 @@ services:
       - backend
 
   certbot:
+    logging: *logging
     image: certbot/certbot
+    networks: [renewal]
+    restart: unless-stopped
     volumes:
       - ./data/certbot/conf:/etc/letsencrypt
       - ./data/certbot/www:/var/www/certbot
@@ -95,17 +139,29 @@ services:
     entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done;'"
 
   pgadmin:
+    logging: *logging
     image: dpage/pgadmin4
+    networks: [management, database]
     restart: always
     environment:
       PGADMIN_DEFAULT_EMAIL: user@root.de
       PGADMIN_DEFAULT_PASSWORD: password
     ports:
-      - "8888:80"
+      - "127.0.0.1:8888:80"
     depends_on:
       - db
     volumes:
       - pgadmin_data:/var/lib/pgadmin
+
 volumes:
   postgres_data:
   pgadmin_data:
+
+networks:
+  site:
+    internal: true
+  api:
+  database:
+    internal: true
+  management:
+  renewal:

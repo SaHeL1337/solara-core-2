@@ -97,10 +97,10 @@ const topics = [
   [
     "Empire",
     "statistics",
-    "Daily totals and reset times",
+    "Highscores, daily totals and reset times",
     "buildings/titanium_mine.webp",
     "/dashboard",
-    "stats overview records dashboard",
+    "stats overview records dashboard highscore highscores points leaderboard ranking rank movement",
   ],
 ] as const;
 export type Topic = (typeof topics)[number][1];

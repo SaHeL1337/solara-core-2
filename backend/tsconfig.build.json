@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "noEmitOnError": true
+  },
+  "include": ["src/server.ts", "src/worker.ts", "src/scripts/upgrade-storage.ts", "src/types/**/*.d.ts"]
+}

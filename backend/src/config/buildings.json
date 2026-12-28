@@ -92,7 +92,7 @@
   },
   "STORAGE": {
     "name": "Storage",
-    "description": "Increase Storage for all resources",
+    "description": "Each upgrade adds more space than the last for each material",
     "cost": {
       "titanium": "Math.min(100 * 1.5 ^ (level - 1), 10000 + 50000 * (level - 1))",
       "silicate": "Math.min(100 * 1.5 ^ (level - 1), 10000 + 50000 * (level - 1))",
@@ -100,7 +100,7 @@
       "population": "0"
     },
     "maxLevel": 40,
-    "production": "50000 * level",
+    "production": "20000 * level + 1000 * Math.round(150 * (1.2 ^ level - 1))",
     "buildTimeInSeconds": "20 * level"
   },
   "TRADING_HUB": {

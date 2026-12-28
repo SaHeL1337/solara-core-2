@@ -1,0 +1,13 @@
+**
+!Dockerfile
+!static.conf
+!package.json
+!package-lock.json
+!index.html
+!tsconfig.json
+!vite.config.ts
+!public/
+!public/**
+!src/
+!src/**
+**/.env*

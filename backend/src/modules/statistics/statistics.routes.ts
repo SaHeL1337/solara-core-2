@@ -1,3 +1,4 @@
+import { getHighscores, isCategory } from "./highscores";
 import { prisma } from "../../lib/prisma";
 import { Router } from "express";
 import { statisticsController } from "./statistics.controller";
@@ -6,6 +7,22 @@ import { requireAuth } from "../../middleware/auth";
 const router = Router();
 
 router.use(requireAuth);
+router.get("/highscores", async (req, res) => {
+  const { category = "all", q = "", page = "1" } = req.query;
+  if (!isCategory(category) || typeof q !== "string" || q.length > 80 ||
+      typeof page !== "string" || (page !== "me" && !/^[1-9]\d{0,6}$/.test(page))) {
+    return res.status(400).json({ error: "Invalid ranking options" });
+  }
+  try {
+    const data = await getHighscores((req as any).auth.userId, category, q.trim(),
+      page === "me" ? page : Number(page));
+    res.set("Cache-Control", "private, no-store").json({ data });
+  } catch (error) {
+    console.error("Could not load highscores", error);
+    res.status(500).json({ error: "Highscores unavailable" });
+  }
+});
+
 router.get("/mining", (req, res) => statisticsController.getStatistics(req, res, "mining"));
 router.get("/daily", (req, res) => statisticsController.getStatistics(req, res, "daily"));
 

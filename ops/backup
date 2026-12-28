@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd /root/solara-core
+dir="$PWD/data/backups"
+install -d -m 700 "$dir"
+exec 9>/run/lock/solara-backup.lock
+flock -n 9
+tmp=$(mktemp "$dir/.partial-XXXXXXXX")
+trap 'unlink "$tmp" 2>/dev/null || true' EXIT
+name="solara-$(date -u +%Y%m%dT%H%M%SZ).dump"
+docker compose exec -T db sh -ec 'exec pg_dump --format=custom -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > "$tmp"
+# Read the entire archive, including the compressed table data.
+docker compose exec -T db pg_restore --exit-on-error --file=/dev/null < "$tmp"
+mv -T "$tmp" "$dir/$name"
+echo "Verified $name ($(stat -c %s "$dir/$name") bytes)"
+# Only expire scheduled dumps after a new verified backup exists.
+find "$dir" -maxdepth 1 -type f -name 'solara-????????T??????Z.dump' -mtime +13 -delete

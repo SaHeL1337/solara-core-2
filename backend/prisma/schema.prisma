@@ -151,6 +151,7 @@ enum FleetMovementStatus {
 }
 
 model FleetMovement {
+  @@index([startTime])
   @@index([userId,missionType,status])
   @@index([originId,status])
   @@index([targetOwner,status])
@@ -377,6 +378,7 @@ model ResearchQueue {
 }
 
 model RiftContribution {
+  @@index([closedAt])
   wormholeId String
   userId String
   user User @relation(fields:[userId],references:[id],onDelete:Cascade)
@@ -432,4 +434,20 @@ model Conquest {
   lastDefenseAt          DateTime?
   startedAt              DateTime    @default(now())
   isActive               Boolean     @default(true)
+}
+// One atomic refresh per UTC bucket. Only today and yesterday are needed.
+model Highscore {
+  day       DateTime @db.Date
+  userId    String
+  updatedAt DateTime
+  buildings BigInt
+  units     BigInt
+  research  BigInt
+  planets   Int
+  mining    BigInt
+  raids     BigInt
+  launches  BigInt
+  flux      BigInt
+
+  @@id([day, userId])
 }

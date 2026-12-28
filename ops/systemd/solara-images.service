@@ -1,0 +1,15 @@
+[Unit]
+Description=Compare Solara runtime and build images with upstream registries
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+StateDirectory=solara-monitor
+StateDirectoryMode=0755
+ExecStart=/usr/local/sbin/solara-images
+TimeoutStartSec=15min
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes

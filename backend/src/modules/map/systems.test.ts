@@ -45,6 +45,7 @@ describe("solar systems", () => {
       include: { spaceObject: true },
     });
     expect(await prisma.planet.count({ where: { ownerId: userId } })).toBe(1);
+    expect(planet.storageCapacity).toBe(179000);
     const star = await prisma.spaceObject.findUniqueOrThrow({
       where: { id: planet.spaceObject.systemId! },
     });

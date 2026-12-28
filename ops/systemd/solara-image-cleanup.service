@@ -1,0 +1,10 @@
+[Unit]
+Description=Retain recent Solara builds and remove old unused images
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/solara-image-cleanup --apply
+TimeoutStartSec=30min
+Nice=10

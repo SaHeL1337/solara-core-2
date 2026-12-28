@@ -493,3 +493,16 @@
 .mining-row > svg {
   flex-shrink: 0;
 }
+
+.stat-highscores {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 12px 18px;
+  color: var(--primary);
+  font-size: 15px;
+  font-weight: 600;
+  border-top: 1px solid var(--border);
+}
+.stat-highscores svg:last-child { margin-left: auto; }
+.stat-highscores:hover { background:var(--secondary); }

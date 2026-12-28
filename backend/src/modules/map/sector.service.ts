@@ -2,6 +2,7 @@ import { deposit, idleExpiry } from "../mining/rules";
 import { randomInt, randomUUID } from "node:crypto";
 import { PlanetType, Prisma } from "../../generated/prisma";
 import { generateSector, type Body } from "./map.generator";
+import { storageCapacity } from "../buildings/buildings.config.service";
 
 // Signup, respawn and legacy indexing all allocate coordinates under the same transaction lock.
 export async function lockGalaxy(tx: Prisma.TransactionClient) {
@@ -46,13 +47,13 @@ export async function createSector(tx: Prisma.TransactionClient, userId: string)
   const planets = members.filter((m) => m.object.type === "PLANET");
   const types = Object.values(PlanetType);
   await tx.planet.createMany({
-    data: planets.map(({ object, ownerId }) => ({
+    data: planets.map(({ object, ownerId, buildings }) => ({
       id: object.id,
       ownerId,
       planetType: types[randomInt(types.length)],
       population: 500,
       populationCapacity: 1000,
-      storageCapacity: 10000,
+      storageCapacity: storageCapacity(buildings?.find((b) => b.type === "STORAGE")?.level ?? 0),
     })),
   });
   await tx.planetBuilding.createMany({

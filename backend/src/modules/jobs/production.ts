@@ -1,5 +1,5 @@
 import { prisma } from "../../lib/prisma";
-import { getBuildingConfig } from "../buildings/buildings.config.service";
+import { baseStorage, getBuildingConfig } from "../buildings/buildings.config.service";
 import { planetProduction, productionOwner } from "../resources/production";
 import { materials } from "../mining/rules";
 import { saveStocks } from "../empire/holdings";
@@ -51,7 +51,7 @@ export async function finishBuildings(now = new Date()) {
             else
               storage = Math.max(
                 storage + config.productionIncrease,
-                10000 + config.production - p.storageCapacity,
+                baseStorage + config.production - p.storageCapacity,
               );
           }
         }

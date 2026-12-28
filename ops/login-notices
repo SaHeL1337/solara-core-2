@@ -1,0 +1,11 @@
+#!/bin/sh
+dir=/var/lib/solara-monitor
+if [ ! -f "$dir/notice" ] || [ "$(( $(date +%s) - $(stat -c %Y "$dir/notice") ))" -gt 240 ]; then
+    echo "Solara monitor hasn't updated in four minutes. Check journalctl -u solara-monitor."
+else
+    cat "$dir/notice"
+fi
+if [ -s "$dir/updates" ]; then
+    echo "Solara container updates available. Review /var/lib/solara-monitor/updates before deploying."
+fi
+exit 0

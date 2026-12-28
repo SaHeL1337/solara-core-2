@@ -1,26 +1,34 @@
 ---
-description: How to update the database schema and push changes with Prisma
+description: How to update the database schema and rebuild the compiled Prisma client
 ---
 
 # Updating Prisma Database Schema
 
-When making changes to `/root/solara-core/backend/prisma/schema.prisma`, you need to apply them correctly so that `docker-compose watch` doesn't overwrite your newly generated client.
+Run these commands from the repository root after changing `backend/prisma/schema.prisma`. The API and worker images contain a generated client and production dependencies. Run schema commands from the dedicated tools image on the internal database network.
 
-// turbo-all
-1. Regenerate the Prisma Client ON THE HOST
-The client must be generated on the host so that docker-compose can seamlessly sync the new `generated` folder into the containers without overwriting it with older local state.
+## Prepare and validate
+
 ```bash
-cd /root/solara-core/backend && npx prisma generate
+docker compose --profile tools build tools
+docker compose --profile tools run --rm --no-deps tools ./node_modules/.bin/prisma validate
+docker compose build backend worker
 ```
 
-2. Push the Database Schema Updates VIA CONTAINER
-Pushing schema updates needs to connect to the Postgres database, which is on the private docker network. So this must be run inside the backend container.
+For local TypeScript work, also run `npx prisma generate` from `backend`. Docker generates its own client while building each image.
+
+## Apply a planned schema change
+
+On the deployed server, take a verified backup before applying database changes. Review the schema change and its impact on existing data. The following command updates the configured game database.
+
 ```bash
-cd /root/solara-core && docker-compose exec backend sh -c 'npx prisma db push'
+systemctl start solara-backup.service
+docker compose --profile tools run --rm --no-deps tools ./node_modules/.bin/prisma db push
 ```
 
-3. Restart Node Services
-You MUST manually restart the backend and worker containers to enforce hot-reloading the newly generated nested code out of NodeJS memory caching.
+## Deploy the matching application build
+
 ```bash
-cd /root/solara-core && docker-compose restart backend worker
+docker compose up -d --no-build --no-deps --wait backend worker
+docker compose ps
+curl -fsS https://solara-core.de/api/health
 ```

@@ -40,7 +40,7 @@ async function setup(n = 2) {
       ownerId: userId,
       population: 500,
       populationCapacity: 1000,
-      storageCapacity: 260000,
+      storageCapacity: 333000,
       planId: "test",
     })),
   });
@@ -301,7 +301,7 @@ it("completes repeated levels and consecutive ship batches once, respecting paus
   }
   expect(await prisma.planet.findUnique({ where: { id: "p0" } })).toMatchObject({
     populationCapacity: 3000,
-    storageCapacity: 310000,
+    storageCapacity: 428000,
   });
   expect(
     (await prisma.planetBuilding.findFirstOrThrow({ where: { planetId: "p0", type: "HOUSING_BLOCK" } }))

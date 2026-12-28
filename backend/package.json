@@ -4,6 +4,7 @@
   "description": "",
   "main": "/src/server.ts",
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
     "galaxy:upgrade": "prisma generate && ts-node prisma/index-systems.ts",
     "galaxy:npcs": "ts-node prisma/seed-npcs.ts",
     "start": "ts-node src/server.ts",

@@ -10,6 +10,7 @@ import GameLayout from "@/layouts/GameLayout";
 
 // Pages
 import LandingPage from "@/pages/LandingPage";
+import Highscores from "@/pages/game/Highscores";
 import Dashboard from "@/pages/game/Dashboard";
 import Buildings from "@/pages/game/Buildings";
 import Shipyard from "@/pages/game/Shipyard";
@@ -62,6 +63,7 @@ export default function App() {
               </Suspense>
             }
           />
+          <Route path="/highscores" element={<Highscores />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/buildings" element={<Buildings />} />
           <Route path="/shipyard" element={<Shipyard />} />

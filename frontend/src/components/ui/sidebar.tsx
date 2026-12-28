@@ -16,6 +16,7 @@ import {
   BookOpen,
   Library,
   Radio,
+  Trophy,
   Menu,
   X,
   LogOut,
@@ -43,6 +44,7 @@ const groups = [
       { icon: Map, label: "Map", path: "/map" },
       { icon: Globe, label: "Empire", path: "/planets" },
       { icon: Radio, label: "Wormholes", path: "/wormholes" },
+      { icon: Trophy, label: "Highscores", path: "/highscores" },
     ],
   },
   {

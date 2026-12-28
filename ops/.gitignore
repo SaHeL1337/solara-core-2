@@ -1,0 +1,26 @@
+# Only version the reviewed operations sources. Keep host overrides,
+# incident records, local scripts and generated state private by default.
+/*
+!/.gitignore
+!/README.md
+!/00-solara-keys.conf
+!/solara.nft
+!/backup
+!/login-notices
+!/cleanup.py
+!/images.py
+!/monitor.py
+!/test_cleanup.py
+!/test_monitor.py
+!/systemd/
+/systemd/*
+!/systemd/solara-backup.service
+!/systemd/solara-backup.timer
+!/systemd/solara-firewall.service
+!/systemd/solara-image-cleanup.service
+!/systemd/solara-image-cleanup.timer
+!/systemd/solara-images.service
+!/systemd/solara-images.timer
+!/systemd/solara-journal.conf
+!/systemd/solara-monitor.service
+!/systemd/solara-monitor.timer

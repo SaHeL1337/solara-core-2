@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""Read-only game checks. Store alerts locally and emit state changes to journald."""
+import json
+import re
+import os
+import subprocess
+import time
+from pathlib import Path
+
+ROOT = Path("/root/solara-core")
+STATE = Path("/var/lib/solara-monitor")
+SERVICES = ("frontend", "nginx", "backend", "worker", "db", "certbot", "pgadmin")
+
+
+def run(*args, timeout=8):
+    return subprocess.run(args, cwd=ROOT, timeout=timeout, check=True, text=True,
+                          stderr=subprocess.DEVNULL, stdout=subprocess.PIPE).stdout
+
+
+def write(path, content):
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(content)
+    tmp.replace(path)
+
+
+def resources(prev, current, alerts):
+    cpu = list(map(int, Path("/proc/stat").read_text().splitlines()[0].split()[1:9]))
+    total, idle = sum(cpu), cpu[3] + cpu[4]
+    current.update(total=total, idle=idle)
+    elapsed = current["time"] - prev.get("time", 0)
+    delta = total - prev.get("total", total)
+    continuous = 0 < elapsed <= 150 and delta > 0
+    busy = continuous and 1 - (idle - prev["idle"]) / delta >= 0.35
+    mem = dict(re.findall(r"^(MemTotal|MemAvailable):\s+(\d+)", Path("/proc/meminfo").read_text(), re.M))
+    pressure = int(mem["MemAvailable"]) < int(mem["MemTotal"]) * .10
+    for name, high, period, message in (
+        ("cpu", busy, 600, "CPU above 35% for 10 minutes"),
+        ("ram", pressure, 300, "Available memory below 10% for 5 minutes"),
+    ):
+        current[name] = elapsed + prev.get(name, 0) if continuous and high else 0
+        if current[name] >= period:
+            alerts.add(message)
+    for path in {"/", "/var/lib/docker", str(ROOT / "data/backups")}:
+        disk_pressure(os.statvfs(path), alerts)
+
+
+def disk_pressure(stats, alerts):
+    # Match df by excluding blocks reserved for the operating system.
+    used = stats.f_blocks - stats.f_bfree
+    free = stats.f_bavail * stats.f_frsize
+    available_total = used + stats.f_bavail
+    if used >= .90 * available_total or free <= 3 * 2**30:
+        alerts.add("Critical disk pressure (90% used or at most 3 GiB free)")
+    elif used >= .80 * available_total or free <= 6 * 2**30:
+        alerts.add("Disk space warning (80% used or at most 6 GiB free)")
+    if stats.f_files and stats.f_favail <= .15 * stats.f_files:
+        alerts.add("Less than 15% of filesystem inodes available")
+
+
+def containers(prev, current, alerts):
+    fmt = ('{{.Name}} {{.Id}} {{.State.Status}} {{.State.StartedAt}} {{.RestartCount}} '
+           '{{with index .State "Health"}}{{.Status}}{{else}}none{{end}}')
+    names = run("docker", "ps", "-aq", "--filter", "label=com.docker.compose.project=solara-core").split()
+    if not names:
+        alerts.add("No Solara containers found")
+        return
+    rows = {r.split()[0]: r.split()[1:] for r in run("docker", "inspect", "-f", fmt, *names).splitlines()}
+    for service in SERVICES:
+        row = rows.get("/solara-core-" + service + "-1")
+        if not row:
+            alerts.add(service + " missing")
+            continue
+        ident, status, started, count, health = row
+        if status != "running" or health == "unhealthy":
+            alerts.add(service + " stopped or unhealthy")
+        old = prev.get(service, {})
+        until = old.get("until", 0)
+        if (old.get("id") == ident and old["started"] != started) or (int(count) and old.get("count") != count):
+            until = current["time"] + 86400
+        if until > current["time"]:
+            alerts.add(service + " restarted within 24 hours")
+        current[service] = dict(id=ident, started=started, count=count, until=until)
+    # Only use the HTTP status column, never log URLs or client addresses here.
+    log = run("docker", "logs", "--since", "2m", "--tail", "3000", "solara-core-nginx-1")
+    if re.search(r'HTTP/[0-9.]+" 502 ', log):
+        alerts.add("Gateway returned 502 in the last two minutes")
+
+
+def web(alerts):
+    for path, expected in (("/", '<div id="root">'), ("/api/health", "OK")):
+        try:
+            body = run("curl", "--max-time", "6", "--fail", "--silent", "--max-filesize", "65536",
+                       "https://solara-core.de" + path)
+            if expected not in body:
+                alerts.add("Unexpected HTTPS response for " + path)
+        except subprocess.SubprocessError:
+            alerts.add("HTTPS check failed for " + path)
+
+
+def maintenance(alerts):
+    backups = (ROOT / "data/backups").glob("solara-????????T??????Z.dump")
+    newest = max((p.stat().st_mtime for p in backups if p.stat().st_size), default=0)
+    if time.time() - newest > 26 * 3600:
+        alerts.add("No verified backup within 26 hours")
+    for unit in ("solara-backup.service", "solara-images.service", "solara-image-cleanup.service"):
+        if run("systemctl", "show", "-p", "Result", "--value", unit).strip() != "success":
+            alerts.add(unit + " failed")
+    for unit in ("solara-backup.timer", "solara-images.timer", "solara-image-cleanup.timer", "apt-daily-upgrade.timer"):
+        if run("systemctl", "show", "-p", "ActiveState", "--value", unit).strip() != "active":
+            alerts.add(unit + " inactive")
+    if run("systemctl", "show", "-p", "UnitFileState", "--value", "docker.service").strip() != "enabled":
+        alerts.add("Docker is not enabled at boot")
+    run("nft", "list", "table", "inet", "solara")
+
+
+def main():
+    state = STATE / "state.json"
+    previous = json.loads(state.read_text()) if state.exists() else {}
+    current = {"time": int(time.time())}
+    alerts = set()
+    for check, args in [(resources, (previous, current)), (containers, (previous, current)),
+                        (web, ()), (maintenance, ())]:
+        try:
+            check(*args, alerts)
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+            alerts.add(f"{check.__name__} check failed ({type(error).__name__})")
+    old = set(previous.get("alerts", []))
+    for message in sorted(alerts - old):
+        print("<3>ALERT " + message)
+    for message in sorted(old - alerts):
+        print("<6>Recovered — " + message)
+    current["alerts"] = sorted(alerts)
+    write(state, json.dumps(current))
+    write(STATE / "notice", "".join("Solara alert — " + msg + "\n" for msg in sorted(alerts)))
+
+
+if __name__ == "__main__":
+    main()

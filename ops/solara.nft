@@ -1,0 +1,24 @@
+# Own one table only. Leave Docker's NAT and forwarding rules intact.
+add table inet solara
+delete table inet solara
+table inet solara {
+    chain public_input {
+        type filter hook input priority -10; policy accept;
+        iifname != "eth0" return
+        ct state established,related accept
+        meta l4proto { icmp, ipv6-icmp } accept
+        meta nfproto ipv4 udp sport 67 udp dport 68 accept
+        meta nfproto ipv6 udp sport 547 udp dport 546 accept
+        tcp dport { 22, 80, 443 } accept
+        counter drop
+    }
+
+    chain public_forward {
+        type filter hook forward priority -10; policy accept;
+        iifname != "eth0" return
+        ct state established,related accept
+        # Inspect the original published port, before Docker changed it.
+        ct status dnat meta l4proto tcp ct original proto-dst { 80, 443 } accept
+        counter drop
+    }
+}

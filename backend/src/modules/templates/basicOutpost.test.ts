@@ -140,7 +140,7 @@ it("finishes from a stranded outpost and a low-housing colony using only local p
       include: { buildings: true },
     });
     expect(Object.fromEntries(planet.buildings.map((b) => [b.type, b.level]))).toEqual(caps);
-    expect(planet.storageCapacity).toBe(2010000);
+    expect(planet.storageCapacity).toBe(221126000);
     expect(planet.population).toBeGreaterThan(0);
   }
 }, 30000);

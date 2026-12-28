@@ -1,6 +1,6 @@
 import { basicOutpostSteps } from "./basicOutpost";
 import { prisma } from "../../lib/prisma";
-import { getBuildingConfig } from "../buildings/buildings.config.service";
+import { baseStorage, getBuildingConfig } from "../buildings/buildings.config.service";
 import shipConfigJson from "../../config/ships.json";
 import availableBuildings from "../../config/buildings.json";
 
@@ -70,7 +70,7 @@ export const simulateTemplate = (buildings: string[], ships: Record<string, numb
     storage: number;
   }[] = [];
 
-  let storageCapacity = 10000;
+  let storageCapacity = baseStorage;
   let populationCapacity = 0;
   let currentPopulation = 0;
   let shipyardLevel = 0;
@@ -115,7 +115,7 @@ export const simulateTemplate = (buildings: string[], ships: Record<string, numb
         populationCapacity += productionIncrease || 1000;
       }
       if (type === "STORAGE") {
-        storageCapacity += productionIncrease || 50000;
+        storageCapacity += productionIncrease;
       }
       if (type === "SHIPYARD") {
         shipyardLevel = nextLevel;

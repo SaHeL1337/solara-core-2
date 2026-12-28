@@ -1,0 +1,10 @@
+[Unit]
+Description=Solara verified PostgreSQL backup
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/solara-backup
+UMask=0077
+TimeoutStartSec=30min

@@ -161,6 +161,7 @@ export function DashboardStats() {
             </button>
           );
         })}
+      <Link to="/highscores" className="stat-highscores"><Trophy size={16}/> Highscores <ArrowRight size={16}/></Link>
       {metric && report && (
         <ReportDialog days={report.days} metric={metric} close={() => setMetric(undefined)} />
       )}
@@ -309,7 +310,7 @@ function ReportDialog({ days, metric, close }: { days: Day[]; metric: Metric; cl
         </div>
         <Breakdown day={selected} metric={metric} />
         <footer>
-          <small>All planets · UTC</small>
+          <Link to={"/highscores?category="+metric}><Trophy size={16}/> Today's rankings</Link>
           <Link to={link}>
             {action}
             <ArrowRight />
