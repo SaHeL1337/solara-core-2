@@ -199,13 +199,16 @@ export async function playerState(userId: string, requested: string, version: st
   const snapshot = await getUserState(userId, active?.id ?? "");
   if (!snapshot) return null;
   const { planets, templates, ...user } = snapshot;
+  const shipments = active ? await prisma.freight.count({
+    where: { userId, dueAt: { not: null }, OR: [{ originId: active.id }, { destinationId: active.id }] },
+  }) : 0;
   const key = createHash("sha256")
     .update(JSON.stringify([directory, user.tags, PREDEFINED_TEMPLATES, templates]))
     .digest("hex");
   return {
     ...user,
     licenses: capacity,
-    active: planets[0] ?? null,
+    active: planets[0] ? { ...planets[0], shipments } : null,
     version: key,
     templates: version === key ? undefined : [...PREDEFINED_TEMPLATES, ...templates],
     planets:

@@ -1,3 +1,4 @@
+import { losePort } from "../freight/freight";
 import { ResourceService } from "../resources/resourc.service";
 import { spec } from "../rifts/rules";
 import type { Prisma } from "../../generated/prisma";
@@ -70,6 +71,7 @@ export async function closeSiege(tx: Tx, c: any, reason: string, victory = false
   for (const f of fleets) await sendHome(tx, f);
   if (victory) {
     await ResourceService.sync(p.id, tx);
+    await losePort(tx, p.id, new Date());
     await tx.planet.update({
       where: { id: p.id },
       data: {
@@ -79,6 +81,9 @@ export async function closeSiege(tx: Tx, c: any, reason: string, victory = false
         autoBuild: false,
         autoShips: false,
         nextAutomation: null,
+        freightRole: "off",
+        freightGroup: null,
+        freightStatus: null,
       },
     });
     await tx.scanReport.deleteMany({ where: { planetId: p.id } });

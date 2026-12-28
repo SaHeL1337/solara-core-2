@@ -7,7 +7,38 @@ datasource db {
   provider = "postgresql"
 }
 
+model Freight {
+  id String @id @default(uuid())
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  requestId String
+  originId String
+  destinationId String
+  origin String
+  destination String
+  automatic Boolean @default(false)
+  cargo Json
+  delivered Json?
+  returned Json?
+  phase String @default("OUTBOUND")
+  reason String?
+  launchedAt DateTime
+  arrivesAt DateTime
+  returnsAt DateTime
+  dueAt DateTime?
+  @@unique([userId, requestId])
+  @@index([dueAt])
+  @@index([userId, phase, dueAt])
+  @@index([originId, dueAt])
+  @@index([destinationId, dueAt])
+  @@index([userId, launchedAt])
+}
+
 model User {
+  freight Freight[]
+  freightPaused Boolean @default(false)
+  freightCheck DateTime?
+  @@index([freightCheck])
   colonyLicenses Int @default(1)
   isNpc Boolean @default(false)
   discoveryProgress Int @default(0)
@@ -108,6 +139,9 @@ enum PlanetType {
 }
 
 model Planet {
+  freightRole String @default("off")
+  freightGroup String?
+  freightStatus String?
   planId String?
   autoBuild Boolean @default(false)
   autoShips Boolean @default(false)

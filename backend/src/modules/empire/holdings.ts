@@ -15,6 +15,9 @@ type Holding = Ore & {
   populationCapacity: number;
   storageCapacity: number;
   updatedAt: Date;
+  freightRole: string;
+  freightGroup: string | null;
+  freightStatus: string | null;
   planId: string | null;
   autoShips: boolean;
   autoBuild: boolean;
@@ -47,7 +50,7 @@ export async function holdings(userId: string, tx: Tx = prisma, ids?: string[], 
   const owner = await tx.user.findUniqueOrThrow({ where: { id: userId }, ...productionOwner });
   const rows = await tx.$queryRaw<Holding[]>`
     SELECT p.id,p."planetType"::text,p.population,p."populationCapacity",p."storageCapacity",
-      p."planId",p."autoBuild",p."autoShips",s.name,s.x,s.y,s.titanium,s.silicate,s.isotope,s."updatedAt",
+      p."freightRole",p."freightGroup",p."freightStatus",p."planId",p."autoBuild",p."autoShips",s.name,s.x,s.y,s.titanium,s.silicate,s.isotope,s."updatedAt",
       ARRAY(SELECT t."B" FROM "_PlanetTags" t WHERE t."A"=p.id) AS "tagIds",
       COALESCE((SELECT jsonb_object_agg(b.type,b.level) FROM "PlanetBuilding" b WHERE b."planetId"=p.id),'{}') buildings,
       COALESCE((SELECT jsonb_object_agg(h.type,h.count) FROM "PlanetShip" h WHERE h."planetId"=p.id),'{}') home,

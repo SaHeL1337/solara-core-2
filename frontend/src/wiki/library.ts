@@ -23,10 +23,10 @@ const topics = [
   [
     "Colony",
     "trading",
-    "Rates and hub cooldowns",
+    "Flux exchange, cargo and automatic balancing",
     "buildings/trading_hub.webp",
     "/trading",
-    "trade trading cooldown currency",
+    "trade trading cooldown currency shipment transport freight",
   ],
   [
     "Colony",

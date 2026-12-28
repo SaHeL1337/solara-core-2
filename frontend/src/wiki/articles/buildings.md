@@ -14,7 +14,7 @@ Buildings change appearance at levels 1, 5, 10 and 20. Expand a building in **Bu
 
 ## Economy
 
-Mines and collectors raise hourly income. Storage raises the cap for each material. Housing Blocks increase available population. A Trading Hub adds five units of [exchange capacity](trading.md#capacity) per level.
+Mines and collectors raise hourly income. Storage raises the cap for each material. Housing Blocks increase available population. A Trading Hub adds five units of [exchange capacity](trading.md#capacity) per level and provides separate [cargo space](trading.md#transport).
 
 ## Defenses
 

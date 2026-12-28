@@ -1,6 +1,6 @@
-# Early game and Trading Hub backlog
+# Early game, logistics and colony development
 
-These are proposals for future development. The in-game wiki describes the live game. All numbers below are starting values for playtests.
+The [first freight draft](01-freight.md) is playable. The other stories are proposals for future development. The in-game wiki describes the live game. All numbers below are starting values for playtests.
 
 A commander with one planet should have a reason to look around the map, use a small fleet and make an interesting decision. Someone who logs out overnight should miss an opportunity without taking a penalty. A commander with 500 planets should be able to set a policy once.
 
@@ -18,9 +18,18 @@ A commander with one planet should have a reason to look around the map, use a s
 
 Freight and signals can be developed independently. Start with one delivery contract and one signal type before expanding either catalog. Automatic balancing, pirate patrols and additional event types can ship separately.
 
+## Colony experiments
+
+These are independent design trials, outside the delivery order above. Test one change at a time.
+
+- [Growing colonies and replacing crews](08-population.md) explores gradual housing occupancy, keeping reserves and making fleet losses matter. First reconcile the starting housing and ship counts.
+- [Power, pollution and planetary character](09-planetary-power.md) explores local power supply, visible environmental recovery and the influence of stars and terrain. Try the grid before adding weather.
+
+**Flight fuel is deferred.** Ordinary travel already commits ships and leaves their origin less defended. A launch fee would discourage exploration, small mining trips and helping neighbours. Keep normal departures, recalls and returns free. If long-distance response times become a problem, test an optional isotope boost on outbound flights with the amount spent and time saved shown together. First check whether the boost would invalidate incoming warnings, coordinated arrivals or the defender's opportunity to react. Do not introduce a separate fuel resource.
+
 ## Boundaries for every story
 
-- Materials stay local. Flux stays global. Ships consume housing at home and always belong to their origin. No permanent ship transfers, new currency, energy meter or cargo ship research.
+- Materials stay local. Flux stays global. Ships consume housing at home and always belong to their origin. No permanent ship transfers, new currency, player stamina meter or cargo ship research.
 - Early opportunities use existing places in the UI. Map for discovery, Trading for logistics, Overview for active work, Messages for results. Use the same actions on mobile without hover.
 - Show a preview with the origin, commitment, arrival, expected outcome and uncertainty. Recheck all costs, range, ownership and availability on the server when confirming.
 - One shared site has one inventory. A scan is private intelligence with a timestamp. Sharing a location never publishes the report. Competition over a site does not silently start PvP.

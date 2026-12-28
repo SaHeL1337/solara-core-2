@@ -1,3 +1,5 @@
+import { settleFreight } from "./modules/freight/freight";
+import { balanceDue } from "./modules/freight/balance";
 import { startHighscores } from "./modules/statistics/highscores";
 import { waitForDatabase } from "./lib/database-ready";
 import { writeFile } from "node:fs/promises";
@@ -25,7 +27,13 @@ async function startWorker() {
     if (automating) return;
     automating = true;
     try {
+      try {
+        await settleFreight();
+      } catch (error) {
+        console.error("Freight delivery deferred", error);
+      }
       await automate();
+      await balanceDue();
     } catch (e) {
       console.error("Administration failed", e);
     } finally {

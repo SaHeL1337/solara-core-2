@@ -287,6 +287,11 @@ export default function Dashboard() {
               linkTo="/shipyard"
               type="ship"
             />
+            {!!planet?.shipments && (
+              <Link className="flex items-center justify-between border-t border-border px-5 py-3 text-primary" to="/trading?tab=transport">
+                {planet.shipments} active shipment{planet.shipments === 1 ? "" : "s"} <ArrowRight size={16} />
+              </Link>
+            )}
           </section>
           <section className="module scroll-mt-24" id="fleet-activity">
             <h2>

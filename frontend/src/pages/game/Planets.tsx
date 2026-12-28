@@ -1,9 +1,10 @@
+import { FreightPolicy, roles } from "./freight/Policy";
 import WikiLink from "@/wiki/WikiLink";
 import { planetImage } from "@/lib/planets";
 import { buildingArt } from "@/lib/buildingArt";
 import { shipArt } from "@/lib/shipArt";
 import { useEffect, useState, useRef, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ArrowDown, ArrowUp, Layers, Tag, ChevronRight, RefreshCw, Settings2 } from "lucide-react";
 import { toast } from "sonner";
 import { formatNumber as fmt, formatTime } from "@/lib/utils";
@@ -43,7 +44,10 @@ export default function Planets() {
   const { user, selectedPlanet, selectPlanet, refreshUser } = useGame();
   const view = useSheet(),
     d = view.data;
-  const [tab, open] = useState<Tab>("Overview"),
+  const [params] = useSearchParams();
+  const [freight, setFreight] = useState<string[]>();
+  const port = freight?.length === 1 ? d?.rows.find((p) => p.id === freight[0]) : undefined;
+  const [tab, open] = useState<Tab>(params.get("tab") === "trading" ? "Trading" : "Overview"),
     [selected, pick] = useState<string[]>([]),
     [cmd, review] = useState<Command>();
   const [listing, setListing] = useState(false);
@@ -275,8 +279,35 @@ export default function Planets() {
       ]),
     );
     columns.push(
-      ["Hub", "b.TRADING_HUB", (p) => p.buildings.TRADING_HUB || "–"],
-      ["Capacity", "capacity", (p) => fmt(p.capacity)],
+      [
+        "Hub",
+        "b.TRADING_HUB",
+        (p) => (
+          <Link className="em-link" to={"/trading?tab=transport&from=" + p.id}>
+            {p.buildings.TRADING_HUB ? "Level " + p.buildings.TRADING_HUB : "Receive"} →
+          </Link>
+        ),
+      ],
+      [
+        "Auto freight",
+        "freightRole",
+        (p) => (
+          <button
+            className="em-link"
+            title={p.freightStatus ?? "Configure automatic freight"}
+            onClick={() => setFreight([p.id])}
+          >
+            {roles[p.freightRole]}
+            <small>
+              {p.freightRole !== "off" &&
+                (p.freightGroup
+                  ? (user.tags.find((t) => t.id === p.freightGroup)?.name ?? "Missing group")
+                  : "Empire pool")}
+            </small>
+          </button>
+        ),
+      ],
+      ["Flux slots", "capacity", (p) => fmt(p.capacity)],
       ["Flux now", "flux", (p) => goto(p, "/trading", fmt(p.flux) + " →")],
     );
   }
@@ -371,11 +402,16 @@ export default function Planets() {
               <select
                 aria-label="Bulk action"
                 value=""
-                onChange={(e) => review({ kind: e.target.value as Command["kind"], ids: selected })}
+                onChange={(e) =>
+                  e.target.value === "freight"
+                    ? setFreight(selected)
+                    : review({ kind: e.target.value as Command["kind"], ids: selected })
+                }
               >
                 <option value="" disabled>
                   Manage selected…
                 </option>
+                <option value="freight">Automatic freight</option>
                 {pageActions.map((k) => (
                   <option key={k} value={k}>
                     {actions[k]}
@@ -411,7 +447,11 @@ export default function Planets() {
                   </button>
                 </>
               )}
-              <button className="em-all" disabled={!d.total || view.busy || listing} onClick={selectAll}>
+              <button
+                className="em-all"
+                disabled={!d.total || view.busy || listing}
+                onClick={selectAll}
+              >
                 Select all
               </button>
             </>
@@ -485,7 +525,11 @@ export default function Planets() {
                       <div>
                         <strong
                           className={
-                            p.id === selectedPlanet?.id ? "text-primary" : p.danger ? "em-alert" : ""
+                            p.id === selectedPlanet?.id
+                              ? "text-primary"
+                              : p.danger
+                                ? "em-alert"
+                                : ""
                           }
                         >
                           {goto(p, "/dashboard", p.name)}
@@ -540,6 +584,14 @@ export default function Planets() {
           <Pager view={view} />
         </footer>
       </section>
+      {freight && (
+        <FreightPolicy
+          ids={freight}
+          initial={port ? { role: port.freightRole, group: port.freightGroup } : undefined}
+          refresh={refresh}
+          close={() => setFreight(undefined)}
+        />
+      )}
       {cmd && <Orders cmd={cmd} data={d} close={() => review(undefined)} refresh={refresh} />}
     </div>
   );

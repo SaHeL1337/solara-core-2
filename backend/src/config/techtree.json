@@ -163,6 +163,16 @@
     "classes": [],
     "icon": "Settings"
   },
+  "AUTO_FREIGHT": {
+    "name": "Automated Freight",
+    "description": "Use Trading Hubs to send surplus materials to colonies that need them.",
+    "benefits": "Balance stock across selected planets while offline. Manual shipments require no research.",
+    "costFlux": 150,
+    "buildTimeInSeconds": 150,
+    "requirements": ["REGIONAL"],
+    "classes": [],
+    "icon": "Settings"
+  },
   "LOGISTICS": {
     "name": "Advanced Logistics",
     "description": "Coordinate independent military fleets to arrive together.",

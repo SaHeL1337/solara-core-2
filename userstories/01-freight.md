@@ -1,5 +1,7 @@
 # 01 · Trading Hub freight
 
+**First draft implemented.** See the [player guide](../frontend/src/wiki/articles/trading.md#transport) and [deployment notes](../backend/prisma/empire.md#adding-freight-to-an-existing-empire-deployment). The pilot limits each automatic sender to one combined trip per check. Automated Freight follows Regional Management. Player sales and contract deliveries remain separate proposals.
+
 **As a commander, I want to send resources to a colony that needs them, even if it has no functioning mines or Trading Hub yet.**
 
 ## Send a shipment

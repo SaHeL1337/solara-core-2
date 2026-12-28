@@ -204,6 +204,7 @@ export default function Techtree() {
     AUTO_BUILD: "buildings/storage",
     AUTO_SHIPS: "buildings/shipyard",
     REGIONAL: "buildings/trading_hub",
+    AUTO_FREIGHT: "buildings/trading_hub",
     LOGISTICS: "ships/battleship",
     EXCAVATION: "ships/miner",
     COMPRESSION: "buildings/storage",

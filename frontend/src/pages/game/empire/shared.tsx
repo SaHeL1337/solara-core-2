@@ -22,6 +22,9 @@ export type World = {
   autoBuild: boolean;
   autoConstruction?: { done: number; total: number; status?: string; next?: string };
   autoShips: boolean;
+  freightRole: string;
+  freightGroup: string | null;
+  freightStatus: string | null;
   population: number;
   populationCapacity: number;
   storageCapacity: number;

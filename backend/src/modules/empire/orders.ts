@@ -23,7 +23,7 @@ export function assignment(p: World, plans: Plan[]) {
   return matches.length === 1 ? matches[0] : undefined;
 }
 
-function nextUpgrade(p: World, plan: Plan) {
+export function nextUpgrade(p: World, plan: Plan) {
   const level = { ...p.buildings };
   for (const item of p.construction) level[item.type] = item.level;
   const seen: Record<string, number> = {};

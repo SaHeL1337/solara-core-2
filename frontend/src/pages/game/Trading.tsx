@@ -1,7 +1,8 @@
+import { Transport } from "./freight/Transport";
 import WikiLink from "@/wiki/WikiLink";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Minus, Plus, ChevronRight } from "lucide-react";
+import { Minus, Plus, ChevronRight, Truck } from "lucide-react";
 import { toast } from "sonner";
 import { useGame } from "@/context/GameContext";
 import { formatNumber, formatTime } from "@/lib/utils";
@@ -37,8 +38,36 @@ const materials = [
 ] as const;
 
 export default function Trading() {
+  const transport = new URLSearchParams(useLocation().search).get("tab") === "transport";
+  const { user } = useGame();
+  const goal = useLocation().state?.research;
+  return (
+    <div className={transport ? "command freight" : "command exchange"}>
+      <header className="page-title">
+        <h1 className="flex items-center gap-2">
+          Trading <WikiLink topic="trading" section={transport ? "transport" : undefined} />
+        </h1>
+        <Link to="/techtree" state={{ reviewNodeId: goal?.id }}>
+          <FluxIcon /> {formatNumber(user?.flux ?? 0)} Flux · Research <ChevronRight />
+        </Link>
+      </header>
+      <nav className="fr-nav" aria-label="Trading">
+        <Link to="/trading" aria-current={!transport ? "page" : undefined}>
+          <FluxIcon /> Flux exchange
+        </Link>
+        <Link to="/trading?tab=transport" aria-current={transport ? "page" : undefined}>
+          <Truck /> Transport
+        </Link>
+      </nav>
+      {transport ? <Transport /> : <ExchangePanel />}
+    </div>
+  );
+}
+
+function ExchangePanel() {
   const { selectedPlanet, user, refreshUser } = useGame();
-  const goal: { id: string; name: string; cost: number } | undefined = useLocation().state?.research;
+  const goal: { id: string; name: string; cost: number } | undefined =
+    useLocation().state?.research;
   const planetId = selectedPlanet?.id;
   const [state, setState] = useState<Exchange>();
   const [failed, setFailed] = useState(false);
@@ -53,9 +82,12 @@ export default function Trading() {
     const controller = new AbortController();
     request.current = controller;
     try {
-      const { data } = await api.get<Exchange>("/trading?planetId=" + encodeURIComponent(planetId), {
-        signal: controller.signal,
-      });
+      const { data } = await api.get<Exchange>(
+        "/trading?planetId=" + encodeURIComponent(planetId),
+        {
+          signal: controller.signal,
+        },
+      );
       if (controller.signal.aborted) return;
       offset.current = Date.parse(data.serverTime) - Date.now();
       setNow(Date.parse(data.serverTime));
@@ -117,17 +149,7 @@ export default function Trading() {
   const seconds = next ? Math.ceil((Date.parse(next.completesAt) - now) / 1000) : 0;
   const setAmount = (n: number) => setChoice(Math.max(0, Math.min(max, Math.floor(n))));
   return (
-    <div className="command exchange">
-      <header className="page-title">
-        <h1>
-          Flux exchange
-          <WikiLink topic="trading" />
-        </h1>
-        <Link to="/techtree" state={{ reviewNodeId: goal?.id }}>
-          <FluxIcon />
-          {formatNumber(user.flux)} Flux · Research <ChevronRight />
-        </Link>
-      </header>
+    <>
       {goal && (
         <div className="well exchange-goal">
           <div>
@@ -184,7 +206,9 @@ export default function Trading() {
               <small>
                 {next
                   ? seconds > 0
-                    ? next.fluxGained + " Flux of capacity returns in " + formatTime(seconds).slice(3)
+                    ? next.fluxGained +
+                      " Flux of capacity returns in " +
+                      formatTime(seconds).slice(3)
                     : "Updating capacity…"
                   : "Flux is instant. Capacity returns after " +
                     state.tradeDurationSeconds / 60 +
@@ -290,7 +314,10 @@ export default function Trading() {
             {!max && missing.length > 0 && (
               <small className="warn">
                 For 1 Flux you still need{" "}
-                {missing.map(([key]) => formatNumber(rate[key] - stock[key]) + " " + key).join(", ")}.
+                {missing
+                  .map(([key]) => formatNumber(rate[key] - stock[key]) + " " + key)
+                  .join(", ")}
+                .
               </small>
             )}
             {amount > max && (
@@ -341,14 +368,14 @@ export default function Trading() {
                 <FluxIcon />+{formatNumber(t.fluxGained)} Flux
               </strong>
               <small>
-                {formatNumber(t.titaniumSpent)} titanium · {formatNumber(t.silicateSpent)} silicate ·{" "}
-                {formatNumber(t.isotopeSpent)} isotope
+                {formatNumber(t.titaniumSpent)} titanium · {formatNumber(t.silicateSpent)} silicate
+                · {formatNumber(t.isotopeSpent)} isotope
               </small>
             </div>
           ))}
         </details>
       )}
-    </div>
+    </>
   );
 }
 
@@ -432,7 +459,8 @@ function OtherHubs({
             />
             {qty > 0 && (
               <small>
-                Spend {materials.map(([key]) => formatNumber(rate[key] * qty) + " " + key).join(" · ")}
+                Spend{" "}
+                {materials.map(([key]) => formatNumber(rate[key] * qty) + " " + key).join(" · ")}
               </small>
             )}
           </div>

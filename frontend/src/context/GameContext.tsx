@@ -48,6 +48,7 @@ export interface Planet {
   population: number;
   populationCapacity: number;
   storageCapacity: number;
+  shipments?: number;
   tags: Tag[];
   queue?: any[];
   conquest?: {

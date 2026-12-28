@@ -20,4 +20,4 @@ Basic Production opens Advanced Excavation for 25% faster [mining](mining.md). C
 
 ## Administration
 
-Construction Planning opens [empire automation](management.md#administration) and regional management. Advanced Logistics lets you synchronize [military arrivals](fleet.md#multiple-origins).
+Construction Planning opens [empire automation](management.md#administration) and regional management. Automated Freight unlocks [automatic balancing](trading.md#automatic-balancing) after Regional Management. Advanced Logistics lets you synchronize [military arrivals](fleet.md#multiple-origins).

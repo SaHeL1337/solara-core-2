@@ -12,7 +12,7 @@ Colonizing or conquering reserves one free license on dispatch. That reservation
 
 Filter by name, coordinates, template, group or status. Click a heading to sort. Storage shows the fullest material and housing shows the occupied share. Click a planet name to open its dashboard or its coordinates to see the map. Selecting a building level opens an upgrade preview.
 
-Select planets with the checkboxes, then choose **Manage selected**. The header checkbox selects a page. **Select all** includes every matching planet across pages. Review local costs and skipped planets before confirming. Trading only exchanges local stock within each hub's available capacity.
+Select planets with the checkboxes, then choose **Manage selected**. The header checkbox selects a page. **Select all** includes every matching planet across pages. Review local costs and skipped planets before confirming. Use **Exchange for Flux** to exchange local stock, or **Automatic freight** to [balance resources between planets](trading.md#automatic-balancing).
 
 ## Tags
 

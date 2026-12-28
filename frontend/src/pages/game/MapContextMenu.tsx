@@ -9,6 +9,7 @@ import type { Mission } from "./Fleet";
 import type { Movement } from "./FlightPaths";
 import { markerArt } from "./MapMarker";
 import {
+  Truck,
   Crosshair,
   WifiHigh,
   X,
@@ -350,6 +351,11 @@ function ObjectPanel({
               >
                 <Orbit size={16} /> Manage colony
               </button>
+              {user && user.planets.length > 1 && (
+                <button onClick={() => navigate("/trading?tab=transport&to=" + encodeURIComponent(object.id))}>
+                  <Truck size={16} /> Send resources
+                </button>
+              )}
               {selectedPlanet?.id !== object.id && (
                 <button onClick={() => setMission("SUPPORT")}>
                   <Shield size={16} /> {object.conquest?.isActive ? "Break siege" : "Guard · 30 min"}
