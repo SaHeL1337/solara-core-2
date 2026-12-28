@@ -3,6 +3,18 @@ const files = import.meta.glob<string>("./articles/*.md", {
   import: "default",
   eager: true,
 });
+const buildingTopics = [
+  ["titanium-mine", "Titanium output per hour and day"],
+  ["silicate-mine", "Silicate output per hour and day"],
+  ["isotope-collector", "Isotope output per hour and day"],
+  ["storage", "Capacity for each material"],
+  ["housing-block", "Population cap and new residents"],
+  ["trading-hub", "Cargo space and Flux exchange slots"],
+  ["shipyard", "Ship unlocks and construction times"],
+  ["planetary-defense", "Siege volleys and wormhole raid defense"],
+  ["shield-generator", "Dome appearance and research requirement"],
+  ["government-building", "Colony headquarters and upgrade costs"],
+] as const;
 const topics = [
   [
     "Colony",
@@ -69,7 +81,14 @@ const topics = [
     "/shipyard",
     "hulls",
   ],
-  ["Fleet", "fleet", "Travel time and orders", "ships/fighter.webp", "/fleet", "dispatch eta speed"],
+  [
+    "Fleet",
+    "fleet",
+    "Travel time and orders",
+    "ships/fighter.webp",
+    "/fleet",
+    "dispatch eta speed",
+  ],
   [
     "Fleet",
     "combat",
@@ -102,6 +121,17 @@ const topics = [
     "/dashboard",
     "stats overview records dashboard highscore highscores points leaderboard ranking rank movement",
   ],
+  ...buildingTopics.map(([slug, preview]) => {
+    const key = slug.replaceAll("-", "_");
+    return [
+      "Buildings",
+      slug,
+      preview,
+      "buildings/stages/" + key + "-3.webp",
+      "/buildings#" + key.toUpperCase(),
+      "levels costs requirements upgrades",
+    ] as const;
+  }),
 ] as const;
 export type Topic = (typeof topics)[number][1];
 export const anchor = (value: string) =>
@@ -119,7 +149,19 @@ export const articles = topics.map(([group, slug, preview, image, path, keywords
     const [heading, ...paragraphs] = chunk.trim().split(/\n\n/);
     return { heading, id: anchor(heading), paragraphs };
   });
-  return { slug, group, title, preview, summary, image: "/" + image, path, keywords, sections };
+  const buildingType = group === "Buildings" ? slug.replaceAll("-", "_").toUpperCase() : undefined;
+  return {
+    slug,
+    group,
+    buildingType,
+    title,
+    preview,
+    summary,
+    image: "/" + image,
+    path,
+    keywords,
+    sections,
+  };
 });
 export type Article = (typeof articles)[number];
 const plain = (text: string) => text.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replaceAll("**", "");
@@ -142,8 +184,9 @@ export function search(input: string) {
         })
         .sort((a, b) => b.value - a.value);
       if (
-        score([title, summary, article.preview, keywords, ...parts.map((p) => p.text)].join(" ")) !==
-        terms.length
+        score(
+          [title, summary, article.preview, keywords, ...parts.map((p) => p.text)].join(" "),
+        ) !== terms.length
       )
         return [];
       const best = parts[0];
@@ -153,6 +196,7 @@ export function search(input: string) {
           article,
           section,
           rank:
+            (title.toLowerCase() === input.trim().toLowerCase() ? 30 : 0) +
             score(title) * 6 +
             score(keywords + " " + article.preview) * 3 +
             score(summary) * 2 +

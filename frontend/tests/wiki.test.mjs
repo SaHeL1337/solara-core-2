@@ -35,7 +35,10 @@ test("every wiki file has a unique route, real art and valid section links", () 
     for (const [, url] of md.matchAll(/\]\(([^)]+)\)/g)) {
       const [file, id] = url.split("#");
       const target = articles.find((a) => a.slug + ".md" === file);
-      assert.ok(target && (!id || target.sections.some((s) => s.id === id)), slug + " links to " + url);
+      assert.ok(
+        target && (!id || target.sections.some((s) => s.id === id)),
+        slug + " links to " + url,
+      );
     }
   }
 });
@@ -45,4 +48,21 @@ test("search ranks names, aliases and relevant sections", () => {
   assert.equal(search("wormhole REWARDS")[0].section.id, "rewards");
   assert.equal(search("siege 100 points")[0].section.id, "progress");
   assert.equal(search("zyxwv").length, 0);
+});
+
+test("every building has a return link, two reference sections and four stages", () => {
+  const buildings = articles.filter((a) => a.buildingType);
+  const art = readdirSync("public/buildings/stages").filter((f) => f.endsWith("-1.webp"));
+  assert.equal(buildings.length, art.length);
+  for (const a of buildings) {
+    assert.equal(a.path, "/buildings#" + a.buildingType);
+    assert.deepEqual(
+      a.sections.map((s) => s.id),
+      ["building-stages", "levels-and-costs"],
+    );
+    for (const n of [1, 2, 3, 4])
+      assert.ok(
+        existsSync("public/buildings/stages/" + a.buildingType.toLowerCase() + "-" + n + ".webp"),
+      );
+  }
 });

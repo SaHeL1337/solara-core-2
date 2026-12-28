@@ -1,3 +1,4 @@
+import { storageLimit } from "../resources/storage";
 import { prisma } from "../../lib/prisma";
 import { baseStorage, getBuildingConfig } from "../buildings/buildings.config.service";
 import { planetProduction, productionOwner } from "../resources/production";
@@ -12,7 +13,7 @@ export async function finishBuildings(now = new Date()) {
   const due = await prisma.$queryRaw<
     { id: string }[]
   >`SELECT DISTINCT "planetId" AS id FROM "BuildingQueue"
- WHERE status='BUILDING' AND "finishedAt"<=${now} ORDER BY id`;
+ WHERE status IN ('PENDING','BUILDING') AND "finishedAt"<=${now} ORDER BY id`;
   for (let start = 0; start < due.length; start += batch) {
     const ids = due.slice(start, start + batch).map((r) => r.id);
     await prisma.$transaction(async (tx) => {
@@ -22,11 +23,14 @@ export async function finishBuildings(now = new Date()) {
         select: {
           id: true,
           storageCapacity: true,
+          marketRoom: true,
           owner: productionOwner,
-          spaceObject: { select: { titanium: true, silicate: true, isotope: true, updatedAt: true } },
+          spaceObject: {
+            select: { titanium: true, silicate: true, isotope: true, updatedAt: true },
+          },
           buildings: { select: { type: true, level: true } },
           queue: {
-            where: { status: "BUILDING", finishedAt: { lte: now } },
+            where: { status: { in: ["PENDING", "BUILDING"] } },
             orderBy: { position: "asc" },
           },
         },
@@ -34,12 +38,19 @@ export async function finishBuildings(now = new Date()) {
       const stocks = [],
         levels = [],
         capacity = [],
-        completed: string[] = [];
+        completed: string[] = [],
+        promoted: string[] = [];
       for (const p of planets) {
         const changes = new Map<string, number>();
         let housing = 0,
           storage = 0;
         for (const q of p.queue) {
+          // The schedule is fixed at purchase. Catch up overdue levels in
+          // order after downtime, then start only the first uncompleted job.
+          if (q.finishedAt > now) {
+            if (q.status === "PENDING") promoted.push(q.id);
+            break;
+          }
           const { buildingType: type, targetLevel: level } = q;
           changes.set(type, level);
           completed.push(q.id);
@@ -66,7 +77,10 @@ export async function finishBuildings(now = new Date()) {
           const { production } = planetProduction(p.buildings, p.owner);
           const hours = (+now - +s.updatedAt) / 3600000;
           for (const k of materials)
-            s[k] = Math.max(s[k], Math.min(p.storageCapacity, Math.floor(s[k] + hours * production[k])));
+            s[k] = Math.max(
+              s[k],
+              Math.min(storageLimit(p,k), Math.floor(s[k] + hours * production[k])),
+            );
           stocks.push({ id: p.id, ...s });
         }
       }
@@ -83,6 +97,11 @@ export async function finishBuildings(now = new Date()) {
         where: { id: { in: completed } },
         data: { status: "COMPLETED" },
       });
+      if (promoted.length)
+        await tx.buildingQueue.updateMany({
+          where: { id: { in: promoted } },
+          data: { status: "BUILDING" },
+        });
     });
   }
 }

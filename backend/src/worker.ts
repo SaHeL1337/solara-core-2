@@ -1,3 +1,5 @@
+import {settleMarket} from "./modules/market/settlement";
+import {maintainNpcOffers} from "./modules/npcs/market";
 import { settleFreight } from "./modules/freight/freight";
 import { balanceDue } from "./modules/freight/balance";
 import { startHighscores } from "./modules/statistics/highscores";
@@ -5,7 +7,7 @@ import { waitForDatabase } from "./lib/database-ready";
 import { writeFile } from "node:fs/promises";
 import { automate } from "./modules/empire/orders";
 import { initializeFieldTimers } from "./modules/mining/mining.service";
-import { fastRespawn, maintainFields } from "./modules/mining/spawn";
+import { maintainFields } from "./modules/mining/spawn";
 import { advanceRifts, spawnRifts } from "./modules/rifts/events";
 import { jobService } from "./modules/jobs/job.service";
 
@@ -23,6 +25,7 @@ async function startWorker() {
   let nextSpawnCheck = 0;
   // Keep economic batches independent from combat and mining ticks.
   let automating = false;
+  let nextMarketCheck = 0;
   setInterval(async () => {
     if (automating) return;
     automating = true;
@@ -32,6 +35,15 @@ async function startWorker() {
       } catch (error) {
         console.error("Freight delivery deferred", error);
       }
+      try {
+        await settleMarket();
+        if (Date.now() >= nextMarketCheck) {
+          nextMarketCheck = Date.now()+600000;
+          await maintainNpcOffers();
+        }
+      } catch(error) {
+        console.error("Market processing deferred", error);
+      }
       await automate();
       await balanceDue();
     } catch (e) {
@@ -40,17 +52,26 @@ async function startWorker() {
       automating = false;
     }
   }, 5000);
+  // Opening builds can finish in ten seconds. Keep the indexed due check
+  // separate so e.g. a long combat tick doesn't delay construction.
+  let buildingTickRunning = false;
+  setInterval(async () => {
+    if (buildingTickRunning) return;
+    buildingTickRunning = true;
+    try {
+      await jobService.processCompletedBuildings();
+    } catch (error) {
+      console.error("Worker error processing buildings:", error);
+    } finally {
+      buildingTickRunning = false;
+    }
+  }, 1000);
+
   let running = false;
   setInterval(async () => {
     if (running) return;
     running = true;
     try {
-      try {
-        await jobService.processCompletedBuildings();
-      } catch (error) {
-        console.error("Worker error processing buildings:", error);
-      }
-
       try {
         await jobService.processCompletedShips();
       } catch (error) {
@@ -76,7 +97,7 @@ async function startWorker() {
       }
       const now = new Date();
       if (+now >= nextFieldCheck) {
-        nextFieldCheck = +now + (fastRespawn ? 10000 : 30000);
+        nextFieldCheck = +now + 30000;
         try {
           await maintainFields(now);
         } catch (e) {

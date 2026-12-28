@@ -31,14 +31,14 @@ it("adds each eligible bonus once and skips unbuilt producers", () => {
     playerClass: "Harvester",
     researchedNodes,
   });
-  expect(productionBreakdown.titanium.base).toBe(460051);
-  expect(productionBreakdown.titanium.sources.map((s) => s.amount)).toEqual([69008, 4601, 9201, 27603]);
-  expect(production).toEqual({ titanium: 570464, silicate: 14880, isotope: 0 });
+  expect(productionBreakdown.titanium.base).toBe(5497);
+  expect(productionBreakdown.titanium.sources.map((s) => s.amount)).toEqual([825, 55, 110, 330]);
+  expect(production).toEqual({ titanium: 6817, silicate: 380, isotope: 0 });
   expect(productionBreakdown.isotope.sources).toEqual([]);
   expect(
     planetProduction(levels, { playerClass: "Commander", researchedNodes }).production.silicate,
-  ).toBe(12360);
-  expect(hourlyOutput("SILICATE_MINE", 1, [{ label: "Penalty", percent: -5 }]).total).toBe(11400);
+  ).toBe(316);
+  expect(hourlyOutput("SILICATE_MINE", 1, [{ label: "Penalty", percent: -5 }]).total).toBe(292);
 });
 
 it("settles earlier hours before research and applies new rates across colonies and trading", async () => {
@@ -79,15 +79,15 @@ it("settles earlier hours before research and applies new rates across colonies 
   }
   await new JobService().processCompletedResearch();
   const user = await getUserState(userId);
-  expect(user?.planets.map((p) => p.production.titanium)).toEqual([16704, 16704]);
+  expect(user?.planets.map((p) => p.production.titanium)).toEqual([528, 528]);
   for (const p of user!.planets) {
-    expect(p.titanium).toBeCloseTo(16560, -2);
-    expect((await getPlanetState(userId, p.id))?.production.titanium).toBe(16704);
+    expect(p.titanium).toBeCloseTo(523, 0);
+    expect((await getPlanetState(userId, p.id))?.production.titanium).toBe(528);
   }
   await prisma.spaceObject.update({
     where: { id: "a" },
     data: { titanium: 0, updatedAt: new Date(Date.now() - 3600000) },
   });
-  expect((await getTradingState(userId, "a")).planetResources.titanium).toBeCloseTo(16704, -2);
-  expect((await ResourceService.sync("a")).spaceObject.titanium).toBeCloseTo(16704, -2);
+  expect((await getTradingState(userId, "a")).planetResources.titanium).toBeCloseTo(528, 0);
+  expect((await ResourceService.sync("a")).spaceObject.titanium).toBeCloseTo(528, 0);
 });

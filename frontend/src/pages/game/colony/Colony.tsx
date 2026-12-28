@@ -202,7 +202,7 @@ function Scene({ planet, buildings, queue, departures, type, change }: SceneProp
           level,
           stage,
           size,
-          building: queue.some((q) => q.buildingType === key && q.status === "BUILDING"),
+          building: queue[0]?.buildingType === key && queue[0].status === "BUILDING",
         };
       })
       .filter((p) => p.level || p.building)

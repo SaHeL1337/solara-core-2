@@ -217,3 +217,10 @@
   }
 }
 .order:target {box-shadow: inset 3px 0 var(--primary);}
+
+.order-list.buildings .order-name img {
+  background: radial-gradient(ellipse at 50% 70%, #344347, #09191f 82%);
+  object-fit: contain;
+  padding: 3px;
+  object-position: center 78%;
+}

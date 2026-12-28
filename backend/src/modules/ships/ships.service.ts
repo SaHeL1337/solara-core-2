@@ -72,9 +72,14 @@ export const getShips = async (userId: string, planetId: string) => {
 
   const available = getCalcAvailableShips(shipyardLevel, researchedNodes, playerClass);
 
+  const mining = equipment(researchedNodes, playerClass);
+  for (const [type, model] of Object.entries(mining)) {
+    available[type].description =
+      `Extracts ${model.rate} units per minute. Carries ${model.capacity} units per expedition.`;
+  }
   return {
     available,
-    mining: equipment(researchedNodes, playerClass),
+    mining,
     current: currentShips, // Ships currently owned
     queue,
     shipyardLevel,

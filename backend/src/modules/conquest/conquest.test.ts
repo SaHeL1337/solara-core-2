@@ -162,6 +162,17 @@ async function send(
   await jobService.processFleetMovements();
   return prisma.fleetMovement.findUniqueOrThrow({ where: { id: f.id }, include: { ships: true } });
 }
+it("warns defenders at launch and gives escorted colony ships the full 15 minute flight", async () => {
+  await setup();
+  await prisma.spaceObject.update({ where: { id: "world" }, data: { x: 22 } });
+  const raid = await send("a", "home", "ATTACK", 10);
+  const conquest = await send("a", "home", "CONQUER", 10);
+  expect(+raid.arrivalTime - +raid.startTime).toBe(8 * 60000);
+  expect(+conquest.arrivalTime - +conquest.startTime).toBe(15 * 60000);
+  const incoming = await fleetService.incoming("b");
+  expect(incoming.map((f) => f.arrivalTime)).toEqual([raid.arrivalTime, conquest.arrivalTime]);
+});
+
 it("settles an empty world in one tick with no escort and no ship transfer", async () => {
   await setup("SYSTEM");
   await send("a", "home", "CONQUER", 0);

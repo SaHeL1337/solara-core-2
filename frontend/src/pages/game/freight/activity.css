@@ -1,0 +1,173 @@
+.trade-activity {
+  --pad: 18px;
+  container-type: inline-size;
+}
+.trade-activity h2,
+.trade-activity h2 span {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.trade-activity button,
+.trade-activity > small {
+  display: block;
+  width: 100%;
+  text-align: center;
+  padding: 10px;
+  font-size: 14px;
+  color: var(--muted-foreground);
+}
+.trade-activity button {
+  color: var(--primary);
+  border-top: 1px solid var(--border);
+}
+.journey {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) auto;
+  align-items: center;
+  gap: 10px 18px;
+  padding: 14px var(--pad);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  --ink: var(--chart-2);
+}
+.fr-active .journey,
+.journey + .journey {
+  border-top: 1px solid var(--border);
+}
+.journey-market {
+  --ink: var(--primary);
+}
+.journey-back {
+  --ink: var(--chart-4);
+}
+a.journey:hover,
+.journey:target {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  box-shadow: inset 3px 0 var(--ink);
+}
+.journey small {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+.journey-title,
+.journey-load,
+.journey-end,
+.mk-lot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.journey svg,
+.mk-lot svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+.journey-title svg {
+  color: var(--ink);
+}
+.journey-end,
+.journey-load {
+  font-size: 14px;
+  color: var(--muted-foreground);
+  flex-wrap: wrap;
+}
+.journey-end {
+  justify-content: flex-end;
+}
+.journey-end span {
+  color: var(--ink);
+  white-space: nowrap;
+}
+.journey-load {
+  gap: 5px 12px;
+}
+.journey-load strong {
+  color: var(--foreground);
+  font-weight: 550;
+}
+.mk-lot {
+  gap: 5px;
+}
+.mk-titanium svg {
+  color: var(--chart-2);
+}
+.mk-silicate svg {
+  color: var(--chart-3);
+}
+.mk-isotope svg {
+  color: var(--chart-4);
+}
+.mk-flux svg {
+  color: var(--chart-5);
+}
+.journey progress {
+  grid-column: 1/-1;
+  appearance: none;
+  width: 100%;
+  height: 5px;
+  border: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--secondary);
+}
+.journey progress::-webkit-progress-bar {
+  background: var(--secondary);
+}
+.journey progress::-webkit-progress-value {
+  background: var(--ink);
+}
+.journey progress::-moz-progress-bar {
+  background: var(--ink);
+}
+@container (max-width: 830px) {
+  .journey {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
+  }
+  .journey-load {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .journey-end {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+@container (max-width: 510px) {
+  .journey {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px 14px;
+  }
+  .journey-end {
+    grid-column: 1;
+    grid-row: auto;
+    justify-content: space-between;
+  }
+  .journey-end:empty {
+    display: none;
+  }
+  .journey-load {
+    gap: 5px;
+  }
+  .journey-load svg {
+    width: 15px;
+  }
+  a.journey {
+    position: relative;
+  }
+  a.journey .journey-title {
+    padding-right: 17px;
+  }
+  a.journey .journey-end svg {
+    position: absolute;
+    right: 10px;
+    top: 17px;
+  }
+  a.journey .journey-end:not(:has(span)) {
+    display: none;
+  }
+}

@@ -1,5 +1,6 @@
 import { SpaceObjectType, StellarClass } from "../../generated/prisma";
-import { gameConfig, ships } from "../../config/balance";
+import { wildSlots } from "../mining/rules";
+import { gameConfig, ships, rules } from "../../config/balance";
 
 export type Point = { x: number; y: number };
 export type Body = Point & {
@@ -35,6 +36,10 @@ function stream(seed: string) {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
     return state / 4294967296;
   };
+}
+export function asteroidSlots(center: Point, owners: number) {
+  if (owners > 0) return Math.min(6, gameConfig.asteroidsPerPlayer + owners - 1);
+  return wildSlots(stream("asteroids/" + center.x + "/" + center.y), rules.wildChance);
 }
 export function primary(center: Point, names: Set<string>) {
   const random = stream("star/" + center.x + "/" + center.y);
@@ -89,17 +94,10 @@ function sector(existing: Point[]) {
   }
 }
 
-export function generateSector(existing: Point[], ownerId: string, names = new Set<string>()) {
-  const origin = sector(existing);
-  const random = stream(ownerId + "/" + origin.x + "/" + origin.y);
-  const int = (n: number) => Math.floor(random() * n);
-  const systems: SystemPlan[] = [];
-  const deepSpace: Body[] = [];
-  const used: Point[] = [];
-  const clear = (p: Point) => used.every((q) => Math.max(Math.abs(p.x - q.x), Math.abs(p.y - q.y)) >= 4);
-  const home: Body = {
-    x: origin.x + 6,
-    y: origin.y,
+export function starterHome({ x, y }: Point): Body {
+  return {
+    x,
+    y,
     type: "PLANET",
     name: "Home Planet",
     titanium: starter.titanium,
@@ -108,6 +106,18 @@ export function generateSector(existing: Point[], ownerId: string, names = new S
     buildings: Object.entries(starter.buildings).map(([type, level]) => ({ type, level })),
     ships: Object.entries(starter.ships).map(([type, count]) => ({ type, count })),
   };
+}
+
+export function generateSector(existing: Point[], ownerId: string, names = new Set<string>()) {
+  const origin = sector(existing);
+  const random = stream(ownerId + "/" + origin.x + "/" + origin.y);
+  const int = (n: number) => Math.floor(random() * n);
+  const systems: SystemPlan[] = [];
+  const deepSpace: Body[] = [];
+  const used: Point[] = [];
+  const clear = (p: Point) =>
+    used.every((q) => Math.max(Math.abs(p.x - q.x), Math.abs(p.y - q.y)) >= 4);
+  const home = starterHome({ x: origin.x + 6, y: origin.y });
   const sites = [[0, 0]];
   for (let row = -2; row <= 2; row++)
     for (let col = -2; col <= 2; col++) {
@@ -117,7 +127,10 @@ export function generateSector(existing: Point[], ownerId: string, names = new S
     const first = !row && !col;
     const center = first
       ? origin
-      : { x: origin.x + col * 32 + (row % 2) * 8 + int(5) - 2, y: origin.y + row * 27 + int(5) - 2 };
+      : {
+          x: origin.x + col * 32 + (row % 2) * 8 + int(5) - 2,
+          y: origin.y + row * 27 + int(5) - 2,
+        };
     const system: SystemPlan = { ...primary(center, names), members: [] };
     systems.push(system);
     used.push(center);
@@ -126,7 +139,7 @@ export function generateSector(existing: Point[], ownerId: string, names = new S
       used.push(home);
     }
     const planets = first ? Math.min(8, gameConfig.npcPlanetsPerPlayer) : 1 + int(9);
-    const rocks = first ? gameConfig.asteroidsPerPlayer : int(6);
+    const rocks = asteroidSlots(center, first ? 1 : 0);
     // Inclined orbits projected onto the integer coordinate grid. Reuse an orbit
     // at a different phase for richer systems and keep rocks on the outer belt.
     const phase = random() * Math.PI * 2;
@@ -187,7 +200,10 @@ export function generateSector(existing: Point[], ownerId: string, names = new S
     let placed = false;
     for (let j = 0; j < 1000; j++) {
       const p = { x: origin.x + int(139) - 69, y: origin.y + int(115) - 57 };
-      if (!clear(p) || systems.some(({ star }) => Math.hypot(p.x - star.x, (p.y - star.y) / 0.8) < 16))
+      if (
+        !clear(p) ||
+        systems.some(({ star }) => Math.hypot(p.x - star.x, (p.y - star.y) / 0.8) < 16)
+      )
         continue;
       used.push(p);
       deepSpace.push({

@@ -29,7 +29,11 @@ router.get(
   stored(async (req, res) => {
     const row = await prisma.balanceRevision.findUnique({ where: { id: String(req.params.id) } });
     if (!row) return res.status(404).json({ error: "Revision unavailable." });
-    res.json(row.snapshot);
+    try {
+      res.json(validate(row.snapshot));
+    } catch {
+      res.status(409).json({ error: "Revision uses incompatible rules." });
+    }
   }),
 );
 router.post(

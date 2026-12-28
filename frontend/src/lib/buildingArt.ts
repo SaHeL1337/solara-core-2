@@ -11,3 +11,7 @@ export function buildingArt(type: string, level: number) {
   const stage = Math.max(1, buildingStage(level));
   return `/buildings/stages/${type.toLowerCase()}-${stage}.webp`;
 }
+
+export function buildingSlug(type: string) {
+  return type.toLowerCase().replaceAll("_", "-");
+}

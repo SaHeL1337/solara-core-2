@@ -8,7 +8,7 @@ import { useState, useEffect, useCallback } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useGame } from "@/context/GameContext";
 import api from "@/lib/api";
-import { formatNumber } from "@/lib/utils";
+import { duration, formatNumber } from "@/lib/utils";
 import { Target, Pickaxe, Map as MapIcon, Send, Crown, Shield } from "lucide-react";
 
 type SpaceObjectTarget = {
@@ -219,7 +219,10 @@ function FleetForm({ order }: { order?: MapOrder }) {
     }
   }
 
-  const etaSeconds = targetInfo && minSpeed !== Infinity ? Math.ceil(targetInfo.distance / minSpeed) : 0;
+  // The target label rounds distance. Flight times use the full coordinate distance.
+  const etaSeconds = targetInfo && minSpeed !== Infinity
+    ? Math.ceil(Math.hypot(targetInfo.x - selectedPlanet.x, targetInfo.y - selectedPlanet.y) / minSpeed)
+    : 0;
   const own = user?.planets.some((p) => p.id === targetInfo?.id);
   const hostile = targetInfo?.type === "planet";
   const operation = targetInfo?.type === "wormhole";
@@ -525,7 +528,7 @@ function Arrival({ seconds }: { seconds: number }) {
   }, []);
   return (
     <small>
-      {seconds}s · Arrive about {new Date(now + seconds * 1000).toLocaleTimeString()}
+      {duration(seconds)} · Arrive about {new Date(now + seconds * 1000).toLocaleTimeString()}
     </small>
   );
 }

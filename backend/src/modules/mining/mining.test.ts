@@ -6,6 +6,7 @@ import { fleetService } from "../fleet/fleet.service";
 import { jobService } from "../jobs/job.service";
 import { statisticsService } from "../statistics/statistics.service";
 import { advanceMining, initializeFieldTimers, loadOre, recallMining } from "./mining.service";
+import { asteroidSlots } from "../map/map.generator";
 import { maintainFields } from "./spawn";
 import {
   empty,
@@ -14,6 +15,7 @@ import {
   total,
   equipment,
   discovery,
+  delay,
   deposit,
   split,
   nearlyEmpty,
@@ -90,8 +92,8 @@ it("keeps cargo consistent through concurrent ticks, recall and a single deliver
   const f = await send(user, 4, now - minute),
     g = await send("rival", 8, now - minute);
   await Promise.all([advanceMining(new Date(now)), advanceMining(new Date(now))]);
-  expect(await amount(f.id)).toBe(1000);
-  expect(await amount(g.id)).toBe(2000);
+  expect(await amount(f.id)).toBe(96);
+  expect(await amount(g.id)).toBe(192);
   expect((await get(f.id)).status).toBe("OPERATING");
   expect(await recallMining("rival", f.id)).toBe(false);
   expect(await recallMining(user, f.id)).toBe(true);
@@ -106,24 +108,28 @@ it("keeps cargo consistent through concurrent ticks, recall and a single deliver
   expect(await prisma.message.count({ where: { recipientId: user } })).toBe(1);
   expect((await prisma.planetShip.findFirstOrThrow({ where: { planetId: user } })).count).toBe(50);
   const stats = await statisticsService.getDailyStatistics(user);
-  expect(stats.days[29].mining).toMatchObject({ rare: 1, capacity: 4000, loaded: await amount(f.id) });
+  expect(stats.days[29].mining).toMatchObject({
+    rare: 1,
+    capacity: 480,
+    loaded: await amount(f.id),
+  });
   const records = await request(app).get("/api/statistics/miners").expect(200);
   expect(records.body.data[1].mine).toBe(true);
 });
 it("reserves finite debris for inbound miners, forbids new orders and respawns elsewhere", async () => {
-  await world(1000);
+  await world(120);
   const now = Date.now();
   const f = await send(user, 10, now),
     late = await send("rival", 2, now + minute);
   await advanceMining(new Date(now + 30000));
-  expect(await amount(f.id)).toBe(900);
+  expect(await amount(f.id)).toBe(108);
   expect((await get(late.id)).status).toBe("EN_ROUTE");
   await expect(send(user, 1, now)).rejects.toThrow("depleted");
   await advanceMining(new Date(now + minute + 1000));
   expect((await get(late.id)).status).toBe("OPERATING");
   await advanceMining(new Date(now + minute + 20000));
   expect((await get(late.id)).status).toBe("RETURNING");
-  expect(await amount(late.id)).toBe(100);
+  expect(await amount(late.id)).toBe(12);
   await maintainFields(new Date(now + 300 * minute));
   const field = await prisma.spaceObject.findFirstOrThrow({ where: { type: "ASTEROID" } });
   expect(field.id).not.toBe("field");
@@ -131,7 +137,9 @@ it("reserves finite debris for inbound miners, forbids new orders and respawns e
 });
 it("limits dispatch to real miners, snapshots research, and exposes field forecasts", async () => {
   await world();
-  await expect(fleetService.dispatchFleet(user, user, "rival", "MINE", { MINER: 1 })).rejects.toThrow();
+  await expect(
+    fleetService.dispatchFleet(user, user, "rival", "MINE", { MINER: 1 }),
+  ).rejects.toThrow();
   await expect(
     fleetService.dispatchFleet(user, user, "field", "MINE", { SCANNER: 1 }),
   ).rejects.toThrow();
@@ -139,9 +147,12 @@ it("limits dispatch to real miners, snapshots research, and exposes field foreca
     fleetService.dispatchFleet(user, user, "field", "MINE", { MINER: 1.5 }),
   ).rejects.toThrow();
   expect(equipment(["EXCAVATION", "COMPRESSION"], "Harvester").MINER).toMatchObject({
-    rate: 375,
-    capacity: 1250,
+    rate: 36,
+    capacity: 150,
   });
+  const ships = await request(app).get("/api/ships/ships?planetId=" + user).expect(200);
+  expect(ships.body.data.available.MINER.description).toContain("24 units per minute");
+  expect(ships.body.data.available.MINER.distancePerSecond).toBe(0.05);
   const f = await send(user, 2, Date.now() - minute);
   await advanceMining();
   const { body } = await request(app).get("/api/map/objects/field/resources").expect(200);
@@ -155,7 +166,21 @@ it("uses cumulative Flux rolls without rewarding fleet splitting", () => {
   expect(discovery(half.points, 15000, 2, () => 0.05)).toEqual(one);
   expect(one.flux).toBeGreaterThan(0);
   expect(deposit(() => 0.999).rarity).toBe(4);
-  expect(deposit(() => 0.1, true).initial).toBeGreaterThan(1000000);
+  expect(deposit(() => 0.1, true).initial).toBe(33120);
+});
+it("keeps wild deposits stable and scales local supply by distinct owners", () => {
+  const count = (x: number) => asteroidSlots({ x, y: 380 }, 0);
+  const samples = Array.from({ length: 2000 }, (_, x) => count(x));
+  expect(samples).toEqual(samples.map((_, x) => count(x)));
+  const coverage = samples.filter(Boolean).length / samples.length;
+  expect(coverage).toBeGreaterThan(0.35);
+  expect(coverage).toBeLessThan(0.47);
+  expect([1, 3, 10].map((n) => asteroidSlots({ x: 1, y: 2 }, n))).toEqual([1, 3, 6]);
+  expect([0, 0.8, 0.925, 0.975, 0.995].map((n) => deposit(() => n).rarity)).toEqual([
+    0, 1, 2, 3, 4,
+  ]);
+  expect(delay(0, () => 0)).toBe(30 * minute);
+  expect(delay(4, () => 1)).toBe(900 * minute);
 });
 it("opens only one regional belt and waits for cooldown after it disperses", async () => {
   await world();
@@ -175,36 +200,53 @@ it("opens only one regional belt and waits for cooldown after it disperses", asy
   await maintainFields(new Date(now));
   const belts = () => prisma.asteroid.count({ where: { rarity: 5, depletedAt: null } });
   expect(await belts()).toBe(1);
-  await advanceMining(new Date(now + 241 * minute));
-  await maintainFields(new Date(now + 242 * minute));
+  const local = () => prisma.asteroid.findMany({ where: { object: { systemId: "star" } } });
+  const first = await local();
+  expect(first).toHaveLength(1);
+  await prisma.asteroid.update({
+    where: { id: first[0].id },
+    data: { depletedAt: new Date(now), respawnAt: new Date(now + 60 * minute) },
+  });
+  await maintainFields(new Date(now + 59 * minute));
+  expect(await local()).toMatchObject([{ id: first[0].id, depletedAt: new Date(now) }]);
+  await maintainFields(new Date(now + 60 * minute));
+  const next = await local();
+  expect(next).toHaveLength(1);
+  expect(next[0].id).not.toBe(first[0].id);
+  await advanceMining(new Date(now + 91 * minute));
+  await maintainFields(new Date(now + 809 * minute));
   expect(await belts()).toBe(0);
-  await maintainFields(new Date(now + 721 * minute));
+  await maintainFields(new Date(now + 811 * minute));
   expect(await belts()).toBe(1);
 });
 
 it("rejects orders after actual exhaustion even before the next worker tick", async () => {
-  await world(1000);
+  await world(120);
   await send(user, 10, Date.now() - minute);
   await expect(send("rival", 1, Date.now())).rejects.toThrow("depleted");
 });
 it("returns a mixed fleet when its belt expires and rejects flights beyond expiry", async () => {
   await world(100000);
-  const now = Date.now();
+  await prisma.spaceObject.update({ where: { id: "field" }, data: { x: 12 } });
   await prisma.planetShip.create({ data: { planetId: user, type: "EXCAVATOR", count: 1 } });
-  await prisma.asteroid.update({
-    where: { id: "field" },
-    data: { rarity: 5, expiresAt: new Date(now + minute) },
-  });
-  const f = await fleetService.dispatchFleet(user, user, "field", "MINE", { MINER: 1, EXCAVATOR: 1 });
-  expect(f).toMatchObject({ cargoLimit: 6000, miningRate: 1500, discoveryWeight: 4 });
-  await prisma.fleetMovement.update({
-    where: { id: f.id },
-    data: { arrivalTime: new Date(now), startTime: new Date(now - 20000) },
-  });
-  await advanceMining(new Date(now + 5 * minute));
-  expect(await amount(f.id)).toBe(1500);
+  const expireAt = (time: number) =>
+    prisma.asteroid.update({
+      where: { id: "field" },
+      data: { rarity: 5, expiresAt: new Date(time) },
+    });
+  const dispatch = () =>
+    fleetService.dispatchFleet(user, user, "field", "MINE", { MINER: 1, EXCAVATOR: 1 });
+  await expireAt(Date.now() + 3 * minute);
+  await expect(dispatch()).rejects.toThrow("disperses");
+  await expireAt(Date.now() + 7 * minute);
+  const f = await dispatch();
+  expect(+f.arrivalTime - +f.startTime).toBe(4 * minute);
+  expect(f).toMatchObject({ cargoLimit: 720, miningRate: 144, discoveryWeight: 4 });
+  await expireAt(+f.arrivalTime + 3 * minute);
+  await advanceMining(new Date(+f.arrivalTime + 5 * minute));
+  expect(await amount(f.id)).toBe(432);
   expect((await get(f.id)).status).toBe("RETURNING");
-  await expect(send(user, 1, now)).rejects.toThrow("depleted");
+  await expect(dispatch()).rejects.toThrow("depleted");
 });
 
 it("shows only on-site commanders, groups their ships and keeps cargo private", async () => {
@@ -219,16 +261,16 @@ it("shows only on-site commanders, groups their ships and keeps cargo private", 
     (await request(app).get("/api/map/objects/field/mining").expect(200)).body.data;
   const data = await read();
   expect(data.players).toEqual([
-    { name: user, mine: true, miners: 1, excavators: 0, rate: 250 },
-    { name: "rival", mine: false, miners: 5, excavators: 0, rate: 1250 },
+    { name: user, mine: true, miners: 1, excavators: 0, rate: 24 },
+    { name: "rival", mine: false, miners: 5, excavators: 0, rate: 120 },
   ]);
   expect(data.own).toHaveLength(1);
   expect(data.own[0].resources.length).toBeGreaterThan(0);
-  expect(data.field.available).toBe(88500);
+  expect(data.field.available).toBe(89856);
   expect(data.field.depletion).toBeNull();
   expect(data.field.demand).toBeUndefined();
   expect(JSON.stringify(data)).not.toContain(inbound.id);
-  await advanceMining(new Date(now + 5 * minute));
+  await advanceMining(new Date(now + 6 * minute));
   expect((await read()).players).toEqual([]);
   await request(app).get("/api/map/objects/rival/mining").expect(404);
 });
@@ -244,21 +286,21 @@ it("collapses below five percent of usable ore, capped at 2500, excluding belts"
 });
 
 it("waits for the final miner, then collapses with finite debris for inbound fleets", async () => {
-  await world(10400); // 9360 available, 360 left after 9 full holds
+  await world(1240); // 1116 available, 36 left after 9 full holds
   const now = Date.now();
   const first = await send(user, 9, now);
-  const late = await send("rival", 12, now + 5 * minute);
-  await advanceMining(new Date(now + 4 * minute - 1000));
+  const late = await send("rival", 12, now + 6 * minute);
+  await advanceMining(new Date(now + 5 * minute - 1000));
   expect((await get(first.id)).status).toBe("OPERATING");
   expect(await prisma.asteroid.count({ where: { depletedAt: null } })).toBe(1);
-  await advanceMining(new Date(now + 4 * minute));
-  expect(await amount(first.id)).toBe(9000);
+  await advanceMining(new Date(now + 5 * minute));
+  expect(await amount(first.id)).toBe(1080);
   expect((await get(first.id)).status).toBe("RETURNING");
   expect((await get(late.id)).recovery).toBe(true);
-  expect(await amount(late.id)).toBe(1040);
-  await advanceMining(new Date(now + 6 * minute));
+  expect(await amount(late.id)).toBe(124);
+  await advanceMining(new Date(now + 7 * minute));
   expect((await get(late.id)).status).toBe("RETURNING");
-  expect(await amount(late.id)).toBe(1040);
+  expect(await amount(late.id)).toBe(124);
   expect(await prisma.asteroid.count({ where: { respawnAt: { not: null } } })).toBe(1);
 });
 
@@ -288,6 +330,6 @@ it("keeps a Legendary field with inbound miners and substantial leftovers", asyn
   await advanceMining(new Date(now + 6 * minute));
   await initializeFieldTimers();
   await advanceMining(new Date(now + 70 * minute));
-  expect(await amount(rig.id)).toBe(1000);
+  expect(await amount(rig.id)).toBe(120);
   expect(await prisma.asteroid.count({ where: { rarity: 4, depletedAt: null } })).toBe(1);
 });

@@ -1,3 +1,4 @@
+import type { TradingActivity } from "@/pages/game/freight/activityTypes";
 import type { PlanetType } from "@/lib/planets";
 import { createContext, useContext, useState, useRef, useCallback, useEffect, ReactNode } from "react";
 import api from "@/lib/api";
@@ -48,7 +49,11 @@ export interface Planet {
   population: number;
   populationCapacity: number;
   storageCapacity: number;
+  buildingLevels?: Record<string, number>;
+  trading?: TradingActivity;
   shipments?: number;
+  marketTrips?: number;
+  marketRoom?: Partial<Record<"titanium"|"silicate"|"isotope", number>>;
   tags: Tag[];
   queue?: any[];
   conquest?: {
@@ -145,6 +150,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
           prev?.planets ??
           [],
       }));
+      if (active?.trading) active.trading.receivedAt = Date.now();
       setSelectedPlanet(active);
       setIsCoreOffline(false);
     } catch (error: any) {

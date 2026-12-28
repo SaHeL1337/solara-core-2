@@ -1,3 +1,5 @@
+import { accountForMarket } from "../market/bookings";
+import { storageLimit } from "../resources/storage";
 import { prisma } from "../../lib/prisma";
 import { holdings, lockHoldings, saveStocks, type Tx } from "../empire/holdings";
 import { materials, total } from "../mining/rules";
@@ -24,7 +26,11 @@ function demand(port: Port, k: Key, seconds: number) {
   const stock = forecast(port, k, seconds);
   const planned = deficit(port, k, seconds) ? cost(port, k) : 0;
   if (!planned && stock >= port.p.storageCapacity * 0.5) return 0;
-  return Math.max(0, Math.max(planned, Math.floor(port.p.storageCapacity * 0.7)) - stock);
+  return Math.max(
+    0,
+    Math.min(storageLimit(port.p, k), Math.max(planned, Math.floor(port.p.storageCapacity * 0.7))) -
+      stock,
+  );
 }
 
 // Spatially sorted lists per material and priority keep the candidate set bounded.
@@ -217,7 +223,7 @@ export async function balance(userId: string, change?: Policy, preview = false) 
       }
       const active = await tx.freight.findMany({ where: { userId, dueAt: { not: null } } });
       const { outgoing, status } = propose(
-        prepare(rows, await getTemplates(userId, tx), active),
+        await accountForMarket(tx, prepare(rows, await getTemplates(userId, tx), active), now),
         active,
         now,
         userId,

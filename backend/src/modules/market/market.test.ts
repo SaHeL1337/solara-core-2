@@ -1,0 +1,297 @@
+import { beforeEach, expect, it } from "vitest";
+import request from "supertest";
+import app from "../../app";
+import { prisma } from "../../lib/prisma";
+import { resetPlayer } from "../admin/reset";
+import { getUserState, playerState } from "../users/users.service";
+import { exchangeFlux } from "../trading/trading.service";
+import { balance, balanceDue } from "../freight/balance";
+import { send, settleFreight, freightState, losePort } from "../freight/freight";
+import { maintainNpcOffers } from "../npcs/market";
+import { acceptOffer, cancelOffer, marketState, postOffer } from "./market";
+import { interruptOffers, settleMarket } from "./settlement";
+import { current, materialize } from "../../config/balance";
+import { validateTerms, type Terms } from "./rules";
+
+const a = "test-user-buildings",
+  b = "other",
+  c = "third";
+const terms: Terms = {
+  give: "titanium",
+  giveAmount: 1000,
+  want: "silicate",
+  wantAmount: 900,
+  maxSeconds: 1830,
+};
+const listing = { ...terms, planetId: "aa", requestId: "one" };
+const buy = (id: string) => ({ id, planetId: "bb", seconds: 1830 });
+const stock = (id: string) => prisma.spaceObject.findUniqueOrThrow({ where: { id } });
+const flux = async (id: string) => (await prisma.user.findUniqueOrThrow({ where: { id } })).flux;
+
+beforeEach(async () => {
+  await prisma.user.createMany({ data: [a, b, c].map((id) => ({ id, displayName: id, flux: 3 })) });
+  for (const [id, ownerId, x] of [
+    ["aa", a, 0],
+    ["bb", b, 120],
+    ["cc", c, -120],
+    ["home", a, 120],
+  ] as const) {
+    const n = id === "home" ? 0 : 5000;
+    await prisma.spaceObject.create({
+      data: {
+        id,
+        x,
+        y: 0,
+        name: id,
+        type: "PLANET",
+        titanium: n,
+        silicate: n,
+        isotope: n,
+        planet: { create: { ownerId, buildings: { create: { type: "TRADING_HUB", level: 1 } } } },
+      },
+    });
+  }
+});
+
+it("shows only local activity, charging the sender until its own return", async () => {
+  const overview = async (id: string, planet: string) =>
+    (await playerState(id, planet, ""))?.active?.trading;
+  const { id } = await postOffer(a, listing);
+  await send(a, {
+    from: "aa",
+    to: "home",
+    requestId: "ship",
+    cargo: { titanium: 0, silicate: 0, isotope: 500 },
+  });
+  const local = await overview(a, "aa");
+  expect(local).toMatchObject({
+    total: 2,
+    free: 8500,
+    marketCargo: 1000,
+    entries: [
+      { kind: "shipment", trip: { origin: "aa", destination: "home" } },
+      { kind: "market", trade: { id, phase: "OPEN" }, due: null },
+    ],
+  });
+  expect(await overview(a, "home")).toMatchObject({ total: 1, free: 10000, firstReturn: null });
+  expect(await overview(b, "bb")).toMatchObject({ total: 0 });
+  const { arrivesAt } = await acceptOffer(b, buy(id));
+  const buyer = await overview(b, "bb");
+  expect(buyer).toMatchObject({
+    free: 9100,
+    entries: [
+      { due: arrivesAt, trade: { send: "silicate", receive: "titanium", phase: "TRANSIT" } },
+    ],
+  });
+  expect(buyer?.entries[0]).not.toHaveProperty("trade.makerId");
+  await settleMarket(arrivesAt);
+  expect((await overview(a, "aa"))?.entries).toContainEqual(
+    expect.objectContaining({
+      trade: expect.objectContaining({ send: "titanium", phase: "DELIVERED" }),
+      due: expect.any(Date),
+    }),
+  );
+  await prisma.marketOffer.update({ where: { id }, data: { sourceReturn: new Date(0) } });
+  expect(await overview(a, "aa")).toMatchObject({ total: 1, free: 9500, marketCargo: 0 });
+  expect(await overview(b, "bb")).toMatchObject({ total: 1, free: 9100 });
+});
+
+it("uses the same hub cargo for open offers, barter flights and transport until return", async () => {
+  const [{ id }, retry] = await Promise.all([postOffer(a, listing), postOffer(a, listing)]);
+  expect(retry.id).toBe(id);
+  expect((await stock("aa")).titanium).toBe(4000);
+  expect((await freightState(a, "aa", "home")).origin).toMatchObject({
+    free: 9000,
+    marketCargo: 1000,
+  });
+  await expect(
+    send(a, {
+      from: "aa",
+      to: "home",
+      requestId: "over",
+      cargo: { titanium: 3000, silicate: 3001, isotope: 3000 },
+    }),
+  ).rejects.toThrow("cargo");
+  await expect(exchangeFlux(a, [{ planetId: "aa", fluxAmount: 5 }])).rejects.toThrow(
+    "Insufficient",
+  );
+  const board = await marketState(b, "bb");
+  expect(board.offers[0]).toMatchObject({ id, seconds: 1830, returnSeconds: 3660, blocked: null });
+  expect(board.offers[0]).not.toHaveProperty("makerId");
+  expect((await marketState(a, "home")).offers).toEqual([]);
+  await expect(acceptOffer(a, { ...buy(id), planetId: "home" })).rejects.toThrow("own");
+  await expect(acceptOffer(b, { ...buy(id), seconds: 30 })).rejects.toThrow("time");
+  const { arrivesAt } = await acceptOffer(b, buy(id));
+  await expect(cancelOffer(a, id)).rejects.toThrow();
+  expect((await marketState(b, "bb")).free).toBe(9100);
+  expect((await stock("bb")).silicate).toBe(4100);
+  await settleMarket(new Date(+arrivesAt - 1));
+  expect((await stock("bb")).titanium).toBe(5000);
+  await Promise.all([settleMarket(arrivesAt), settleMarket(arrivesAt)]);
+  expect(await stock("bb")).toMatchObject({ titanium: 6000, silicate: 4100 });
+  expect(await stock("aa")).toMatchObject({ titanium: 4000, silicate: 5900 });
+  expect((await marketState(b, "bb")).free).toBe(9100);
+  expect(await flux(b)).toBe(3);
+  await prisma.marketOffer.update({
+    where: { id },
+    data: { sourceReturn: new Date(0), targetReturn: new Date(0) },
+  });
+  expect((await marketState(b, "bb")).free).toBe(10000);
+});
+
+it("serializes the race to buy or withdraw a lot", async () => {
+  const { id } = await postOffer(a, listing);
+  const attempts = await Promise.allSettled([
+    acceptOffer(c, { ...buy(id), planetId: "cc" }),
+    acceptOffer(b, buy(id)),
+    cancelOffer(a, id),
+  ]);
+  expect(attempts.filter((x) => x.status === "fulfilled")).toHaveLength(1);
+  await settleMarket(new Date(Date.now() + 3600000));
+  const all = await prisma.spaceObject.aggregate({ _sum: { titanium: true, silicate: true } });
+  expect(all._sum).toEqual({ titanium: 15000, silicate: 15000 });
+});
+
+it("reserves the promised space against passive production, makes listed goods lootable", async () => {
+  const { id } = await postOffer(a, listing);
+  await prisma.planetBuilding.createMany({
+    data: ["TITANIUM_MINE", "SILICATE_MINE"].map((type) => ({ planetId: "aa", type, level: 40 })),
+  });
+  await prisma.spaceObject.update({ where: { id: "aa" }, data: { updatedAt: new Date(0) } });
+  expect((await getUserState(a, "aa"))?.planets[0]).toMatchObject({
+    titanium: 9000,
+    silicate: 9100,
+  });
+  await prisma.$transaction((tx) => interruptOffers(tx, "aa", "Raided", true));
+  expect(await stock("aa")).toMatchObject({ titanium: 10000, silicate: 9100 });
+  await expect(acceptOffer(b, buy(id))).rejects.toThrow();
+  expect((await marketState(a, "aa")).free).toBe(10000);
+});
+
+it.each([true, false])(
+  "holds Flux on the correct side and pays exactly once, maker pays = %s",
+  async (makerPays) => {
+    const terms = makerPays
+      ? ({ give: "flux", giveAmount: 1, want: "isotope", wantAmount: 1700 } as const)
+      : ({ want: "flux", wantAmount: 1, give: "isotope", giveAmount: 1700 } as const);
+    const { id } = await postOffer(a, { ...listing, ...terms });
+    const { arrivesAt } = await acceptOffer(b, buy(id));
+    expect((await flux(a)) + (await flux(b))).toBe(5);
+    expect((await marketState(b, "bb")).free).toBe(makerPays ? 8300 : 10000);
+    await settleMarket(arrivesAt);
+    await settleMarket(arrivesAt);
+    expect(await flux(makerPays ? b : a)).toBe(4);
+    expect((await stock(makerPays ? "aa" : "bb")).isotope).toBe(6700);
+    expect(await prisma.fluxTrade.count()).toBe(0);
+  },
+);
+
+it("refunds held Flux on conquest and returns surviving goods using freight", async () => {
+  const { id } = await postOffer(a, {
+    ...listing,
+    give: "flux",
+    giveAmount: 1,
+    want: "isotope",
+    wantAmount: 2000,
+  });
+  const { arrivesAt } = await acceptOffer(b, buy(id));
+  await prisma.$transaction((tx) => losePort(tx, "aa", new Date(+arrivesAt - 60000)));
+  expect(await flux(a)).toBe(3);
+  expect((await marketState(b, "bb")).free).toBe(8000);
+  await settleMarket(arrivesAt);
+  await settleFreight(new Date(+arrivesAt + 1900000));
+  expect((await stock("bb")).isotope).toBe(5000);
+  expect((await marketState(b, "bb")).free).toBe(10000);
+  expect((await stock("aa")).isotope).toBe(5000);
+});
+
+it("uses common speed research, respects range and freezes accepted times", async () => {
+  await prisma.researchedNode.create({ data: { userId: a, nodeId: "FAST_FREIGHT" } });
+  expect((await freightState(a, "aa", "home")).seconds).toBe(930);
+  const { id } = await postOffer(a, { ...listing, maxSeconds: 930 });
+  expect((await marketState(b, "bb")).offers).toHaveLength(0);
+  await expect(acceptOffer(b, buy(id))).rejects.toThrow("range");
+  await prisma.researchedNode.create({ data: { userId: b, nodeId: "FAST_FREIGHT" } });
+  expect((await marketState(b, "bb")).offers[0].seconds).toBe(930);
+  await acceptOffer(b, { ...buy(id), seconds: 930 });
+  const flight = await prisma.marketOffer.findUniqueOrThrow({ where: { id } });
+  expect(+flight.sourceReturn! - +flight.acceptedAt!).toBe(1860000);
+});
+
+it("shares bookings with automatic balancing and restores capacity on withdrawal", async () => {
+  await prisma.researchedNode.create({ data: { userId: a, nodeId: "AUTO_FREIGHT" } });
+  await prisma.spaceObject.update({
+    where: { id: "aa" },
+    data: { titanium: 10000, isotope: 10000 },
+  });
+  const { id } = await postOffer(a, { ...listing, giveAmount: 8000, wantAmount: 4000 });
+  await balance(a, { ids: ["aa", "home"], role: "both", group: null });
+  await balanceDue();
+  expect(await prisma.freight.count()).toBe(0);
+  await cancelOffer(a, id);
+  await balance(a, { ids: ["aa", "home"], role: "both", group: null });
+  await balanceDue();
+  expect(await prisma.freight.count()).toBe(1);
+});
+
+it("uses actual NPC stock and accepts from the authenticated market", async () => {
+  await prisma.user.update({ where: { id: b }, data: { isNpc: true } });
+  expect(await maintainNpcOffers()).toBe(1);
+  expect(await maintainNpcOffers()).toBe(0);
+  const path = "/api/trading/freight/market";
+  const { body } = await request(app)
+    .get(path + "?planetId=aa")
+    .expect(200);
+  expect(body.offers).toHaveLength(1);
+  expect((await stock("bb")).titanium).toBe(4000);
+  await request(app)
+    .post(path + "/accept")
+    .send({ id: body.offers[0].id, planetId: "aa", seconds: 1830 })
+    .expect(200);
+  await request(app)
+    .post(path + "/accept")
+    .send({ id: body.offers[0].id, planetId: "aa", seconds: 1830 })
+    .expect(400);
+});
+
+it("enforces inclusive price limits and rejects malformed terms", async () => {
+  for (const wantAmount of [338, 1350]) validateTerms({ ...terms, wantAmount });
+  for (const wantAmount of [337, 1351, -1, 1.2, NaN])
+    expect(() => validateTerms({ ...terms, wantAmount })).toThrow();
+  await expect(postOffer(a, { ...listing, want: "titanium" })).rejects.toThrow();
+  await expect(postOffer(a, { ...listing, planetId: "bb" })).rejects.toThrow();
+  expect(await prisma.marketOffer.count()).toBe(0);
+});
+
+it("keeps the previous balance revision replayable and gates the new research", () => {
+  const previous = materialize(require("../../../balance/first-light-v7.json"));
+  expect(previous.tech.FAST_FREIGHT).toBeUndefined();
+  expect(materialize(current).tech.FAST_FREIGHT).toMatchObject({
+    requirements: ["AUTO_FREIGHT"],
+    costFlux: 180,
+    buildTimeInSeconds: 21600,
+  });
+});
+it("closes offers on reset, refunds the other commander and clears their incoming reservation", async () => {
+  const { id } = await postOffer(a, {
+    ...listing,
+    give: "isotope",
+    giveAmount: 1800,
+    want: "flux",
+    wantAmount: 1,
+  });
+  await acceptOffer(b, buy(id));
+  const { riftJoinedAt } = await prisma.user.findUniqueOrThrow({ where: { id: a } });
+  await resetPlayer(a, riftJoinedAt.toISOString());
+  expect(await flux(b)).toBe(3);
+  expect((await marketState(b, "bb")).space.isotope).toBe(5000);
+  expect((await prisma.marketOffer.findUniqueOrThrow({ where: { id } })).phase).toBe("FAILED");
+});
+it("credits an overdue shipment before a later ownership change", async () => {
+  const { id } = await postOffer(a, listing);
+  const { arrivesAt } = await acceptOffer(b, buy(id));
+  await prisma.$transaction((tx) => losePort(tx, "aa", new Date(+arrivesAt + 1000)));
+  expect((await stock("bb")).titanium).toBe(6000);
+  expect((await stock("aa")).silicate).toBe(5900);
+  expect((await marketState(b, "bb")).free).toBe(9100);
+});

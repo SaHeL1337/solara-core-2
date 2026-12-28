@@ -2,7 +2,7 @@ import { rules } from "../../config/balance";
 import { deposit, idleExpiry } from "../mining/rules";
 import { randomInt, randomUUID } from "node:crypto";
 import { PlanetType, Prisma } from "../../generated/prisma";
-import { generateSector, type Body } from "./map.generator";
+import { generateSector, starterHome, type Body, type Point } from "./map.generator";
 import { storageCapacity } from "../buildings/buildings.config.service";
 
 // Signup, respawn and legacy indexing all allocate coordinates under the same transaction lock.
@@ -24,18 +24,58 @@ export async function createSector(tx: Prisma.TransactionClient, userId: string)
     data: systems.map((s, i) => ({ id: primaries[i].id, stellarClass: s.stellarClass })),
   });
 
+  await populate(tx, userId, home, [
+    ...systems.map((s, i) => ({ systemId: primaries[i].id, bodies: s.members })),
+    { systemId: null, bodies: deepSpace },
+  ]);
+}
+
+// Repeat playtests in an isolated starter system can reuse the same sites.
+// Use the signup code for every building, ship, deposit and starting grant.
+export async function recreateHome(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  site: Point & { systemId: string; fields: Point[] },
+) {
+  const home = starterHome(site);
+  const fields: Body[] = site.fields.map(({ x, y }) => ({
+    x,
+    y,
+    type: "ASTEROID",
+    name: "Asteroid Field",
+    titanium: 0,
+    silicate: 0,
+    isotope: 0,
+  }));
+  await populate(tx, userId, home, [{ systemId: site.systemId, bodies: [home, ...fields] }]);
+}
+
+async function populate(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  home: Body,
+  groups: { systemId: string | null; bodies: Body[] }[],
+) {
   function member(body: Body, systemId: string | null) {
     const { ships, buildings, ...fields } = body;
     const id = randomUUID();
+    const capacity = body.type === "PLANET"
+      ? storageCapacity(buildings?.find((b) => b.type === "STORAGE")?.level ?? 0)
+      : undefined;
+    // Wild deposits can roll up to 5,999 even on worlds with no warehouse.
+    if (capacity !== undefined && body !== home) {
+      for (const key of ["titanium", "silicate", "isotope"] as const)
+        fields[key] = Math.min(fields[key], capacity);
+    }
     return {
+      capacity,
       object: { ...fields, id, systemId },
       ships,
       buildings,
       ownerId: body === home ? userId : "SYSTEM",
     };
   }
-  const members = systems.flatMap((s, i) => s.members.map((b) => member(b, primaries[i].id)));
-  members.push(...deepSpace.map((b) => member(b, null)));
+  const members = groups.flatMap(({ systemId, bodies }) => bodies.map((b) => member(b, systemId)));
   const fields = members
     .filter((m) => m.object.type === "ASTEROID")
     .map((m) => {
@@ -48,13 +88,13 @@ export async function createSector(tx: Prisma.TransactionClient, userId: string)
   const planets = members.filter((m) => m.object.type === "PLANET");
   const types = Object.values(PlanetType);
   await tx.planet.createMany({
-    data: planets.map(({ object, ownerId, buildings }) => ({
+    data: planets.map(({ object, ownerId, capacity }) => ({
       id: object.id,
       ownerId,
       planetType: types[randomInt(types.length)],
       population: ownerId === userId ? rules.startingCrew : 500,
       populationCapacity: ownerId === userId ? rules.startingCapacity : 1000,
-      storageCapacity: storageCapacity(buildings?.find((b) => b.type === "STORAGE")?.level ?? 0),
+      storageCapacity: capacity,
     })),
   });
   await tx.planetBuilding.createMany({

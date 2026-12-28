@@ -5,6 +5,7 @@ import { ships as shipConfigJson, buildings as availableBuildings } from "../../
 
 export const getConfig = () => {
   return {
+    baseStorage,
     buildings: availableBuildings,
     ships: shipConfigJson,
   };

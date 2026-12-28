@@ -1,3 +1,5 @@
+import { tradingActivity } from "../freight/activity";
+import { projectedStock } from "../resources/storage";
 import { PREDEFINED_TEMPLATES } from "../templates/templates.service";
 import { createHash } from "node:crypto";
 import { licenses } from "../empire/licenses";
@@ -12,7 +14,11 @@ export const createUser = (id: string) =>
   prisma.$transaction(
     async (tx) => {
       await lockGalaxy(tx);
-      await tx.user.upsert({ where: { id: "SYSTEM" }, update: {}, create: { id: "SYSTEM", flux: 0 } });
+      await tx.user.upsert({
+        where: { id: "SYSTEM" },
+        update: {},
+        create: { id: "SYSTEM", flux: 0 },
+      });
       const user = await tx.user.upsert({
         where: { id },
         update: {},
@@ -79,23 +85,11 @@ export const getUserState = async (userId: string, focus?: string) => {
     const secondsElapsed = Math.max(0, (now.getTime() - spaceObject!.updatedAt.getTime()) / 1000);
     const { production: productionRates, productionBreakdown } = planetProduction(buildings, user);
 
-    const cap = planet.storageCapacity;
-    const currentTit = spaceObject!.titanium;
-    const currentSil = spaceObject!.silicate;
-    const currentIso = spaceObject!.isotope;
-
-    const newTitanium =
-      currentTit >= cap
-        ? currentTit
-        : Math.min(currentTit + (productionRates.titanium / 3600) * secondsElapsed, cap);
-    const newSilicate =
-      currentSil >= cap
-        ? currentSil
-        : Math.min(currentSil + (productionRates.silicate / 3600) * secondsElapsed, cap);
-    const newIsotope =
-      currentIso >= cap
-        ? currentIso
-        : Math.min(currentIso + (productionRates.isotope / 3600) * secondsElapsed, cap);
+    const {
+      titanium: newTitanium,
+      silicate: newSilicate,
+      isotope: newIsotope,
+    } = projectedStock(planet, spaceObject, productionRates, secondsElapsed);
 
     return {
       ...rest,
@@ -110,6 +104,7 @@ export const getUserState = async (userId: string, focus?: string) => {
       titanium: newTitanium,
       silicate: newSilicate,
       isotope: newIsotope,
+      buildingLevels: Object.fromEntries(buildings.map(b => [b.type, b.level])),
       production: productionRates,
       productionBreakdown,
       tags: tags || [],
@@ -129,7 +124,11 @@ export const getUserState = async (userId: string, focus?: string) => {
   };
 };
 
-export const completePlayerSetup = async (userId: string, displayName: string, playerClass: string) => {
+export const completePlayerSetup = async (
+  userId: string,
+  displayName: string,
+  playerClass: string,
+) => {
   const validClasses = (gameConfig as any).playerClasses || [];
   if (!validClasses.includes(playerClass)) {
     throw new Error(`Invalid player class. Choose from: ${validClasses.join(", ")}`);
@@ -172,7 +171,10 @@ export const resetDefeatedPlayer = (userId: string) =>
     async (tx) => {
       await lockGalaxy(tx);
       if (await tx.planet.findFirst({ where: { ownerId: userId } })) return;
-      await tx.user.update({ where: { id: userId }, data: { flux: gameConfig.newPlayerSetup.flux } });
+      await tx.user.update({
+        where: { id: userId },
+        data: { flux: gameConfig.newPlayerSetup.flux },
+      });
       await createSector(tx, userId);
     },
     { timeout: 30000 },
@@ -199,16 +201,16 @@ export async function playerState(userId: string, requested: string, version: st
   const snapshot = await getUserState(userId, active?.id ?? "");
   if (!snapshot) return null;
   const { planets, templates, ...user } = snapshot;
-  const shipments = active ? await prisma.freight.count({
-    where: { userId, dueAt: { not: null }, OR: [{ originId: active.id }, { destinationId: active.id }] },
-  }) : 0;
+  const activity = planets[0]
+    ? await tradingActivity(userId, planets[0].id, planets[0].buildingLevels.TRADING_HUB ?? 0)
+    : null;
   const key = createHash("sha256")
     .update(JSON.stringify([directory, user.tags, PREDEFINED_TEMPLATES, templates]))
     .digest("hex");
   return {
     ...user,
     licenses: capacity,
-    active: planets[0] ? { ...planets[0], shipments } : null,
+    active: planets[0] ? { ...planets[0], ...activity } : null,
     version: key,
     templates: version === key ? undefined : [...PREDEFINED_TEMPLATES, ...templates],
     planets:

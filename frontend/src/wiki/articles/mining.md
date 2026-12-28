@@ -8,13 +8,21 @@ Metallic fields favor titanium, Crystalline fields favor silicate and Radioactiv
 
 At Galaxy zoom, only massive regional belts appear among mining targets. Zoom in to find individual asteroids, including Legendaries. Every replacement rolls its own rarity, so a Legendary can be replaced by a Common field.
 
-New fields roll Common (60%), Uncommon (25%), Rare (10%), Epic (4%) or Legendary (1%). Richer grades hold more ore. After depletion a replacement appears nearby, usually in 5–10 minutes for Common, 10–20 for Uncommon, 20–40 for Rare, 60–120 for Epic and 90–150 for Legendary. An inbound recovery fleet can delay replacement.
+A settled system has room for one ordinary asteroid per distinct human player, up to six. Owning several planets around the same star does not create extra fields. In systems without human colonies each of five possible sites has a 10% chance of holding a field. About 41% of those systems have at least one site.
+
+Common fields contain 1,200–2,999 ore before the debris reserve. Richer grades hold more. Once a field runs out, try another while you wait for a replacement. The grade of the depleted field determines the wait. An inbound recovery fleet can delay replacement.
+
+- Common (80%) takes 30–60 minutes.
+- Uncommon (12.5%) takes 1–2 hours.
+- Rare (5%) takes 2–4 hours.
+- Epic (2%) takes 6–12 hours.
+- Legendary (0.5%) takes 9–15 hours.
 
 Untouched asteroids rotate to a new location after 30–60 minutes. Sending miners protects the target from this rotation. Partially mined fields stay until depleted or until less than 5% of the original mineable ore remains, capped at 2,500 units. These remnants collapse once the last active miner leaves. Incoming fleets can still recover debris. Regional belts follow their own schedule.
 
 ## Cargo
 
-Each Miner extracts 250 units per minute and carries 1,000. Three Miners can bring back 3,000 in four minutes on site. They collect the materials in the proportions present. A Harvester extracts 20% faster.
+Each Miner extracts 24 units per minute and carries 120. Three Miners can bring back 360 in five minutes on site. At 12 light years, allow 4 minutes each way, or 13 minutes for the whole trip. They collect the materials in the proportions present. A Harvester extracts 20% faster.
 
 Auto estimates a useful fleet size from travel time, other fleets, capacity and free storage. Auto includes a ship for the last partial load when the haul fits in storage. Select a percentage of idle ships or enter a number to override it. Use Plan fleet to mix Miners and Excavators. A forecast can change as new fleets arrive or storage fills up.
 
@@ -26,11 +34,11 @@ The displayed ore excludes a 10% debris reserve. Fleets still travelling at depl
 
 ## Regional belts
 
-Massive belts appear near player-settled systems independently of wormholes. Follow the message to a peaceful shared deposit with millions of units. Belts disperse after four hours or at depletion. Miners take their cargo home. The region then rests for eight hours. A new belt can appear at different coordinates.
+Massive belts appear near player-settled systems independently of wormholes. Follow the message to a shared deposit with 28,800–71,976 ore before the reserve. Belts disperse after 90 minutes or at depletion. Miners take their cargo home. The region then rests for 12 hours. A new belt can appear at different coordinates.
 
 ## Discoveries
 
-Every 10,000 ore brought home earns a discovery roll. Progress carries across trips and planets. Splitting a fleet gives no extra rolls. Each roll has a 14% chance of finding Flux, usually 1–3, sometimes 5–10 and rarely 15–25. Belts give double progress. [Research](research.md#mining) can increase it further.
+Every 15,000 ore brought home earns a discovery roll. Progress carries across trips and planets. Splitting a fleet gives no extra rolls. Each roll has a 14% chance of finding Flux, usually 1–3, sometimes 5–10 and rarely 15–25. Belts give double progress. [Research](research.md#mining) can increase it further.
 
 ## Delivery
 

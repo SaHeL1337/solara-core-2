@@ -1,3 +1,4 @@
+import {interruptOffers} from "../market/settlement";
 import {release} from "../conquest/siege";
 import { randomInt } from "node:crypto";
 import { prisma } from "../../lib/prisma";
@@ -139,6 +140,7 @@ async function impact(tx: Tx, raid: RiftRaid, name: string, now: Date) {
     let message = `Defense ${Math.floor(power)} against ${raid.strength} incoming strength. `;
     if (result === "RAIDED") {
       const fraction = 0.1 * (1 - power / raid.strength);
+      await interruptOffers(tx,p.id,"Wormhole raid",true);
       const { spaceObject: s } = await ResourceService.sync(p.id, tx);
       const titanium = Math.floor(s.titanium * fraction),
         silicate = Math.floor(s.silicate * fraction),

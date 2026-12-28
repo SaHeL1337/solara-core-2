@@ -4,11 +4,23 @@ Research is shared by all your planets. You can run one project at a time, even 
 
 ## Prerequisites
 
-Starting a project deducts its [Flux](trading.md) cost. A prerequisite counts once it finishes. Basic Production costs 50 Flux and takes one minute. It opens Advanced Production, which costs 150 Flux and takes three minutes.
+Starting a project deducts its [Flux](trading.md) cost. A prerequisite counts once it finishes. Your starting 1 Flux covers either **Basic Production** for a permanent 1% increase to all resource output or **Construction Queue I** for a waiting slot. Each takes 30 seconds and runs alongside construction.
+
+Basic Production unlocks the [Shield Generator](shield-generator.md). Advanced Production follows Basic Production. It costs 5 Flux and takes 10 minutes.
+
+## Construction queues
+
+Each planet can build one upgrade at a time. Research these projects in order. Each adds one waiting slot to every planet as soon as the project finishes.
+
+- **Construction Queue I** costs 1 Flux and takes 30 seconds.
+- **Construction Queue II** costs 5 Flux and takes 10 minutes.
+- **Construction Queue III** costs 12 Flux and takes 30 minutes.
+
+With all three complete, each planet can have one active build and three [waiting upgrades](buildings.md#queued-levels).
 
 ## Class branches
 
-Commander Offense and Bastion Shielding each require Basic Production and cost 300 Flux. Harvester Specialization follows Advanced Production and costs 500 Flux. These branches depend on your commander class.
+Commander Offense and Bastion Shielding each require Basic Production and cost 18 Flux. Harvester Specialization follows Advanced Production and costs 18 Flux. These branches depend on your commander class.
 
 ## Ship access
 
@@ -20,4 +32,8 @@ Basic Production opens Advanced Excavation for 25% faster [mining](mining.md). C
 
 ## Administration
 
-Construction Planning opens [empire automation](management.md#administration) and regional management. Automated Freight unlocks [automatic balancing](trading.md#automatic-balancing) after Regional Management. Advanced Logistics lets you synchronize [military arrivals](fleet.md#multiple-origins).
+After Basic Production, research Construction Planning to fill open slots from a template. Automated Construction then unlocks [automatic building](management.md#administration) from an assigned template. Queue capacity comes from the [Construction Queue projects](research.md#construction-queues).
+
+Automated Freight unlocks [automatic balancing](trading.md#automatic-balancing) after Regional Management. Advanced Logistics lets you synchronize [military arrivals](fleet.md#multiple-origins).
+
+After Automated Freight, **High-Speed Freight** costs 180 Flux and takes six hours. It doubles the speed of new [market convoys](trading.md#market) and internal transfers across your empire. Handling stays at 30 seconds per leg. Trips already in flight and military fleets keep their speed.

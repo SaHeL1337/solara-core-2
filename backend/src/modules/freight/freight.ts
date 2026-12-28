@@ -1,3 +1,6 @@
+import { loseMarket } from "../market/settlement";
+import { accountForMarket } from "../market/bookings";
+import { storageLimit } from "../resources/storage";
 import { randomUUID } from "node:crypto";
 import type { Freight, Prisma } from "../../generated/prisma";
 import { prisma } from "../../lib/prisma";
@@ -8,7 +11,17 @@ import { empty, materials, total, type Ore } from "../mining/rules";
 import { getTemplates } from "../templates/templates.service";
 
 export const capacity = (level: number) => 1000 * Math.round(50 * (1.2 ** level - 1));
-export const travel = (a: World, b: World) => 30 + Math.ceil(Math.hypot(a.x - b.x, a.y - b.y));
+type Location = { x: number; y: number; fastFreight?: boolean };
+const handling = 30,
+  secondsPerLy = 15,
+  fastMultiplier = 2;
+export const maximumRange = (seconds: number) =>
+  ((seconds - handling) * fastMultiplier) / secondsPerLy;
+export const travel = (a: Location, b: Location) =>
+  handling +
+  Math.ceil(
+    (Math.hypot(a.x - b.x, a.y - b.y) * secondsPerLy) / (a.fastFreight ? fastMultiplier : 1),
+  );
 export const ore = (fn: (k: keyof Ore) => number): Ore => ({
   titanium: fn("titanium"),
   silicate: fn("silicate"),
@@ -35,6 +48,7 @@ export function prepare(rows: World[], plans: Plan[], trips: Freight[]) {
       level,
       limit: capacity(level),
       free: capacity(level),
+      marketCargo: 0,
       inbound: empty(),
       next: planned(p, plans),
       firstReturn: null as Date | null,
@@ -59,7 +73,7 @@ export type Port = ReturnType<typeof prepare>[number];
 export const forecast = ({ p, inbound }: Port, k: keyof Ore, seconds: number) =>
   p[k] + inbound[k] + Math.floor((p.production[k] * seconds) / 3600);
 
-function summary({ p, level, limit, free, inbound, next, firstReturn }: Port) {
+function summary({ p, level, limit, free, marketCargo, inbound, next, firstReturn }: Port) {
   return {
     id: p.id,
     name: p.name,
@@ -72,6 +86,9 @@ function summary({ p, level, limit, free, inbound, next, firstReturn }: Port) {
     firstReturn,
     stock: ore((k) => p[k]),
     storage: p.storageCapacity,
+    marketCargo,
+    marketRoom: p.marketRoom,
+    fastFreight: p.fastFreight,
     production: p.production,
     siege: p.siege,
     role: p.freightRole,
@@ -107,7 +124,7 @@ export async function freightState(userId: string, from: string, to: string) {
   ]);
   if (rows.length !== ids.length)
     throw new Error("Planet selection changed. Choose your planets again.");
-  const ports = prepare(rows, plans, trips);
+  const ports = await accountForMarket(prisma, prepare(rows, plans, trips), now);
   const origin = ports.find((b) => b.p.id === from)!;
   const destination = ports.find((b) => b.p.id === to);
   const active = trips.filter((f) => f.originId === from || f.destinationId === from);
@@ -136,7 +153,7 @@ export function dispatch(
   if (total(cargo) > a.free) throw new Error("Not enough free cargo space.");
   for (const k of materials) {
     if (cargo[k] > a.p[k]) throw new Error("Not enough " + k + " at the origin.");
-    if (cargo[k] > Math.max(0, b.p.storageCapacity - b.p[k] - b.inbound[k]))
+    if (cargo[k] > Math.max(0, storageLimit(b.p, k) - b.p[k] - b.inbound[k]))
       throw new Error("Not enough room for " + k + " after inbound deliveries.");
     a.p[k] -= cargo[k];
     b.inbound[k] += cargo[k];
@@ -200,7 +217,7 @@ export async function send(
         OR: [{ originId: { in: ids } }, { destinationId: to }],
       },
     });
-    const ports = prepare(rows, [], trips);
+    const ports = await accountForMarket(tx, prepare(rows, [], trips), now);
     const a = ports.find((i) => i.p.id === from)!,
       b = ports.find((i) => i.p.id === to)!;
     const data = dispatch(
@@ -233,6 +250,7 @@ export async function recall(userId: string, id: string) {
 
 // Invalidate in the ownership transaction, even if the same commander retakes the planet.
 export async function losePort(tx: Tx, id: string, now: Date) {
+  await loseMarket(tx, [id], now);
   await tx.freight.updateMany({
     where: { originId: id, dueAt: { not: null } },
     data: { phase: "LOST", reason: "Origin lost", dueAt: null },
@@ -251,7 +269,7 @@ function accrue(p: World, at: Date) {
   for (const k of materials) {
     p[k] = Math.max(
       p[k],
-      Math.min(p.storageCapacity, p[k] + (elapsed * p.production[k]) / 3600000),
+      Math.min(storageLimit(p, k), p[k] + (elapsed * p.production[k]) / 3600000),
     );
   }
   p.updatedAt = at;
@@ -259,7 +277,7 @@ function accrue(p: World, at: Date) {
 function unload(p: World, cargo: Ore, at: Date) {
   accrue(p, at);
   return ore((k) => {
-    const n = Math.max(0, Math.min(p.storageCapacity - Math.floor(p[k]), cargo[k]));
+    const n = Math.max(0, Math.min(storageLimit(p, k) - Math.floor(p[k]), cargo[k]));
     p[k] += n;
     return n;
   });

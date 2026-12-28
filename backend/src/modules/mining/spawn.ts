@@ -1,24 +1,18 @@
+import { rules } from "../../config/balance";
+import { asteroidSlots } from "../map/map.generator";
 import { prisma } from "../../lib/prisma";
 import { lockGalaxy } from "../map/sector.service";
 import { deposit, idleExpiry, minute } from "./rules";
 
 type Point = { x: number; y: number };
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
-// A worker-only test override keeps normal deadlines intact, including for recalls.
-const seconds = Number(process.env.ASTEROID_TEST_RESPAWN_SECONDS);
-export const fastRespawn = Number.isFinite(seconds) && seconds > 0;
 export async function maintainFields(now = new Date()) {
   await prisma.$transaction(
     async (tx) => {
       await lockGalaxy(tx);
       const old = await tx.asteroid.findMany({
         where: {
-          OR: [
-            { respawnAt: { lte: now } },
-            ...(fastRespawn
-              ? [{ rarity: { lt: 5 }, depletedAt: { lte: new Date(+now - seconds * 1000) } }]
-              : []),
-          ],
+          respawnAt: { lte: now },
           object: { incomingFleets: { none: { status: { in: ["EN_ROUTE", "OPERATING"] } } } },
         },
         include: { object: true },
@@ -58,7 +52,10 @@ export async function maintainFields(now = new Date()) {
               silicate,
               isotope,
               asteroid: {
-                create: { ...meta, expiresAt: belt ? new Date(+now + 240 * minute) : idleExpiry(now) },
+                create: {
+                  ...meta,
+                  expiresAt: belt ? new Date(+now + rules.beltMinutes * minute) : idleExpiry(now),
+                },
               },
             },
           });
@@ -79,7 +76,7 @@ export async function maintainFields(now = new Date()) {
                     x,
                     y,
                     id: field.id,
-                    expiresAt: new Date(+now + 240 * minute),
+                    expiresAt: new Date(+now + rules.beltMinutes * minute),
                   }),
                 },
               });
@@ -88,22 +85,38 @@ export async function maintainFields(now = new Date()) {
         }
         return false;
       }
+      const owners = new Map<string, Set<string>>();
+      for (const world of worlds) {
+        const id = world.spaceObject.systemId;
+        if (!id) continue;
+        if (!owners.has(id)) owners.set(id, new Set());
+        owners.get(id)!.add(world.ownerId);
+      }
+      const stars = new Map(objects.filter((o) => o.type === "STAR").map((o) => [o.id, o]));
+      const counts = new Map<string, number>();
+      const retiring = new Set(old.map((a) => a.id));
+      const belts: Point[] = [];
+      for (const o of objects) {
+        if (!o.asteroid || retiring.has(o.id)) continue;
+        // A depleted field occupies its slot until cooldown and debris recovery end.
+        if (o.asteroid.rarity === 5) belts.push(o);
+        else if (o.systemId) counts.set(o.systemId, (counts.get(o.systemId) ?? 0) + 1);
+      }
       for (const a of old) {
-        const star = objects.find((o) => o.id === a.object.systemId);
-        if (a.rarity === 5 || (await place(star ?? a.object, star?.id ?? null)))
+        // Surplus fields retire through their normal lifecycle. Unassigned legacy
+        // fields keep their former behavior until assigned to a system.
+        if (
+          a.rarity === 5 ||
+          (a.object.systemId && stars.has(a.object.systemId)) ||
+          (await place(a.object, null))
+        )
           await tx.spaceObject.delete({ where: { id: a.id } });
       }
-      const belts: Point[] = objects.filter(
-        (o) => o.asteroid?.rarity === 5 && !old.some((r) => r.id === o.id),
-      );
-      const settled = new Set(worlds.map((w) => w.spaceObject.systemId));
-      for (const star of objects.filter((o) => o.type === "STAR" && settled.has(o.id))) {
-        const owners = new Set(
-          worlds.filter((w) => w.spaceObject.systemId === star.id).map((w) => w.ownerId),
-        );
-        const slots = Math.min(6, 2 + owners.size);
-        const count = objects.filter((o) => o.type === "ASTEROID" && o.systemId === star.id).length;
-        for (let i = count; i < slots; i++) await place(star, star.id);
+      for (const star of stars.values()) {
+        const players = owners.get(star.id)?.size ?? 0;
+        const slots = asteroidSlots(star, players);
+        for (let i = counts.get(star.id) ?? 0; i < slots; i++) await place(star, star.id);
+        if (!players) continue;
         // Depleted belts still occupy their region during the cooldown.
         if (!belts.some((b) => distance(b, star) < 120) && (await place(star, null, true)))
           belts.push(star);

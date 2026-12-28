@@ -1,5 +1,5 @@
 import { closeSiege, sendHome, history } from "./siege";
-import { conquestForecast, holdingPopulation } from "../conquest/progress";
+import { conquestForecast, holdingPopulation, siegeDamage } from "../conquest/progress";
 import { prisma } from "../../lib/prisma";
 import { FleetMovementStatus } from "../../generated/prisma";
 
@@ -169,7 +169,7 @@ function forecast(c: any, fleets: any[]) {
   const neutral = p?.ownerId === "SYSTEM";
   const damage = neutral
     ? 0
-    : 10 * (p?.buildings.find((b: any) => b.type === "PLANETARY_DEFENSE")?.level ?? 0);
+    : siegeDamage(p?.buildings.find((b: any) => b.type === "PLANETARY_DEFENSE")?.level ?? 0);
   return conquestForecast(
     c,
     holdingPopulation(fleets),

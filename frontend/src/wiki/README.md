@@ -1,6 +1,8 @@
 # Solara Core wiki
 
-The player-facing system reference lives in [articles](articles). Read it directly in the repository or open `/wiki` in the game. The same Markdown feeds the game and the search index. All content is static and can be read from frontend assets, so keep private development notes out of the articles.
+The player-facing system reference lives in [articles](articles). Read it directly in the repository or open `/wiki` in the game. The same Markdown feeds the game and the search index. Article text is public in frontend assets. Keep private development notes out of the articles.
+
+Building articles use the lowercase, hyphenated building type as their slug. Register them in `buildingTopics` and keep the headings `Building stages` and `Levels and costs`. These sections load artwork from `buildingArt.ts` and live level data from `GET /api/buildings/reference/:type`. Maintain the metrics in `backend/src/modules/buildings/reference.ts` alongside the game formulas.
 
 ## Where to check the rules
 

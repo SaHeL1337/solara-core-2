@@ -63,6 +63,23 @@ export default function BalanceLab() {
   );
 }
 
+// Preserve the speed stored in presets. Let playtesters edit the one-way
+// time at a familiar distance, including when comparing saved revisions.
+function editorField(field: Library["fields"][number]) {
+  const identity = (n: number) => n;
+  if (!field.key.startsWith("speed.")) return { ...field, display: identity, store: identity };
+  const seconds = (speed: number) => Number((12 / speed).toPrecision(12));
+  return {
+    ...field,
+    label: field.label.split(" · ")[0] + " · seconds per 12 ly",
+    min: seconds(field.max),
+    max: seconds(field.min),
+    value: seconds(field.value),
+    display: seconds,
+    store: (n: number) => n > 0 ? 12 / n : NaN,
+  };
+}
+
 function Lab({ catalog: c }: { catalog: Library }) {
   const initial: Scenario = {
     preset: c.builtins[1],
@@ -362,7 +379,7 @@ function Lab({ catalog: c }: { catalog: Library }) {
             <b className="mark0">A</b>
             <b className="mark1">B</b>
           </div>
-          {fields.map((f) => (
+          {fields.map(editorField).map((f) => (
             <div
               key={f.key}
               className={
@@ -384,9 +401,9 @@ function Lab({ catalog: c }: { catalog: Library }) {
                   step={f.step}
                   min={f.min}
                   max={f.max}
-                  value={Number.isFinite(p.values[f.key]) ? p.values[f.key] : ""}
+                  value={Number.isFinite(p.values[f.key]) ? f.display(p.values[f.key]) : ""}
                   onChange={(e) =>
-                    edit(i, { values: { ...p.values, [f.key]: e.target.valueAsNumber } })
+                    edit(i, { values: { ...p.values, [f.key]: f.store(e.target.valueAsNumber) } })
                   }
                 />
               ))}
@@ -427,8 +444,9 @@ function Lab({ catalog: c }: { catalog: Library }) {
           unlocks apply, but templates never place automatic orders.
         </p>
         <p>
-          One mining fleet visits solo fields 5–30 units away. Each return starts a rarity-based
-          wait for the next field. The seed fixes field and discovery sequences. Income accrues
+          One fleet revisits the closest available field in its home system or six neighboring
+          systems. Only depleted fields go on cooldown. The seed fixes distances, field supply
+          and discovery sequences. Belts, idle rotation and rival miners are excluded. Income accrues
           continuously in whole units, without server tick delays.
         </p>
         <p>

@@ -25,7 +25,7 @@ async function player(id: string, count: number, npc = false) {
         create: {
           ownerId: id,
           ships: { create: { type: "MINER", count } },
-          buildings: { create: { type: "TITANIUM_MINE", level: 2 } },
+          buildings: { create: { type: "TITANIUM_MINE", level: 6 } },
         },
       },
     },
@@ -33,7 +33,7 @@ async function player(id: string, count: number, npc = false) {
 }
 
 it("values completed assets and research, counts deployed units once and mirrors the dashboard", async () => {
-  await player(pilot, 1);
+  await player(pilot, 6);
   await prisma.researchedNode.create({ data: { userId: pilot, nodeId: "PRODUCTION_1" } });
   for (const status of ["OPERATING", "EN_ROUTE", "HOLDING", "RETURNING", "COMPLETED"] as const) {
     await prisma.fleetMovement.create({
@@ -58,10 +58,10 @@ it("values completed assets and research, counts deployed units once and mirrors
     rank: 1,
     previousRank: null,
     planets: 1,
-    buildings: 6,
-    units: 35,
-    research: 500,
-    all: 541,
+    buildings: 1,
+    units: 3,
+    research: 1,
+    all: 5,
     launches: 5,
     mining: 25,
     flux: 3,
@@ -70,15 +70,16 @@ it("values completed assets and research, counts deployed units once and mirrors
   for (const k of ["launches", "mining", "raids", "flux"] as const) expect(me![k]).toBe(day[k].total);
   await prisma.planetShip.updateMany({ data: { count: 0 } });
   expect(await refreshHighscores(new Date(+now + 1000))).toBe(false);
+  expect(await refreshHighscores(new Date(+now + 1000), { force: true })).toBe(true);
   await refreshHighscores(new Date(+now + 300000));
-  expect((await getHighscores(pilot, "units", "", 1)).me?.units).toBe(28);
+  expect((await getHighscores(pilot, "units", "", 1)).me?.units).toBe(1);
 });
 
 it("ranks NPCs equally, handles ties, movement and the UTC boundary, never leaks identifiers", async () => {
-  await player(pilot, 5);
-  await player("Ori", 3, true);
-  await player("Tia", 3, true);
-  await player("Uma", 1);
+  await player(pilot, 50);
+  await player("Ori", 30, true);
+  await player("Tia", 30, true);
+  await player("Uma", 10);
   await player("SYSTEM", 900);
   await player("Lost", 900);
   await prisma.user.update({ where: { id: "Lost" }, data: { isDefeated: true } });
@@ -86,10 +87,10 @@ it("ranks NPCs equally, handles ties, movement and the UTC boundary, never leaks
   const first = await getHighscores(pilot, "units", "", 1);
   expect(first.hasPrevious).toBe(false);
   expect(first.rows.map((r) => r.rank)).toEqual([1, 2, 2, 4]);
-  expect(first.rows[1].gap).toBe(15);
+  expect(first.rows[1].gap).toBe(9);
   expect(first.rows[1]).not.toHaveProperty("isNpc");
   expect(JSON.stringify(first)).not.toContain(pilot);
-  await prisma.planetShip.updateMany({ where: { planetId: "Ori" }, data: { count: 10 } });
+  await prisma.planetShip.updateMany({ where: { planetId: "Ori" }, data: { count: 100 } });
   await refreshHighscores(next);
   const board = await getHighscores(pilot, "units", "oRi", 1);
   expect(board.hasPrevious).toBe(true);
@@ -103,7 +104,7 @@ it("ranks NPCs equally, handles ties, movement and the UTC boundary, never leaks
 });
 
 it("preserves global ranks through search, pagination and find-me; validates categories", async () => {
-  for (let i = 1; i <= 26; i++) await player("Pilot " + i, i, true);
+  for (let i = 1; i <= 26; i++) await player("Pilot " + i, i * 10, true);
   await player(pilot, 0);
   await refreshHighscores(now);
   const path = "/api/statistics/highscores";

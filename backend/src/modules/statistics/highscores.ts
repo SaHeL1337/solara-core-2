@@ -24,7 +24,8 @@ const researchPrices = JSON.stringify(
   Object.entries(tech).map(([type, t]) => ({ type, price: t.costFlux * fluxValue })),
 );
 
-export async function refreshHighscores(now = new Date()) {
+// A scoring rules rollout can rebuild today's standings within the current bucket.
+export async function refreshHighscores(now = new Date(), { force = false } = {}) {
   const day = new Date(Math.floor(now.getTime() / dayMs) * dayMs);
   const yesterday = new Date(day.getTime() - dayMs);
   const bucket = new Date(Math.floor(now.getTime() / refreshMs) * refreshMs);
@@ -38,7 +39,7 @@ export async function refreshHighscores(now = new Date()) {
       const [last] = await tx.$queryRaw<
         { stamp: Date | null }[]
       >`SELECT max("updatedAt") AS stamp FROM "Highscore"`;
-      if (last.stamp && last.stamp >= bucket) return false;
+      if (last.stamp && (last.stamp > now || (!force && last.stamp >= bucket))) return false;
       await tx.$executeRaw`DELETE FROM "Highscore" WHERE day < ${yesterday} OR day = ${day}`;
       await tx.$executeRaw`
       INSERT INTO "Highscore" (day, "userId", "updatedAt", buildings, units, research, planets, mining, raids, launches, flux)

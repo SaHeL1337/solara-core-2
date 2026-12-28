@@ -1,84 +1,52 @@
-import { maxBuildQueue } from "../../config/balance";
+import { constructionQueue, tech } from "../../config/balance";
 import { prisma } from "../../lib/prisma";
-import {
-  getBuildingConfig,
-  getCalcAvailableBuildings,
-  CalculatedBuildingInfo,
-} from "./buildings.config.service";
-
+import { getCalcAvailableBuildings, governmentDiscount, plannedGovernment } from "./buildings.config.service";
 import { order } from "../empire/orders";
 
-export const calculateAvailableBuildings = async (
-  planetId: string,
-  userId: string,
-  currentBuildings?: any[],
-  queue?: any[],
-): Promise<Record<string, CalculatedBuildingInfo>> => {
-  if (!currentBuildings) {
-    currentBuildings = await prisma.planetBuilding.findMany({
-      where: { planetId },
-    });
-  }
-  if (!queue) {
-    queue = await prisma.buildingQueue.findMany({
-      where: { planetId, status: { in: ["PENDING", "BUILDING"] } },
-    });
-  }
-
-  const currentLevelsMap = currentBuildings.reduce(
-    (acc, b) => {
-      acc[b.type] = b.level;
-      return acc;
-    },
-    {} as Record<string, number>,
-  );
-
-  const inQueueCountMap = queue.reduce(
-    (acc, q) => {
-      acc[q.buildingType] = (acc[q.buildingType] || 0) + 1;
-      return acc;
-    },
-    {} as Record<string, number>,
-  );
-
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    include: { researchedNodes: true },
-  });
-  const researchedNodes = user?.researchedNodes.map((r) => r.nodeId) || [];
-
-  return getCalcAvailableBuildings(currentLevelsMap, inQueueCountMap, researchedNodes);
-};
-
 export const getBuildings = async (userId: string, planetId: string) => {
-  // Verify planet ownership
-  const planet = await prisma.planet.findUnique({
-    where: { id: planetId },
+  const planet = await prisma.planet.findFirst({
+    where: { id: planetId, ownerId: userId },
+    select: {
+      buildings: true,
+      queue: {
+        where: { status: { in: ["PENDING", "BUILDING"] } },
+        orderBy: { position: "asc" },
+      },
+      owner: {
+        select: {
+          researchedNodes: { select: { nodeId: true } },
+          researchQueue: { select: { nodeId: true, finishedAt: true } },
+        },
+      },
+    },
   });
+  if (!planet) throw new Error("Planet not found or not owned by user");
 
-  if (!planet || planet.ownerId !== userId) {
-    throw new Error("Planet not found or not owned by user");
-  }
+  const { buildings: current, queue } = planet;
+  const research = planet.owner!.researchedNodes.map((node) => node.nodeId);
+  const slots = constructionQueue(research);
+  const next = slots.nextQueueResearch;
+  const levels = Object.fromEntries(current.map((b) => [b.type, b.level]));
+  const planned: Record<string, number> = {};
+  for (const { buildingType } of queue) planned[buildingType] = (planned[buildingType] ?? 0) + 1;
 
-  // Fetch current buildings
-  const currentBuildings = await prisma.planetBuilding.findMany({
-    where: { planetId },
-  });
-
-  // Fetch active queue
-  const queue = await prisma.buildingQueue.findMany({
-    where: { planetId, status: { in: ["PENDING", "BUILDING"] } },
-    orderBy: { startedAt: "asc" },
-  });
-
-  // Combine available buildings with current level state using config service
-  const available = await calculateAvailableBuildings(planetId, userId, currentBuildings, queue);
-
+  const government = plannedGovernment(levels, planned);
   return {
-    available,
-    current: currentBuildings,
+    government: {
+      level: government,
+      reduction: governmentDiscount(government),
+      nextReduction: governmentDiscount(government + 1),
+    },
+    available: getCalcAvailableBuildings(levels, planned, research),
+    current,
     queue,
-    maxBuildQueue,
+    ...slots,
+    queueUnlock: next && {
+      id: next,
+      name: tech[next].name,
+      costFlux: tech[next].costFlux,
+      finishedAt: planet.owner!.researchQueue.find((q) => q.nodeId === next)?.finishedAt ?? null,
+    },
   };
 };
 

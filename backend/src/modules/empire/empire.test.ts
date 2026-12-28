@@ -40,7 +40,7 @@ async function setup(n = 2) {
       ownerId: userId,
       population: 500,
       populationCapacity: 1000,
-      storageCapacity: 333000,
+      storageCapacity: 27000,
       planId: "test",
     })),
   });
@@ -111,6 +111,10 @@ it("charges a license once, serializes parallel invasions, and frees reservation
 });
 it("respects targets, pending orders, fleets in flight, ownership, queue length and opt-in research", async () => {
   await setup();
+  await prisma.planetTemplate.update({
+    where: { id: "test" },
+    data: { buildings: Array(10).fill("TITANIUM_MINE") },
+  });
   const ids = ["p0", "p1"];
   await post("manage", { ids, kind: "automation", ships: true }).expect(400);
   await post("orders", { ids, kind: "fill" }).expect(400);
@@ -121,11 +125,12 @@ it("respects targets, pending orders, fleets in flight, ownership, queue length 
   await queueShips(userId, "p0", "FIGHTER", 3);
   await fleetService.dispatchFleet(userId, "p0", "goal", "ATTACK", { FIGHTER: 5 });
   await prisma.researchedNode.createMany({
-    data: ["AUTO_BUILD", "AUTO_SHIPS", "PLANNING", "REGIONAL"].map((nodeId) => ({ userId, nodeId })),
+    data: ["QUEUE_1", "QUEUE_2", "QUEUE_3", "PRODUCTION_1", "AUTO_BUILD", "AUTO_SHIPS", "PLANNING", "REGIONAL"].map((nodeId) => ({ userId, nodeId })),
   });
   await post("manage", { ids, kind: "automation", build: true, ships: true }).expect(200);
   await automate();
-  expect(await prisma.buildingQueue.count()).toBe(6);
+  expect(await prisma.buildingQueue.count()).toBe(8);
+  expect(await prisma.buildingQueue.count({ where: { status: "BUILDING" } })).toBe(2);
   expect((await prisma.shipQueue.aggregate({ _sum: { quantity: true } }))._sum.quantity).toBe(20);
   await post("orders", { ids, kind: "rebuild" }).expect(200);
   expect((await prisma.shipQueue.aggregate({ _sum: { quantity: true } }))._sum.quantity).toBe(20);
@@ -133,7 +138,7 @@ it("respects targets, pending orders, fleets in flight, ownership, queue length 
     (
       await prisma.buildingQueue.findMany({ where: { planetId: "p0" }, orderBy: { position: "asc" } })
     ).map((b) => b.targetLevel),
-  ).toEqual([6, 7, 8]);
+  ).toEqual([6, 7, 8, 9]);
   await post("manage", { ids, kind: "automation" }).expect(200);
   expect(await prisma.planet.count({ where: { nextAutomation: { not: null } } })).toBe(0);
   const tag = await prisma.tag.create({ data: { userId, name: "Line" } });
@@ -142,6 +147,7 @@ it("respects targets, pending orders, fleets in flight, ownership, queue length 
 });
 it("uses independent travel and home housing with atomic coordinated orders", async () => {
   await setup();
+  await prisma.spaceObject.update({ where: { id: "goal" }, data: { x: 12, y: 2 } });
   const cmd = {
     mission: "ATTACK" as const,
     owner: "SYSTEM",
@@ -160,6 +166,7 @@ it("uses independent travel and home housing with atomic coordinated orders", as
   const fleets = await prisma.fleetMovement.findMany();
   expect(fleets).toHaveLength(2);
   expect(fleets[0].arrivalTime).toEqual(fleets[1].arrivalTime);
+  expect(+fleets[0].arrivalTime - +fleets[0].startTime).toBe(8 * 60000);
   expect(await prisma.planet.count({ where: { population: 500 } })).toBe(2);
   expect(await prisma.planetShip.count({ where: { count: 4 } })).toBe(2);
   const { body } = await request(app).get("/api/fleet/movements?version=initial").expect(200);
@@ -289,6 +296,9 @@ it("caps rebuilds at the reviewed amount and rejects a superseded building order
 
 it("completes repeated levels and consecutive ship batches once, respecting pauses", async () => {
   await setup();
+  await prisma.researchedNode.createMany({
+    data: ["QUEUE_1", "QUEUE_2"].map((nodeId) => ({ userId, nodeId })),
+  });
   for (const type of ["HOUSING_BLOCK", "HOUSING_BLOCK", "STORAGE"]) await addToQueue(userId, "p0", type);
   await queueShips(userId, "p0", "FIGHTER", 2);
   await queueShips(userId, "p0", "FIGHTER", 3);
@@ -300,8 +310,8 @@ it("completes repeated levels and consecutive ship batches once, respecting paus
     await finishShips(future);
   }
   expect(await prisma.planet.findUnique({ where: { id: "p0" } })).toMatchObject({
-    populationCapacity: 3000,
-    storageCapacity: 428000,
+    populationCapacity: 1600,
+    storageCapacity: 33000,
   });
   expect(
     (await prisma.planetBuilding.findFirstOrThrow({ where: { planetId: "p0", type: "HOUSING_BLOCK" } }))

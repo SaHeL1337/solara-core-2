@@ -1,3 +1,4 @@
+import { useQueueFinish } from "./useQueueFinish";
 import WikiLink from "@/wiki/WikiLink";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { formatNumber, formatTime } from "@/lib/utils";
@@ -6,12 +7,23 @@ import api from "@/lib/api";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { OrderRow, stock } from "@/components/game/Orders";
-import { buildingArt } from "@/lib/buildingArt";
-import { BuildingProgression } from "./BuildingProgression";
+import { buildingArt, buildingSlug } from "@/lib/buildingArt";
+
+type QueueUnlock = {
+  id: string;
+  name: string;
+  costFlux: number;
+  finishedAt: string | null;
+};
+
+type GovernmentBonus = {
+  level: number;
+  reduction: number;
+  nextReduction: number;
+};
 
 type BuildingConfig = {
   name: string;
-  description: string;
   level: number;
   targetLevel: number;
   cost: Record<string, number>;
@@ -19,6 +31,7 @@ type BuildingConfig = {
   maxLevel: number;
   productionIncrease: number;
   buildTimeInSeconds: number;
+  baseSeconds: number;
   missingTech?: string[];
 };
 
@@ -51,7 +64,9 @@ const getFinishTimeString = (finishTimeMs: number) => {
 export default function Buildings() {
   const { selectedPlanet, refreshUser, user } = useGame();
   const [availableBuildings, setAvailableBuildings] = useState<APIBuildingMapping>({});
-  const [maxQueue, setMaxQueue] = useState(3);
+  const [government, setGovernment] = useState<GovernmentBonus>();
+  const [maxQueue, setMaxQueue] = useState(1);
+  const [unlock, setUnlock] = useState<QueueUnlock | null>(null);
   const [queue, setQueue] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [now, setNow] = useState(Date.now());
@@ -59,15 +74,17 @@ export default function Buildings() {
   useEffect(() => setBalanceTime(Date.now()), [selectedPlanet]);
   const [isUpgrading, setIsUpgrading] = useState(false);
   const prevPlanetId = useRef<string | null>(null);
-  const lastFetchTriggerRef = useRef<number>(0);
 
   const fetchBuildings = useCallback(async () => {
     if (!selectedPlanet?.id) return;
     try {
       const { data } = await api.get(`/buildings/buildings?planetId=${selectedPlanet.id}`);
+      setNow(Date.now());
       setAvailableBuildings(data.data.available);
       setQueue(data.data.queue);
-      setMaxQueue(data.data.maxBuildQueue ?? 3);
+      setGovernment(data.data.government);
+      setMaxQueue(data.data.maxBuildQueue ?? 1);
+      setUnlock(data.data.queueUnlock ?? null);
     } catch (err) {
       console.error("Failed to fetch buildings", err);
     }
@@ -91,7 +108,7 @@ export default function Buildings() {
     if (selectedPlanet) {
       loadData();
     }
-  }, [selectedPlanet?.id, fetchBuildings]);
+  }, [selectedPlanet?.id, user?.researchedNodes?.length, fetchBuildings]);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -100,21 +117,7 @@ export default function Buildings() {
     return () => clearInterval(interval);
   }, []);
 
-  useEffect(() => {
-    if (queue.length > 0 && queue[0].startedAt) {
-      const q = queue[0];
-      const start = new Date(q.startedAt).getTime();
-      const elapsedSec = Math.floor((now - start) / 1000);
-
-      if (elapsedSec === q.durationSec || (elapsedSec > q.durationSec && elapsedSec % 5 === 0)) {
-        if (lastFetchTriggerRef.current !== elapsedSec) {
-          lastFetchTriggerRef.current = elapsedSec;
-          fetchBuildings();
-          refreshUser();
-        }
-      }
-    }
-  }, [now, queue, fetchBuildings, refreshUser]);
+  useQueueFinish(fetchBuildings, queue[0]?.finishedAt, unlock?.finishedAt);
 
   const handleUpgrade = async (type: string) => {
     if (!selectedPlanet || isUpgrading || queue.length >= maxQueue) return;
@@ -142,28 +145,54 @@ export default function Buildings() {
   }
 
   const balance = stock(selectedPlanet, user?.flux ?? 0, Math.max(0, now - balanceTime) / 1000);
-  const started = queue[0]?.startedAt ? Date.parse(queue[0].startedAt) : now;
+  const waiting = Math.max(0, queue.length - 1);
+  const unlockSeconds = unlock?.finishedAt ? Math.ceil((Date.parse(unlock.finishedAt) - now) / 1000) : null;
 
   return (
     <div className="orders">
       <div className="order-title">
-        <h1>Buildings<WikiLink topic="buildings"/></h1>
-        <span>Construction queue · {queue.length}/{maxQueue}</span>
+        <h1 className="flex items-center gap-2">Buildings<WikiLink topic="buildings"/></h1>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span>
+            {queue.length ? "1 active" : "Idle"}
+            {(maxQueue > 1 || waiting > 0) && (
+              <> · {waiting}{waiting < maxQueue && `/${maxQueue - 1}`} waiting</>
+            )}
+          </span>
+          {government && government.reduction > 0 && (
+            <Link className="text-sm text-chart-4 hover:underline" to="/wiki/government-building">
+              {government.level > availableBuildings.GOVERNMENT_BUILDING?.level ? "After queue · " : ""}
+              Government Lv. {government.level} · −{government.reduction}% build time
+            </Link>
+          )}
+          {unlock && (
+            <Link
+              className="text-sm text-primary hover:underline"
+              to="/techtree"
+              state={{ reviewNodeId: unlock.id }}
+            >
+              {unlockSeconds !== null
+                ? unlockSeconds > 0
+                  ? `+1 slot in ${formatTime(unlockSeconds)}`
+                  : "Unlocking slot…"
+                : `${unlock.name} · ${unlock.costFlux} Flux`}
+            </Link>
+          )}
+        </div>
       </div>
       {queue.length > 0 && (
         <ol className="construction">
           {queue.map((item, index) => {
-            const finish =
-              started + queue.slice(0, index + 1).reduce((sum, q) => sum + q.durationSec * 1000, 0);
+            const finish = Date.parse(item.finishedAt);
             const left = Math.max(0, Math.ceil((finish - now) / 1000));
             return (
               <li key={item.id}>
                 <strong>
-                  {availableBuildings[item.buildingType]?.name || item.buildingType} · Lv.{" "}
+                  <Link className="hover:text-primary" to={"/wiki/" + buildingSlug(item.buildingType)}>{availableBuildings[item.buildingType]?.name || item.buildingType}</Link> · Lv.{" "}
                   {item.targetLevel}
                 </strong>
                 <div className="flex justify-between gap-2 text-sm text-muted-foreground my-1">
-                  <span>{index ? "Waiting" : formatTime(left)}</span>
+                  <span>{index ? "Waiting" : left ? formatTime(left) : "Finishing…"}</span>
                   <span>Ends {getFinishTimeString(finish)}</span>
                 </div>
                 {!index && (
@@ -194,7 +223,7 @@ export default function Buildings() {
               if (
                 key === "population" ||
                 key === "flux" ||
-                config.cost[key] > selectedPlanet.storageCapacity ||
+                config.cost[key] > selectedPlanet.storageCapacity - (selectedPlanet.marketRoom?.[key] ?? 0) ||
                 selectedPlanet.production[key] <= 0
               )
                 return Infinity;
@@ -205,7 +234,7 @@ export default function Buildings() {
             targetLevel > maxLevel
               ? "Max level"
               : queue.length >= maxQueue
-                ? "Queue full"
+                ? maxQueue === 1 ? "Builder busy" : "Queue full"
                 : wait === Infinity
                   ? "Need resources"
                   : wait > 0
@@ -225,16 +254,18 @@ export default function Buildings() {
               anchor={type}
               name={config.name}
               image={buildingArt(type, level)}
-              detailArt={
-                <BuildingProgression type={type} name={config.name} level={level} maxLevel={maxLevel} />
-              }
+              wikiPath={"/wiki/" + buildingSlug(type)}
               cost={config.cost}
               balance={balance}
               duration={config.buildTimeInSeconds}
+              baseDuration={config.baseSeconds}
               subtitle={
                 <>
                   Level {level}
                   {queued > 0 && ` (+${queued})`}
+                  {type === "GOVERNMENT_BUILDING" && government && targetLevel <= maxLevel && (
+                    <span className="text-chart-4"> · Next −{government.nextReduction}% build time</span>
+                  )}
                   {productionIncrease > 0 && targetLevel <= maxLevel && (
                     <span className="text-chart-4">
                       {" "}
@@ -246,33 +277,12 @@ export default function Buildings() {
               }
               controls={
                 missingTech.length ? (
-                  <Link to="/techtree">Research</Link>
+                  <Link to="/techtree" state={{ reviewNodeId: missingTech[0] }}>Research</Link>
                 ) : (
                   <button disabled={!!blocked || isUpgrading} onClick={() => handleUpgrade(type)}>
-                    {blocked || (targetLevel === 1 ? "Build" : `Upgrade · ${targetLevel}`)}
+                    {blocked || (queue.length ? `Queue · ${targetLevel}` : targetLevel === 1 ? "Build" : `Upgrade · ${targetLevel}`)}
                   </button>
                 )
-              }
-              details={
-                <>
-                  <p>
-                    {type === "SHIELD_GENERATOR" ? (
-                      <>The lights show generator level {level} of {maxLevel}. The generator currently has no combat effect.</>
-                    ) : (
-                      <>{config.description} · Level {level} of {maxLevel}</>
-                    )}
-                  </p>
-                  {missingTech.length > 0 && (
-                    <span className="text-primary">
-                      Requires {missingTech.map((t) => t.replaceAll("_", " ")).join(", ")}
-                    </span>
-                  )}
-                  {deficits.map((key) => (
-                    <span className="text-red-400" key={key}>
-                      Short {formatNumber(Math.ceil(config.cost[key] - balance[key]))} {key}
-                    </span>
-                  ))}
-                </>
               }
             />
           );

@@ -2,17 +2,23 @@
 
 Titanium, silicate, isotope and population belong to a planet. Flux belongs to the commander and follows you between planets.
 
+## Starting stock
+
+A new home starts with **3,920 titanium**, **2,800 silicate** and **1,680 isotope**. All three resource buildings start at level 0. Build each one to start producing its material. Their first levels together cost 95 titanium, 57 silicate, 31 isotope and 18 population. Your starting **1 Flux** covers either [Basic Production](research.md#prerequisites) or [Construction Queue I](research.md#construction-queues).
+
 ## Production and storage
 
 The Titanium Mine, Silicate Mine and Isotope Collector produce independently, including while you are away. Tap the resource bar for local stock and production rates.
 
-On the dashboard, tap a material under **Production** to see its hourly output. The building line shows the full output of its completed level. Each upgrade raises base output by 20%.
+At equal levels titanium is the most plentiful and isotope is the scarcest. Storage and the Shipyard use mostly titanium. The Trading Hub uses more silicate. Neither needs isotope. Your next [Flux exchange](trading.md#exchange-rate) costs 1,000 of each material.
+
+On the dashboard, tap a material under **Production** to see its hourly output. The building line shows the full output of its completed level. Each upgrade raises base output by about 14%.
 
 The Harvester class adds 15%. [Basic Production](research.md) adds 1% and Advanced Production adds another 2%. Harvester Specialization adds 6%. Each bonus uses the building’s base output and rounds to the nearest whole unit per hour. A fully researched Harvester gets a combined 24% bonus on all three materials.
 
-Storage sets the same limit for each material. With 10,000 storage, a planet can hold 10,000 titanium and 10,000 silicate at the same time. A full titanium store stops titanium production while the other two can keep growing.
+A new home has space for **4,500 of each material**. Your initial 3,920 titanium leaves room for 580 more. A full titanium store stops titanium production while the other two can keep growing.
 
-Each Storage upgrade adds more space than the previous one. Level 10 holds 989,000 of each material, level 20 holds 6,011,000 and level 40 holds 221,126,000. At level 40 that's about 12½ hours of titanium production from an equally developed mine before bonuses.
+The first [Storage upgrade](storage.md#levels-and-costs) adds 2,200 space per material, bringing a new home to **6,700**. Each upgrade adds more than the last. Level 4 holds 16,700, enough to save up for a Colony Ship. Older planets can have a larger starting allowance.
 
 **Returning cargo needs room.** The part of a mining haul or raid that exceeds each storage limit is lost. Spending resources before the fleet arrives can free space.
 

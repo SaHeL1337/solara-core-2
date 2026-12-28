@@ -31,12 +31,13 @@ export const simulateTemplate = (
   buildings: string[],
   ships: Record<string, number>,
   buildingsConfig: Record<string, any>,
-  shipsConfig: Record<string, any>
+  shipsConfig: Record<string, any>,
+  baseStorage: number,
 ): SimResult => {
   const errors: string[] = [];
   const trace: SimTraceStep[] = [];
 
-  let storageCapacity = 10000;
+  let storageCapacity = baseStorage;
   let populationCapacity = 0;
   let currentPopulation = 0;
   let shipyardLevel = 0;

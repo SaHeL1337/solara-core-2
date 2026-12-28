@@ -1,3 +1,4 @@
+import { storageLimit } from "../resources/storage";
 import { quote } from "./quote";
 import { holdings, saveStocks } from "../empire/holdings";
 import { planetProduction, productionOwner } from "../resources/production";
@@ -19,6 +20,7 @@ export async function getTradingState(userId: string, planetId: string) {
       select: {
         id: true,
         storageCapacity: true,
+        marketRoom: true,
         buildings: { select: { type: true, level: true } },
         spaceObject: {
           select: { name: true, titanium: true, silicate: true, isotope: true, updatedAt: true },
@@ -58,7 +60,7 @@ export async function getTradingState(userId: string, planetId: string) {
     const planetResources = { titanium: 0, silicate: 0, isotope: 0 };
     for (const key of materials) {
       planetResources[key] = Math.floor(
-        Math.max(body[key], Math.min(p.storageCapacity, body[key] + production[key] * hours)),
+        Math.max(body[key], Math.min(storageLimit(p, key), body[key] + production[key] * hours)),
       );
     }
     return {
@@ -116,7 +118,8 @@ export async function exchangeFlux(userId: string, orders: Order[]) {
       if (!p.buildings.TRADING_HUB) throw new Error("Build a Trading Hub on this planet first.");
       if (fluxAmount > p.capacity)
         throw new Error("Not enough hub capacity. Wait for capacity to return.");
-      if (fluxAmount > p.flux) throw new Error("Insufficient local resources. Review the exchange.");
+      if (fluxAmount > p.flux)
+        throw new Error("Insufficient local resources. Review the exchange.");
       for (const k of materials) p[k] -= rate[k] * fluxAmount;
       totalFluxGained += fluxAmount;
       return {

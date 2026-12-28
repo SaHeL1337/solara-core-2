@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { X, Minus, Plus, Radio } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/lib/api";
-import { formatNumber, formatTime } from "@/lib/utils";
+import { duration, formatNumber, formatTime } from "@/lib/utils";
 import type { Movement } from "./FlightPaths";
 import "./scanning.css";
 
@@ -397,7 +397,11 @@ export function ScanDialog({
           </small>
         </div>
         <div className="scan-line">
-          Report in <strong>{estimate ? formatTime(travel + estimate.seconds) : "…"} </strong>
+          <span>
+            Report in
+            {estimate && <small className="block">{duration(travel)} flight + {duration(estimate.seconds)} scan</small>}
+          </span>
+          <strong>{estimate ? formatTime(travel + estimate.seconds) : "…"}</strong>
         </div>
         {!valid && <p>Choose 1 to {available} probes.</p>}
         {error && <p role="alert">{error}</p>}

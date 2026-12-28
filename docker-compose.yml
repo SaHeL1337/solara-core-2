@@ -28,7 +28,6 @@ services:
     <<: *runtime
     command: ["node", "dist/worker.js"]
     environment:
-      - ASTEROID_TEST_RESPAWN_SECONDS=${ASTEROID_TEST_RESPAWN_SECONDS:-0}
       - WORKER_HEARTBEAT=/tmp/last-tick
       - DATABASE_URL=postgres://user:password@db:5432/db
     networks: [database]

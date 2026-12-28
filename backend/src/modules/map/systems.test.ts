@@ -6,7 +6,7 @@ import { createUser } from "../users/users.service";
 import { fleetService } from "../fleet/fleet.service";
 import { generateSector } from "./map.generator";
 import { indexLegacySystems } from "./legacy";
-import game from "../../config/game.json";
+import {gameConfig as game} from "../../config/balance";
 
 describe("solar systems", () => {
   it("places reproducible sectors with clear integer orbits and uninterrupted starter supplies", () => {
@@ -42,10 +42,17 @@ describe("solar systems", () => {
     await Promise.all([createUser(userId), createUser(userId)]);
     const [planet] = await prisma.planet.findMany({
       where: { ownerId: userId },
-      include: { spaceObject: true },
+      include: { spaceObject: true, buildings: true },
     });
     expect(await prisma.planet.count({ where: { ownerId: userId } })).toBe(1);
-    expect(planet.storageCapacity).toBe(179000);
+    expect(planet.buildings).toEqual([]);
+    expect(planet.population).toBe(500);
+    expect(planet.storageCapacity).toBe(4500);
+    const worlds = await prisma.planet.findMany({include: { spaceObject: true }});
+    for (const world of worlds) {
+      const {titanium,silicate,isotope} = world.spaceObject;
+      expect(Math.max(titanium,silicate,isotope)).toBeLessThanOrEqual(world.storageCapacity);
+    }
     const star = await prisma.spaceObject.findUniqueOrThrow({
       where: { id: planet.spaceObject.systemId! },
     });
@@ -57,7 +64,7 @@ describe("solar systems", () => {
       owned: true,
       inhabited: 1,
       planets: 6,
-      asteroids: 3,
+      asteroids: 1,
     });
     const result = await request(app).get(url);
     expect(result.body.data.find((o: any) => o.id === planet.id).system.id).toBe(star.id);

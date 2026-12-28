@@ -170,7 +170,7 @@ export class FleetService {
       // 4. Calculate travel time
       const dx = targetObject.x - originPlanet.spaceObject.x;
       const dy = targetObject.y - originPlanet.spaceObject.y;
-      const distance = Math.sqrt(dx * dx + dy * dy);
+      const distance = Math.hypot(dx, dy);
       const travelTimeSec = Math.ceil(distance / minSpeed);
 
       const startTime = new Date();

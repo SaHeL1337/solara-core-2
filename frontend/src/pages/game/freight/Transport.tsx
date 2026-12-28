@@ -1,3 +1,6 @@
+import { CargoSummary } from "./CargoSummary";
+import { ShipmentRow } from "./Activity";
+import type { HubCapacity, Trip } from "./activityTypes";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -17,37 +20,21 @@ import { planetImage, type PlanetType } from "@/lib/planets";
 import { ore } from "../empire/shared";
 import { FreightPolicy, loadLabel, roles, type Cargo } from "./Policy";
 
-type Port = {
+type Port = HubCapacity & {
   id: string;
   name: string;
   planetType: PlanetType;
-  level: number;
-  limit: number;
-  free: number;
   stock: Cargo;
+  marketRoom: Partial<Cargo>;
+  fastFreight: boolean;
   inbound: Cargo;
   storage: number;
   production: Cargo;
   next?: { name: string; cost: Cargo };
-  firstReturn: string | null;
   siege: boolean;
   role: string;
   group: string | null;
   status: string | null;
-};
-type Trip = {
-  id: string;
-  origin: string;
-  destination: string;
-  phase: string;
-  reason: string | null;
-  automatic: boolean;
-  cargo: Cargo;
-  delivered: Cargo | null;
-  returned: Cargo | null;
-  dueAt: string;
-  returnsAt: string;
-  launchedAt: string;
 };
 type Quote = {
   origin: Port;
@@ -67,17 +54,7 @@ const time = (ms: number) =>
 const countdown = (at: string, now: number) =>
   formatTime(Math.max(0, Math.ceil((Date.parse(at) - now) / 1000)));
 
-function Receipt({
-  trip: t,
-  now,
-  recall,
-}: {
-  trip: Trip;
-  now: number;
-  recall?: (id: string) => void;
-}) {
-  const flying = t.phase === "OUTBOUND";
-  const back = t.phase === "RETURNING";
+function Receipt({ trip: t }: { trip: Trip }) {
   const lost = total(t.cargo) - total(t.delivered ?? empty) - total(t.returned ?? empty);
   return (
     <article className="fr-receipt">
@@ -85,43 +62,16 @@ function Receipt({
         <strong>
           {t.origin} → {t.destination}
         </strong>
-        <span>
-          {t.dueAt ? (
-            <>
-              {flying ? "Arrives" : "Hub free"} · {countdown(t.dueAt, now)}
-            </>
-          ) : t.phase === "LOST" ? (
-            "Lost"
-          ) : (
-            time(Date.parse(t.returnsAt))
-          )}
-        </span>
+        <span>{t.phase === "LOST" ? "Lost" : time(Date.parse(t.returnsAt))}</span>
       </div>
       <small>
         {t.automatic ? "Auto · " : ""}
         {loadLabel(t.cargo)}
       </small>
       {t.delivered && <small>Delivered · {loadLabel(t.delivered)}</small>}
-      {t.reason && (
-        <small className="fr-warn">
-          {t.reason}
-          {back && lost > 0 ? " · " + fmt(lost) + " returning" : ""}
-        </small>
-      )}
+      {t.reason && <small className="fr-warn">{t.reason}</small>}
       {t.returned && !!total(t.returned) && <small>Returned · {loadLabel(t.returned)}</small>}
-      {!t.dueAt && lost > 0 && <small>Lost · {fmt(lost)}</small>}
-      {flying && (
-        <div className="fr-line">
-          <small>Hub free at {time(Date.parse(t.returnsAt))}</small>
-          <button
-            className="control"
-            disabled={!recall || Date.parse(t.dueAt) <= now}
-            onClick={() => recall?.(t.id)}
-          >
-            Recall
-          </button>
-        </div>
-      )}
+      {lost > 0 && <small>Lost · {fmt(lost)}</small>}
     </article>
   );
 }
@@ -238,7 +188,8 @@ function RouteForm({
   const { origin: a, destination: b, seconds } = data;
   const unlocked = user.researchedNodes.some((t) => t.nodeId === "AUTO_FREIGHT");
   const used = total(cargo);
-  const room = (k: keyof Cargo) => (b ? Math.max(0, b.storage - b.stock[k] - b.inbound[k]) : 0);
+  const room = (k: keyof Cargo) =>
+    b ? Math.max(0, b.storage - (b.marketRoom?.[k] ?? 0) - b.stock[k] - b.inbound[k]) : 0;
   const space = (k: keyof Cargo) =>
     Math.max(0, room(k) - Math.floor(((b?.production[k] ?? 0) * seconds) / 3600));
   const max = (k: keyof Cargo) =>
@@ -307,250 +258,256 @@ function RouteForm({
     );
   }
   return (
-    <div className="fr-grid">
-      <div className="fr-stack">
-        <section className="well fr-manifest">
-          <div className="fr-route">
-            {endpoint(a, "From")}
-            <button
-              className="control"
-              aria-label="Swap planets"
-              disabled={!b || busy}
-              onClick={() => change(to, from)}
-            >
-              <ArrowRightLeft />
-            </button>
-            {endpoint(b, "To")}
-          </div>
-          {failed && (
-            <button className="control" onClick={load}>
-              Refresh stock before sending
-            </button>
-          )}
-          <div className="fr-line">
-            <strong>Hub level {a.level}</strong>
-            <span>
-              {fmt(a.free)} / {fmt(a.limit)} cargo free
-            </span>
-          </div>
-          <progress
-            max={a.limit || 1}
-            value={Math.max(0, a.free - used)}
-            aria-label="Cargo remaining after dispatch"
-          />
-          {a.firstReturn && <small>Next capacity returns in {countdown(a.firstReturn, now)}</small>}
-          {b && (
-            <>
-              <div className="fr-caption">
-                <span>{a.name} · Stock</span>
-                <span>{b.name} · Storage</span>
-              </div>
-              <div className="fr-materials">
-                {ore.map((k, i) => {
-                  const Icon = icons[i];
-                  return (
-                    <div key={k} className="fr-material">
-                      <div>
-                        <strong className={k}>
-                          <Icon />
-                          {k}
-                        </strong>
-                        <small>{fmt(a.stock[k])} available</small>
-                      </div>
-                      <div className="fr-amount">
-                        <input
-                          aria-label={k + " to send"}
-                          inputMode="numeric"
-                          placeholder="0"
-                          disabled={busy}
-                          maxLength={9}
-                          value={cargo[k] || ""}
-                          onChange={(e) => {
-                            if (/^\d*$/.test(e.target.value))
-                              edit({ ...cargo, [k]: Number(e.target.value) });
-                          }}
-                        />
-                        <button
-                          aria-label={"Max " + k}
-                          disabled={busy || !max(k)}
-                          onClick={() => edit({ ...cargo, [k]: max(k) })}
-                        >
-                          Max
-                        </button>
-                      </div>
-                      <div className="fr-dest">
-                        {fmt(b.stock[k])} stored
-                        <small>
-                          {b.inbound[k] > 0 && fmt(b.inbound[k]) + " inbound · "}
-                          {fmt(space(k))} room on arrival
-                        </small>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="fr-line fr-fill">
-                <button
-                  className="control"
-                  disabled={busy || !!blocked}
-                  onClick={() => fill(false)}
-                >
-                  Fill remaining space
-                </button>
-                {b.next && (
-                  <button className="control" disabled={busy || !a.free} onClick={() => fill(true)}>
-                    Fund {b.next.name}
+    <>
+      <CargoSummary hub={a} name={a.name} now={now} />
+      <section className="well fr-active">
+        <h2>
+          <PackageOpen /> Shipments · {a.name}
+        </h2>
+        {data.active.length ? (
+          data.active.map((t) => (
+            <ShipmentRow
+              key={t.id}
+              trip={t}
+              now={now}
+              action={
+                t.phase === "OUTBOUND" && (
+                  <button
+                    className="control"
+                    disabled={busy || Date.parse(t.dueAt) <= now}
+                    onClick={() => action("recall", { id: t.id }, "Convoy returning home")}
+                  >
+                    Recall
                   </button>
-                )}
-                {used > 0 && (
-                  <button className="text-primary" disabled={busy} onClick={() => edit(empty)}>
-                    Clear
-                  </button>
-                )}
-              </div>
-              <small>
-                Room includes expected production and inbound cargo.
-                {!b.next &&
-                  " Assign a construction template at the destination to fund its next upgrade."}
-              </small>
-              <div className="fr-line fr-times">
-                <span>
-                  <Clock3 /> Arrives in {formatTime(seconds)}
-                </span>
-                <span>Hub free again in {formatTime(2 * seconds)}</span>
-              </div>
-              {overflow > 0 && (
-                <p className="fr-warn">
-                  About {fmt(overflow)} may return. Excess that cannot fit at home is lost.
-                </p>
-              )}
-            </>
-          )}
-          {blocked && (
-            <div className="fr-line">
-              <span className="fr-warn">{blocked}</span>
-              {!a.level && (
-                <Link className="text-primary" to="/planets">
-                  Open Empire
-                </Link>
-              )}
+                )
+              }
+            />
+          ))
+        ) : (
+          <small>No cargo in transit</small>
+        )}
+      </section>
+      <div className="fr-grid">
+        <div className="fr-stack">
+          <section className="well fr-manifest">
+            <div className="fr-route">
+              {endpoint(a, "From")}
+              <button
+                className="control"
+                aria-label="Swap planets"
+                disabled={!b || busy}
+                onClick={() => change(to, from)}
+              >
+                <ArrowRightLeft />
+              </button>
+              {endpoint(b, "To")}
             </div>
-          )}
-          <button
-            className="control primary"
-            disabled={!used || busy || !!blocked || failed}
-            onClick={() => {
-              if (!id.current) id.current = crypto.randomUUID();
-              void action(
-                "send",
-                { from, to, cargo, requestId: id.current },
-                "Shipment dispatched to " + b?.name,
-              );
-            }}
-          >
-            <Truck /> {used ? "Send " + fmt(used) + " to " + b?.name : "Send resources"}
-          </button>
-        </section>
-        {!!data.recent.length && (
-          <details className="well fr-history">
-            <summary>Recent shipments · {a.name}</summary>
-            {data.recent.map((t) => (
-              <Receipt key={t.id} trip={t} now={now} />
-            ))}
-          </details>
+            {failed && (
+              <button className="control" onClick={load}>
+                Refresh stock before sending
+              </button>
+            )}
+            {b && (
+              <>
+                <div className="fr-caption">
+                  <span>{a.name} · Stock</span>
+                  <span>{b.name} · Storage</span>
+                </div>
+                <div className="fr-materials">
+                  {ore.map((k, i) => {
+                    const Icon = icons[i];
+                    return (
+                      <div key={k} className="fr-material">
+                        <div>
+                          <strong className={k}>
+                            <Icon />
+                            {k}
+                          </strong>
+                          <small>{fmt(a.stock[k])} available</small>
+                        </div>
+                        <div className="fr-amount">
+                          <input
+                            aria-label={k + " to send"}
+                            inputMode="numeric"
+                            placeholder="0"
+                            disabled={busy}
+                            maxLength={9}
+                            value={cargo[k] || ""}
+                            onChange={(e) => {
+                              if (/^\d*$/.test(e.target.value))
+                                edit({ ...cargo, [k]: Number(e.target.value) });
+                            }}
+                          />
+                          <button
+                            aria-label={"Max " + k}
+                            disabled={busy || !max(k)}
+                            onClick={() => edit({ ...cargo, [k]: max(k) })}
+                          >
+                            Max
+                          </button>
+                        </div>
+                        <div className="fr-dest">
+                          {fmt(b.stock[k])} stored
+                          <small>
+                            {!!b.marketRoom?.[k] && fmt(b.marketRoom[k]!) + " reserved · "}
+                            {b.inbound[k] > 0 && fmt(b.inbound[k]) + " inbound · "}
+                            {fmt(space(k))} room on arrival
+                          </small>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                {used > 0 && (
+                  <small>After dispatch · {fmt(Math.max(0, a.free - used))} cargo free</small>
+                )}
+                <div className="fr-line fr-fill">
+                  <button
+                    className="control"
+                    disabled={busy || !!blocked}
+                    onClick={() => fill(false)}
+                  >
+                    Fill remaining space
+                  </button>
+                  {b.next && (
+                    <button
+                      className="control"
+                      disabled={busy || !a.free}
+                      onClick={() => fill(true)}
+                    >
+                      Fund {b.next.name}
+                    </button>
+                  )}
+                  {used > 0 && (
+                    <button className="text-primary" disabled={busy} onClick={() => edit(empty)}>
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <small>
+                  Room includes expected production and inbound cargo.
+                  {!b.next &&
+                    " Assign a construction template at the destination to fund its next upgrade."}
+                </small>
+                <div className="fr-line fr-times">
+                  <span>
+                    <Clock3 /> Arrives in {formatTime(seconds)}
+                  </span>
+                  <span>Hub free again in {formatTime(2 * seconds)}</span>
+                </div>
+                {overflow > 0 && (
+                  <p className="fr-warn">
+                    About {fmt(overflow)} may return. Excess that cannot fit at home is lost.
+                  </p>
+                )}
+              </>
+            )}
+            {blocked && (
+              <div className="fr-line">
+                <span className="fr-warn">{blocked}</span>
+                {!a.level && (
+                  <Link className="text-primary" to="/planets">
+                    Open Empire
+                  </Link>
+                )}
+              </div>
+            )}
+            <button
+              className="control primary"
+              disabled={!used || busy || !!blocked || failed}
+              onClick={() => {
+                if (!id.current) id.current = crypto.randomUUID();
+                void action(
+                  "send",
+                  { from, to, cargo, requestId: id.current },
+                  "Shipment dispatched to " + b?.name,
+                );
+              }}
+            >
+              <Truck /> {used ? "Send " + fmt(used) + " to " + b?.name : "Send resources"}
+            </button>
+          </section>
+        </div>
+        <div className="fr-stack">
+          <section className="well fr-auto">
+            <h2>
+              <SlidersHorizontal /> Automatic balancing
+            </h2>
+            {unlocked ? (
+              <>
+                <div className="fr-line">
+                  <strong>{a.name}</strong>
+                  <span>{roles[a.role]}</span>
+                </div>
+                {a.role !== "off" && (
+                  <small>
+                    {a.group
+                      ? (user.tags.find((t) => t.id === a.group)?.name ?? "Missing group")
+                      : "Empire pool"}{" "}
+                    · {a.status}
+                  </small>
+                )}
+                {data.freightPaused ? (
+                  <span className="fr-warn">Paused across your empire</span>
+                ) : (
+                  data.freightCheck && (
+                    <small>Next empire check in {countdown(data.freightCheck, now)}</small>
+                  )
+                )}
+                <div className="fr-line">
+                  <button className="control" onClick={() => setSettings([from])}>
+                    Configure
+                  </button>
+                  {(data.freightPaused || data.freightCheck) && (
+                    <button
+                      disabled={busy}
+                      className="control"
+                      onClick={() =>
+                        action(
+                          "pause",
+                          { paused: !data.freightPaused },
+                          data.freightPaused ? "Freight resumed" : "Automatic freight paused",
+                        )
+                      }
+                    >
+                      {data.freightPaused ? "Resume all" : "Pause all"}
+                    </button>
+                  )}
+                </div>
+                <Link to="/planets?tab=trading">
+                  Manage planets in Empire <ChevronRight />
+                </Link>
+              </>
+            ) : (
+              <>
+                <small>
+                  Research Automated Freight to supply other planets with surplus stock while
+                  offline.
+                </small>
+                <Link to="/techtree" state={{ reviewNodeId: "AUTO_FREIGHT" }}>
+                  View research <ChevronRight />
+                </Link>
+              </>
+            )}
+          </section>
+        </div>
+        {settings && (
+          <FreightPolicy
+            ids={settings}
+            initial={a}
+            close={() => setSettings(undefined)}
+            refresh={() => void load()}
+          />
         )}
       </div>
-      <div className="fr-stack">
-        <section className="well fr-auto">
-          <h2>
-            <SlidersHorizontal /> Automatic balancing
-          </h2>
-          {unlocked ? (
-            <>
-              <div className="fr-line">
-                <strong>{a.name}</strong>
-                <span>{roles[a.role]}</span>
-              </div>
-              {a.role !== "off" && (
-                <small>
-                  {a.group
-                    ? (user.tags.find((t) => t.id === a.group)?.name ?? "Missing group")
-                    : "Empire pool"}{" "}
-                  · {a.status}
-                </small>
-              )}
-              {data.freightPaused ? (
-                <span className="fr-warn">Paused across your empire</span>
-              ) : (
-                data.freightCheck && (
-                  <small>Next empire check in {countdown(data.freightCheck, now)}</small>
-                )
-              )}
-              <div className="fr-line">
-                <button className="control" onClick={() => setSettings([from])}>
-                  Configure
-                </button>
-                {(data.freightPaused || data.freightCheck) && (
-                  <button
-                    disabled={busy}
-                    className="control"
-                    onClick={() =>
-                      action(
-                        "pause",
-                        { paused: !data.freightPaused },
-                        data.freightPaused ? "Freight resumed" : "Automatic freight paused",
-                      )
-                    }
-                  >
-                    {data.freightPaused ? "Resume all" : "Pause all"}
-                  </button>
-                )}
-              </div>
-              <Link to="/planets?tab=trading">
-                Manage planets in Empire <ChevronRight />
-              </Link>
-            </>
-          ) : (
-            <>
-              <small>
-                Research Automated Freight to supply other planets with surplus stock while offline.
-              </small>
-              <Link to="/techtree" state={{ reviewNodeId: "AUTO_FREIGHT" }}>
-                View research <ChevronRight />
-              </Link>
-            </>
-          )}
-        </section>
-        <section className="well fr-active">
-          <h2>
-            <PackageOpen /> Shipments · {a.name}
-          </h2>
-          {data.active.length ? (
-            data.active.map((t) => (
-              <Receipt
-                key={t.id}
-                trip={t}
-                now={now}
-                recall={
-                  busy
-                    ? undefined
-                    : (tripId) => action("recall", { id: tripId }, "Convoy returning home")
-                }
-              />
-            ))
-          ) : (
-            <small>No cargo in transit</small>
-          )}
-        </section>
-      </div>
-      {settings && (
-        <FreightPolicy
-          ids={settings}
-          initial={a}
-          close={() => setSettings(undefined)}
-          refresh={() => void load()}
-        />
+      {!!data.recent.length && (
+        <details className="well fr-history">
+          <summary>Recent shipments · {a.name}</summary>
+          {data.recent.map((t) => (
+            <Receipt key={t.id} trip={t} />
+          ))}
+        </details>
       )}
-    </div>
+    </>
   );
 }

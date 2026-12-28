@@ -1,8 +1,17 @@
-import { materialize, mines, type Rules, type Values } from "../../config/balance";
-import { cost, resourcesPerPoint, fluxValue } from "../../config/balance/points";
+import {
+  constructionQueue,
+  materialize,
+  mines,
+  type Rules,
+  type Values,
+} from "../../config/balance";
+import { constructionSeconds } from "../buildings/buildings.config.service";
+import { cost } from "../../config/balance/points";
 import { planetProduction } from "../resources/production";
 import {
   delay,
+  nearlyEmpty,
+  wildSlots,
   deposit,
   discovery,
   empty,
@@ -61,6 +70,7 @@ function run(
   r: Rules,
   compiled: ReturnType<typeof curves>,
 ) {
+  const { resourcesPerPoint, fluxValue } = r.rules;
   const table = { ...compiled, warnings: [...compiled.warnings] },
     start = r.game.newPlayerSetup;
   const levels: Values = Object.fromEntries(
@@ -73,11 +83,15 @@ function run(
   const ship = (k: string) => r.ships[k as keyof Rules["ships"]];
   const tech = (k: string) => r.tech[k as keyof Rules["tech"]];
   const policy = plan(s.strategy);
-  const researchOrder = [...new Set([...policy.tech, ...Object.keys(r.tech)])].filter((k) => {
+  const priorities = r.rules.independentQueue
+    ? ["QUEUE_1", ...policy.tech.slice(0, 2), "QUEUE_2", ...policy.tech.slice(2), "QUEUE_3"]
+    : policy.tech;
+  const researchOrder = [...new Set([...priorities, ...Object.keys(r.tech)])].filter((k) => {
     const allowed: string[] = tech(k).classes;
     return !allowed.length || allowed.includes(s.playerClass);
   });
   const done: string[] = [];
+  let queueLimit = constructionQueue(done, r).maxBuildQueue;
   const hourly = () =>
     planetProduction(
       mines.map((type) => ({ type, level: levels[type] })),
@@ -104,8 +118,21 @@ function run(
   const license = r.game.licensePrices[0][1];
   const schedule = visits[s.activity],
     end = hours * 3600;
+  // Same local supply for both players. Survey six neighboring systems once.
+  // A slot keeps its unused ore so a full cargo hold doesn't reroll rarity.
+  const layout = random(seed ^ 0x18ad4e9b);
   const fields = random(seed),
     loot = random(seed ^ 0x5ca191);
+  const slotsForMining = (count: number, near: boolean) =>
+    Array.from({ length: count }, () => ({
+      distance: near ? 5 + layout() * 13 : 20 + layout() * 30,
+      ready: 0,
+      field: undefined as ReturnType<typeof deposit> | undefined,
+    }));
+  const sites = slotsForMining(r.game.asteroidsPerPlayer, true);
+  for (let i = 0; i < 6; i++)
+    sites.push(...slotsForMining(wildSlots(layout, r.rules.wildChance), false));
+  sites.sort((a, b) => a.distance - b.distance);
   const log: { at: number; message: string }[] = [];
   const milestones: Values = {};
   let t = 0,
@@ -165,6 +192,7 @@ function run(
     }
     if (lab && lab.at === t) {
       done.push(lab.type);
+      queueLimit = constructionQueue(done, r).maxBuildQueue;
       changed = true;
       reached("First research");
       record(tech(lab.type).name);
@@ -228,12 +256,20 @@ function run(
       fleet.MINER ? eq.MINER.speed : Infinity,
       fleet.EXCAVATOR ? eq.EXCAVATOR.speed : Infinity,
     );
-    const field = deposit(fields, false, r.rules);
-    const flight = Math.ceil((5 + fields() * 25) / slowest);
-    const load = take(field, Math.min(hold, field.initial - field.reserve));
-    const at = t + 2 * flight + Math.ceil((60 * total(load)) / speed);
-    trip = { at, load, weight: done.includes("ANALYSIS") ? 3 : 2 };
-    nextField = at + Math.ceil(delay(field.rarity, fields) / 1000);
+    const site = sites.find((s) => s.ready <= t);
+    if (!site) {
+      nextField = Math.min(...sites.map((s) => s.ready));
+      return;
+    }
+    const field = (site.field ??= deposit(fields, false, r.rules));
+    const flight = Math.ceil(site.distance / slowest);
+    const load = take(field, Math.min(hold, total(field) - field.reserve));
+    const extracted = t + flight + Math.ceil((60 * total(load)) / speed);
+    trip = { at: extracted + flight, load, weight: done.includes("ANALYSIS") ? 3 : 2 };
+    if (nearlyEmpty(field, field)) {
+      site.ready = extracted + Math.ceil(delay(field.rarity, fields, r.rules) / 1000);
+      site.field = undefined;
+    }
   }
   function nextShip() {
     const stage = Math.max(1, Math.min(...mines.map((m) => levels[m])));
@@ -294,7 +330,7 @@ function run(
     }
     if (priority) orderShips();
     let reserve: Price = empty();
-    while (queue.length < r.game.maxBuildQueue) {
+    while (queue.length < queueLimit) {
       const goal = policy.goals.find(
         (g) =>
           planned[g.type] < g.level &&
@@ -326,7 +362,8 @@ function run(
         break;
       }
       pay(c.cost);
-      const at = (queue[queue.length - 1]?.at ?? t) + c.seconds;
+      const seconds = constructionSeconds(c.seconds, planned.GOVERNMENT_BUILDING, r);
+      const at = (queue[queue.length - 1]?.at ?? t) + seconds;
       queue.push({ type, level: ++planned[type], at });
     }
     if (!priority) orderShips();

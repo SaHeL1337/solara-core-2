@@ -16,7 +16,7 @@ const productionTech = Object.entries(tech).flatMap(([id, node]) =>
 );
 export const affectsProduction = (id: string) => productionTech.some((t) => t.id === id);
 
-function productionEffects(owner: Owner, percent: number) {
+export function productionEffects(owner: Owner, percent: number) {
   const effects: Effect[] = [];
   if (owner.playerClass === "Harvester") effects.push({ label: "Harvester class", percent });
   for (const { id, label, percent, classes } of productionTech) {

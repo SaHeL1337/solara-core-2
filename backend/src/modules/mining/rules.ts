@@ -7,14 +7,32 @@ export const minute = 60000;
 export const recoveryMs = 20000;
 export const tiers = ["Common", "Uncommon", "Rare", "Epic", "Legendary", "Regional"];
 export const compositions = ["Metallic", "Crystalline", "Radioactive", "Mixed", "Ancient"];
+// Five independent opportunities per wild system. The live map uses a stable
+// star seed so restarting or polling more often cannot create more deposits.
+export function wildSlots(random: () => number, chance: number) {
+  let count = 0;
+  for (let i = 0; i < 5; i++) if (random() * 100 < chance) count++;
+  return count;
+}
 export function deposit(random = Math.random, belt = false, rules = defaults) {
   const roll = random() * 100;
-  const rarity = belt ? 5 : roll < 60 ? 0 : roll < 85 ? 1 : roll < 95 ? 2 : roll < 99 ? 3 : 4;
+  const odds = rules.rareScale / 100;
+  const rarity = belt
+    ? 5
+    : roll < 100 - 40 * odds
+      ? 0
+      : roll < 100 - 15 * odds
+        ? 1
+        : roll < 100 - 5 * odds
+          ? 2
+          : roll < 100 - odds
+            ? 3
+            : 4;
   const kind = belt ? 4 : Math.floor(random() * (rarity >= 2 ? 5 : 4));
   const composition = compositions[kind];
   const size =
     (rules.fieldMinimum + Math.floor(random() * rules.fieldSpread)) *
-    [1, 2, 4, 8, 20, 180][rarity] *
+    [1, 2, 4, 8, 20, rules.beltSize][rarity] *
     (kind === 4 && !belt ? 2 : 1);
   const weights = materials.map((_, i) => (i === kind ? 7 : kind >= 3 ? 3 : 1) + random() * 2);
   const [titanium, silicate, isotope] = split(size, weights);
@@ -32,26 +50,31 @@ export function deposit(random = Math.random, belt = false, rules = defaults) {
 export function idleExpiry(now: Date, random = Math.random) {
   return new Date(+now + (30 + random() * 30) * minute);
 }
-export function nearlyEmpty(field: { rarity: number; initial: number; reserve: number }, stock: Ore) {
+export function nearlyEmpty(
+  field: { rarity: number; initial: number; reserve: number },
+  stock: Ore,
+) {
   return (
     field.rarity < 5 &&
     total(stock) - field.reserve < Math.min(2500, (field.initial - field.reserve) * 0.05)
   );
 }
-export function delay(grade: number, random = Math.random) {
+export function delay(grade: number, random = Math.random, rules = defaults) {
+  if (grade === 5) return rules.beltRest * minute;
   const [min, max] = [
     [5, 10],
     [10, 20],
     [20, 40],
     [60, 120],
     [90, 150],
-    [480, 480],
   ][grade];
-  return Math.round((min + random() * (max - min)) * minute);
+  return Math.round((min + random() * (max - min)) * minute * rules.respawnScale);
 }
 export function equipment(tech: string[], playerClass?: string | null, balance = live) {
   const { ships, rules } = balance;
-  const speed = (tech.includes("EXCAVATION") ? rules.excavation : 1) * (playerClass === "Harvester" ? rules.harvesterMining : 1);
+  const speed =
+    (tech.includes("EXCAVATION") ? rules.excavation : 1) *
+    (playerClass === "Harvester" ? rules.harvesterMining : 1);
   const capacity = tech.includes("COMPRESSION") ? rules.compression : 1;
   return {
     MINER: {
@@ -66,7 +89,13 @@ export function equipment(tech: string[], playerClass?: string | null, balance =
     },
   };
 }
-export function discovery(progress: number, ore: number, weight: number, random = Math.random, threshold = defaults.discoveryThreshold) {
+export function discovery(
+  progress: number,
+  ore: number,
+  weight: number,
+  random = Math.random,
+  threshold = defaults.discoveryThreshold,
+) {
   // Fixed thresholds shared across all of a commander's fleets prevent extra rolls from splitting.
   let points = progress + ore * weight,
     flux = 0;

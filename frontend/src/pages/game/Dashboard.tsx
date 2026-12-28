@@ -1,7 +1,8 @@
+import { TradeActivity } from "./freight/Activity";
+import { useQueueFinish } from "./useQueueFinish";
 import { DefenseAlerts, useDefense } from "@/components/game/DefenseAlerts";
 import { orderProgress } from "@/lib/shipProduction";
 import { useProduction } from "./useProduction";
-import { duration } from "./Mining";
 import { type ActiveConquest, conquestRole, outcome, timeLeft } from "./conquest";
 import "./conquest.css";
 import { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef } from "react";
@@ -9,7 +10,7 @@ import { Link } from "react-router-dom";
 import api from "@/lib/api";
 import { buildingArt } from "@/lib/buildingArt";
 import { useGame, type Planet } from "@/context/GameContext";
-import { formatNumber, formatTime } from "@/lib/utils";
+import { duration, formatNumber, formatTime } from "@/lib/utils";
 import {
   ChevronRight,
   ChevronDown,
@@ -139,6 +140,8 @@ export default function Dashboard() {
       console.error("Failed to fetch activity data", err);
     }
   }, [selectedPlanet?.id]);
+
+  useQueueFinish(fetchActivityData, buildingQueue[0]?.finishedAt, techQueue[0]?.finishedAt);
 
   useEffect(() => {
     fetchDashboardData();
@@ -287,12 +290,10 @@ export default function Dashboard() {
               linkTo="/shipyard"
               type="ship"
             />
-            {!!planet?.shipments && (
-              <Link className="flex items-center justify-between border-t border-border px-5 py-3 text-primary" to="/trading?tab=transport">
-                {planet.shipments} active shipment{planet.shipments === 1 ? "" : "s"} <ArrowRight size={16} />
-              </Link>
-            )}
           </section>
+          {planet?.trading && planet.trading.total > 0 && (
+            <TradeActivity key={planet.id} activity={planet.trading} now={now}/>
+          )}
           <section className="module scroll-mt-24" id="fleet-activity">
             <h2>
               Fleet activity{" "}
@@ -444,7 +445,7 @@ function ProductionPanel({ planet, now }: { planet: Planet; now: number }) {
         const rate = planet.production[key];
         const detail = planet.productionBreakdown?.[key];
         const expanded = key === open;
-        const full = planet[key] + rate * elapsedHours >= planet.storageCapacity;
+        const full = planet[key] + rate * elapsedHours >= planet.storageCapacity - (planet.marketRoom?.[key] ?? 0);
         return (
           <div className="production-row" key={key}>
             <button

@@ -7,6 +7,41 @@ datasource db {
   provider = "postgresql"
 }
 
+// Settlement history must outlive a conquest or a recycled starter planet.
+model MarketOffer {
+  id String @id @default(uuid())
+  requestId String
+  makerId String
+  makerName String
+  sourceId String
+  sourceName String
+  give String
+  giveAmount Int
+  want String
+  wantAmount Int
+  maxSeconds Int
+  createdAt DateTime @default(now())
+  phase String @default("OPEN")
+  takerId String?
+  takerName String?
+  targetId String?
+  targetName String?
+  acceptedAt DateTime?
+  arrivesAt DateTime?
+  sourceReturn DateTime?
+  targetReturn DateTime?
+  reason String?
+
+  @@unique([makerId, requestId])
+  @@index([phase, arrivesAt])
+  @@index([sourceId, phase])
+  @@index([targetId, phase])
+  @@index([makerId, createdAt])
+  @@index([takerId, acceptedAt])
+  @@index([sourceReturn])
+  @@index([targetReturn])
+}
+
 model Freight {
   id String @id @default(uuid())
   userId String
@@ -139,6 +174,7 @@ enum PlanetType {
 }
 
 model Planet {
+  marketRoom Json @default("{}")
   freightRole String @default("off")
   freightGroup String?
   freightStatus String?

@@ -18,7 +18,7 @@ The daily total includes [exchanges](trading.md) when placed, [mineral discoveri
 
 Open **Galaxy → Highscores** to compare active commanders. Use **Empire** for current holdings and **Today** for activity since midnight UTC. Choose a column heading or use the ranking menu on mobile. **Find me** jumps to your row. Searching keeps the original galaxy ranks.
 
-**All points** adds buildings, units and research. Every 100 titanium, silicate or isotope in standard build costs is worth one point. Add the resources together, then round down once per category. Each Flux of completed research is worth ten points. For example, ten Miners are worth 70 points and Basic Production is worth 500.
+**All points** adds buildings, units and research. Buildings and ships earn one point for every 1,000 materials in their standard costs. Add titanium, silicate and isotope together, then round down once per category. Completed research earns one point per Flux spent. For example, ten Miners cost 3,650 materials and count for 3 points. Basic Production adds 1 point.
 
 Buildings include every completed level on planets you own. Capturing a developed planet transfers its building points. Units include surviving ships at home and on missions. Sending ships out keeps your points, losing ships reduces them. Only ship types with a current shipyard price count. Unfinished orders, population, colony licenses and stored resources add no points.
 

@@ -267,11 +267,11 @@ function Curves({ data }: Pick<Props, "data">) {
                       "Silicate",
                       "Isotope",
                       "Crew",
-                      "Time",
+                      "Base time",
                       output,
                       ...(mine ? ["Time to fund"] : []),
                       "Total cost",
-                      "Total time",
+                      "Total base time",
                     ]
               ).map((k) => (
                 <th key={k}>{k}</th>

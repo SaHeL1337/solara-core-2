@@ -11,7 +11,7 @@ import { getSpaceObjectReport } from "../map/map.service";
 async function setup() {
   for (const [id, x] of [
     ["alice", 0],
-    ["bob", 100],
+    ["bob", 12],
   ] as const) {
     await prisma.user.create({ data: { id, displayName: id } });
     await prisma.spaceObject.create({
@@ -69,8 +69,8 @@ it("validates orders and allows only one simultaneous outbound scan per target",
 it("separates scan duration from flight, and preserves timestamped sections on partial and failed retries", async () => {
   await setup();
   const full = await send(30, "DEEP");
-  expect(+full.arrivalTime - +full.startTime).toBe(130000);
-  expect(+full.operateAt - +full.startTime).toBe(10000);
+  expect(+full.arrivalTime - +full.startTime).toBe(240000);
+  expect(+full.operateAt - +full.startTime).toBe(120000);
   await prisma.fleetMovement.update({
     where: { id: full.id },
     data: { operateAt: new Date(Date.now() - 1000) },
@@ -81,9 +81,12 @@ it("separates scan duration from flight, and preserves timestamped sections on p
   );
   expect(await getSpaceObjectReport("alice", "bob")).toBeNull();
   await expect(send(5)).rejects.toThrow();
+  const beforeReturn = Date.now();
   const back = await finish(full);
   expect(back.status).toBe("RETURNING");
-  expect(+back.returnArrivalTime! - +back.arrivalTime).toBeLessThan(12000);
+  // The return starts when the worker resolves the scan, even on a late tick.
+  expect(+back.returnArrivalTime!).toBeGreaterThanOrEqual(beforeReturn + 120000);
+  expect(+back.returnArrivalTime!).toBeLessThanOrEqual(Date.now() + 120000);
   const first = (await getSpaceObjectReport("alice", "bob"))!.data as any;
   expect(first).toMatchObject({
     level: 4,
@@ -142,7 +145,7 @@ it("preserves old report dates and never carries intel across changes in ownersh
 it("limits previews to recorded resistance and keeps live stocks off the map", async () => {
   await setup();
   const api = request(app);
-  const bounds = await api.get("/api/map/objects?minX=95&minY=-5&maxX=105&maxY=5").expect(200);
+  const bounds = await api.get("/api/map/objects?minX=7&minY=-5&maxX=17&maxY=5").expect(200);
   expect(bounds.body.data[0]).not.toHaveProperty("titanium");
   await api.get("/api/map/objects/bob/resources").expect(404);
   const url = "/api/map/objects/bob/report?mode=STANDARD&count=10";
@@ -175,7 +178,7 @@ it("reveals a detected origin only on identification and predicts the return of 
   const report = (await getSpaceObjectReport("alice", "bob"))!.data as any;
   expect(report.shipsAway[0]).toMatchObject({
     targetName: "alice",
-    returnAt: new Date(+other.arrivalTime + 10000).toISOString(),
+    returnAt: new Date(+other.arrivalTime + 120000).toISOString(),
   });
   expect(report.shipsOnPlanet[0].count).toBe(97);
 });

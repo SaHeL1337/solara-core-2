@@ -8,7 +8,7 @@ export function curves(r: Rules) {
   const warnings: string[] = [];
   const start = r.game.newPlayerSetup;
   const levels: Record<string, number> = start.buildings;
-  const storage = (level: number) => storageCapacity(level, r.buildings);
+  const storage = (level: number) => storageCapacity(level, r);
   const maxStorage = storage(r.buildings.STORAGE.maxLevel);
   const maxCrew =
     r.rules.startingCapacity +

@@ -3,6 +3,7 @@ import { spec } from "../rifts/rules";
 const rules = gameConfig.conquest;
 export const interval = rules.conquestTickIntervalMinutes;
 export const minimum = rules.minimumPopulationForConquest;
+export const siegeDamage = (level: number) => 10 * level;
 type Unit = { type: string; count: number };
 export function holdingPopulation(fleets: { ships: Unit[] }[]) {
   return fleets.reduce(

@@ -1,8 +1,11 @@
+import { CargoSummary } from "./freight/CargoSummary";
+import { useCargoRefresh } from "./freight/Activity";
+import { Market } from "./freight/Market";
 import { Transport } from "./freight/Transport";
 import WikiLink from "@/wiki/WikiLink";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Minus, Plus, ChevronRight, Truck } from "lucide-react";
+import { Minus, Plus, ChevronRight, Truck, ArrowRightLeft } from "lucide-react";
 import { toast } from "sonner";
 import { useGame } from "@/context/GameContext";
 import { formatNumber, formatTime } from "@/lib/utils";
@@ -38,28 +41,37 @@ const materials = [
 ] as const;
 
 export default function Trading() {
-  const transport = new URLSearchParams(useLocation().search).get("tab") === "transport";
-  const { user } = useGame();
+  const tab = new URLSearchParams(useLocation().search).get("tab");
+  const transport = tab === "transport",
+    market = tab === "market";
+  const { user, selectedPlanet } = useGame();
   const goal = useLocation().state?.research;
   return (
-    <div className={transport ? "command freight" : "command exchange"}>
+    <div className={transport || market ? "command freight" : "command freight exchange"}>
       <header className="page-title">
         <h1 className="flex items-center gap-2">
-          Trading <WikiLink topic="trading" section={transport ? "transport" : undefined} />
+          Trading{" "}
+          <WikiLink
+            topic="trading"
+            section={transport ? "transport" : market ? "market" : undefined}
+          />
         </h1>
         <Link to="/techtree" state={{ reviewNodeId: goal?.id }}>
           <FluxIcon /> {formatNumber(user?.flux ?? 0)} Flux · Research <ChevronRight />
         </Link>
       </header>
       <nav className="fr-nav" aria-label="Trading">
-        <Link to="/trading" aria-current={!transport ? "page" : undefined}>
+        <Link to="/trading" aria-current={!market && !transport ? "page" : undefined}>
           <FluxIcon /> Flux exchange
+        </Link>
+        <Link to="/trading?tab=market" aria-current={market ? "page" : undefined}>
+          <ArrowRightLeft /> Market
         </Link>
         <Link to="/trading?tab=transport" aria-current={transport ? "page" : undefined}>
           <Truck /> Transport
         </Link>
       </nav>
-      {transport ? <Transport /> : <ExchangePanel />}
+      {transport ? <Transport /> : market ? <Market /> : <ExchangePanel key={selectedPlanet?.id} />}
     </div>
   );
 }
@@ -69,6 +81,7 @@ function ExchangePanel() {
   const goal: { id: string; name: string; cost: number } | undefined =
     useLocation().state?.research;
   const planetId = selectedPlanet?.id;
+  useCargoRefresh(selectedPlanet?.trading);
   const [state, setState] = useState<Exchange>();
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -150,6 +163,17 @@ function ExchangePanel() {
   const setAmount = (n: number) => setChoice(Math.max(0, Math.min(max, Math.floor(n))));
   return (
     <>
+      {selectedPlanet.trading && (
+        <CargoSummary
+          hub={{
+            ...selectedPlanet.trading,
+            fastFreight: user.researchedNodes.some((t) => t.nodeId === "FAST_FREIGHT"),
+            siege: selectedPlanet.conquest?.isActive,
+          }}
+          name={selectedPlanet.name}
+          now={now}
+        />
+      )}
       {goal && (
         <div className="well exchange-goal">
           <div>
@@ -175,166 +199,158 @@ function ExchangePanel() {
         </button>
       )}
       <section className="well deal">
-        <header>
-          <img src="/buildings/trading_hub.webp" alt="" />
-          <div>
-            <h2>{state.name}</h2>
-            <small>Spend local resources. Use Flux across your empire for research.</small>
-          </div>
-        </header>
         {!state.tradingHubLevel ? (
-          <>
-            <p>Build a Trading Hub here to exchange resources for Flux.</p>
-            <Link className="control primary" to="/buildings">
-              Open buildings
-            </Link>
-          </>
+          <p>Build a Trading Hub here to exchange resources for Flux.</p>
         ) : (
           <>
-            <div className="hub-limit">
-              <div>
-                <span>Hub level {state.tradingHubLevel}</span>
-                <strong>
-                  {state.availableCapacity} / {state.totalCapacity} Flux capacity free
-                </strong>
-              </div>
-              <progress
-                aria-label="Available hub capacity"
-                max={state.totalCapacity}
-                value={state.availableCapacity}
-              />
-              <small>
-                {next
-                  ? seconds > 0
-                    ? next.fluxGained +
-                      " Flux of capacity returns in " +
-                      formatTime(seconds).slice(3)
-                    : "Updating capacity…"
-                  : "Flux is instant. Capacity returns after " +
-                    state.tradeDurationSeconds / 60 +
-                    " minutes."}
-              </small>
-            </div>
-            <div className="quote">
-              <label htmlFor="flux">Receive Flux</label>
-              <small>{max ? "Up to " + formatNumber(max) + " now" : "None available"}</small>
-              <div>
-                <button
-                  className="control"
-                  aria-label="Decrease Flux"
-                  disabled={!amount}
-                  onClick={() => setAmount(amount - 1)}
-                >
-                  <Minus />
-                </button>
-                <input
-                  id="flux"
-                  type="number"
-                  inputMode="numeric"
-                  min="0"
-                  max={max}
-                  disabled={!max}
-                  value={amount || ""}
-                  placeholder="0"
-                  onChange={(e) => setAmount(+e.target.value)}
+            <div className="exchange-controls">
+              <div className="hub-limit">
+                <div>
+                  <h2>Flux exchange</h2>
+                  <strong>
+                    {state.availableCapacity} / {state.totalCapacity} Flux slots free
+                  </strong>
+                </div>
+                <progress
+                  aria-label="Available Flux slots"
+                  max={state.totalCapacity}
+                  value={state.availableCapacity}
                 />
-                <button
-                  className="control"
-                  aria-label="Increase Flux"
-                  disabled={amount >= max}
-                  onClick={() => setAmount(amount + 1)}
-                >
-                  <Plus />
-                </button>
-                <input
-                  type="range"
-                  min="0"
-                  max={max}
-                  value={Math.min(max, amount)}
-                  disabled={!max}
-                  aria-label="Flux slider"
-                  onChange={(e) => setAmount(+e.target.value)}
-                />
-                <button className="control" disabled={!max} onClick={() => setAmount(max)}>
-                  Max
-                </button>
+                <small>
+                  {next
+                    ? seconds > 0
+                      ? next.fluxGained + " Flux slots return in " + formatTime(seconds).slice(3)
+                      : "Updating capacity…"
+                    : "Exchange instantly. Slots refill after " +
+                      state.tradeDurationSeconds / 60 +
+                      " minutes."}
+                </small>
               </div>
+              <div className="quote">
+                <label htmlFor="flux">Receive Flux</label>
+                <small>{max ? "Up to " + formatNumber(max) + " now" : "None available"}</small>
+                <div>
+                  <button
+                    className="control"
+                    aria-label="Decrease Flux"
+                    disabled={!amount}
+                    onClick={() => setAmount(amount - 1)}
+                  >
+                    <Minus />
+                  </button>
+                  <input
+                    id="flux"
+                    type="number"
+                    inputMode="numeric"
+                    min="0"
+                    max={max}
+                    disabled={!max}
+                    value={amount || ""}
+                    placeholder="0"
+                    onChange={(e) => setAmount(+e.target.value)}
+                  />
+                  <button
+                    className="control"
+                    aria-label="Increase Flux"
+                    disabled={amount >= max}
+                    onClick={() => setAmount(amount + 1)}
+                  >
+                    <Plus />
+                  </button>
+                  <input
+                    type="range"
+                    min="0"
+                    max={max}
+                    value={Math.min(max, amount)}
+                    disabled={!max}
+                    aria-label="Flux slider"
+                    onChange={(e) => setAmount(+e.target.value)}
+                  />
+                  <button className="control" disabled={!max} onClick={() => setAmount(max)}>
+                    Max
+                  </button>
+                </div>
+              </div>
+              {max >= 10 && (
+                <div className="flux-presets" aria-label="Quick amounts">
+                  {[1, 5, 10, 25]
+                    .filter((value) => value < max)
+                    .map((value) => (
+                      <button
+                        key={value}
+                        className="control"
+                        aria-pressed={amount === value}
+                        onClick={() => setAmount(value)}
+                      >
+                        {value}
+                      </button>
+                    ))}
+                </div>
+              )}
             </div>
-            {max >= 10 && (
-              <div className="flux-presets" aria-label="Quick amounts">
-                {[1, 5, 10, 25]
-                  .filter((value) => value < max)
-                  .map((value) => (
-                    <button
-                      key={value}
-                      className="control"
-                      aria-pressed={amount === value}
-                      onClick={() => setAmount(value)}
-                    >
-                      {value}
-                    </button>
-                  ))}
-              </div>
-            )}
-            <table>
-              <thead>
-                <tr>
-                  <th>Resource</th>
-                  <th>Per Flux</th>
-                  <th>Spend</th>
-                  <th>Left</th>
-                </tr>
-              </thead>
-              <tbody>
-                {materials.map(([key, Icon]) => {
-                  const spent = rate[key] * amount;
-                  return (
-                    <tr key={key} className={key}>
-                      <td>
-                        <span>
-                          <Icon />
-                          {key}
-                        </span>
-                      </td>
-                      <td>{formatNumber(rate[key])}</td>
-                      <td>{formatNumber(spent)}</td>
-                      <td className={stock[key] < spent ? "warn" : ""}>
-                        {formatNumber(stock[key] - spent)}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            {max > 0 && max < state.availableCapacity && (
-              <small>
-                Limited by {limiting.join(", ")} on {state.name}.
-              </small>
-            )}
-            {!max && missing.length > 0 && (
-              <small className="warn">
-                For 1 Flux you still need{" "}
-                {missing
-                  .map(([key]) => formatNumber(rate[key] - stock[key]) + " " + key)
-                  .join(", ")}
-                .
-              </small>
-            )}
-            {amount > max && (
-              <small className="warn">The available amount changed. Choose up to {max} Flux.</small>
-            )}
-            <button
-              className="control primary"
-              disabled={!amount || amount > max || busy || failed}
-              onClick={() => submit([{ planetId: state.planetId, fluxAmount: amount }])}
-            >
-              <FluxIcon />
-              {amount
-                ? "Exchange for " + formatNumber(amount) + " Flux"
-                : !state.availableCapacity
-                  ? "Capacity recovering"
-                  : "Exchange for Flux"}
-            </button>
+            <div className="exchange-cost">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Resource</th>
+                    <th>Per Flux</th>
+                    <th>Spend</th>
+                    <th>Left</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {materials.map(([key, Icon]) => {
+                    const spent = rate[key] * amount;
+                    return (
+                      <tr key={key} className={key}>
+                        <td>
+                          <span>
+                            <Icon />
+                            {key}
+                          </span>
+                        </td>
+                        <td>{formatNumber(rate[key])}</td>
+                        <td>{formatNumber(spent)}</td>
+                        <td className={stock[key] < spent ? "warn" : ""}>
+                          {formatNumber(stock[key] - spent)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {max > 0 && max < state.availableCapacity && (
+                <small>
+                  Limited by {limiting.join(", ")} on {state.name}.
+                </small>
+              )}
+              {!max && missing.length > 0 && (
+                <small className="warn">
+                  For 1 Flux you still need{" "}
+                  {missing
+                    .map(([key]) => formatNumber(rate[key] - stock[key]) + " " + key)
+                    .join(", ")}
+                  .
+                </small>
+              )}
+              {amount > max && (
+                <small className="warn">
+                  The available amount changed. Choose up to {max} Flux.
+                </small>
+              )}
+              <button
+                className="control primary"
+                disabled={!amount || amount > max || busy || failed}
+                onClick={() => submit([{ planetId: state.planetId, fluxAmount: amount }])}
+              >
+                <FluxIcon />
+                {amount
+                  ? "Exchange for " + formatNumber(amount) + " Flux"
+                  : !state.availableCapacity
+                    ? "Capacity recovering"
+                    : "Exchange for Flux"}
+              </button>
+            </div>
           </>
         )}
       </section>

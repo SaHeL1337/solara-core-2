@@ -6,7 +6,7 @@ Scanner Probes gather intelligence abroad and defend their home planet while sta
 
 Select another planet on the [map](map.md) and choose Scan. You can change the probe count or use Max. Quick takes 15 seconds at normal strength, Standard takes 45 seconds at double strength and Deep takes 120 seconds at triple strength.
 
-Probes travel 10 light years per second. Travel time rounds up and comes on top of the scan time. The report arrives after scanning finishes. Surviving probes only need travel time to return. You can start another scan of the same planet once the report arrives.
+Probes take 10 seconds per light year. At 12 light years, the outbound flight takes 2 minutes. A Standard report arrives after 2 minutes 45 seconds. Surviving probes take another 2 minutes to return. You can start another scan of the same planet once the report arrives.
 
 ## Intelligence levels
 

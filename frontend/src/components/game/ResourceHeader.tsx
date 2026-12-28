@@ -72,18 +72,18 @@ export default function ResourceHeader() {
       lastTick = now;
 
       setVisualResources((prev) => {
-        const capacity = selectedPlanet.storageCapacity || 10000;
+        const capacity = selectedPlanet.storageCapacity;
         return {
           titanium: Math.min(
-            capacity,
+            Math.max(prev.titanium, capacity - (selectedPlanet.marketRoom?.['titanium'] ?? 0)),
             prev.titanium + (selectedPlanet.production.titanium / 3600) * deltaSeconds,
           ),
           silicate: Math.min(
-            capacity,
+            Math.max(prev.silicate, capacity - (selectedPlanet.marketRoom?.['silicate'] ?? 0)),
             prev.silicate + (selectedPlanet.production.silicate / 3600) * deltaSeconds,
           ),
           isotope: Math.min(
-            capacity,
+            Math.max(prev.isotope, capacity - (selectedPlanet.marketRoom?.['isotope'] ?? 0)),
             prev.isotope + (selectedPlanet.production.isotope / 3600) * deltaSeconds,
           ),
         };
@@ -93,7 +93,7 @@ export default function ResourceHeader() {
     return () => clearInterval(interval);
   }, [selectedPlanet]);
 
-  const capacity = selectedPlanet?.storageCapacity || 10000;
+  const capacity = selectedPlanet?.storageCapacity ?? 0;
 
   const planetResources = [
     {
@@ -101,7 +101,8 @@ export default function ResourceHeader() {
       color: "text-chart-2",
       value: formatNumber(Math.floor(visualResources.titanium)),
       raw: visualResources.titanium,
-      percentage: Math.min(100, (visualResources.titanium / capacity) * 100),
+      held: selectedPlanet?.marketRoom?.titanium ?? 0,
+      percentage: Math.min(100, ((visualResources.titanium + (selectedPlanet?.marketRoom?.titanium ?? 0)) / Math.max(1, capacity)) * 100),
       productionPerHour: selectedPlanet?.production?.titanium || 0,
     },
     {
@@ -109,7 +110,8 @@ export default function ResourceHeader() {
       color: "text-chart-3",
       value: formatNumber(Math.floor(visualResources.silicate)),
       raw: visualResources.silicate,
-      percentage: Math.min(100, (visualResources.silicate / capacity) * 100),
+      held: selectedPlanet?.marketRoom?.silicate ?? 0,
+      percentage: Math.min(100, ((visualResources.silicate + (selectedPlanet?.marketRoom?.silicate ?? 0)) / Math.max(1, capacity)) * 100),
       productionPerHour: selectedPlanet?.production?.silicate || 0,
     },
     {
@@ -117,7 +119,8 @@ export default function ResourceHeader() {
       color: "text-chart-4",
       value: formatNumber(Math.floor(visualResources.isotope)),
       raw: visualResources.isotope,
-      percentage: Math.min(100, (visualResources.isotope / capacity) * 100),
+      held: selectedPlanet?.marketRoom?.isotope ?? 0,
+      percentage: Math.min(100, ((visualResources.isotope + (selectedPlanet?.marketRoom?.isotope ?? 0)) / Math.max(1, capacity)) * 100),
       productionPerHour: selectedPlanet?.production?.isotope || 0,
     },
   ];
@@ -192,9 +195,10 @@ export default function ResourceHeader() {
                   {r.name}
                 </strong>
                 <span>
-                  {r.value} / {formatNumber(capacity)}
+                  {r.value} / {formatNumber(capacity - r.held)}
                 </span>
               </div>
+              {r.held>0 && <Link className="text-primary text-sm" to="/trading?tab=market" onClick={()=>dialog.current?.close()}>{formatNumber(r.held)} reserved for market trades →</Link>}
               <div className="bg-secondary h-1 my-2">
                 <div
                   className={r.percentage >= 98 ? "bg-red-400 h-full" : "bg-primary h-full"}
@@ -203,10 +207,10 @@ export default function ResourceHeader() {
               </div>
               <div className="flex justify-between flex-wrap text-sm text-muted-foreground">
                 <span>+{formatNumber(r.productionPerHour)}/h</span>
-                {r.raw >= capacity
+                {r.raw + r.held >= capacity
                   ? "Storage full"
                   : r.productionPerHour > 0 &&
-                    "Full in " + formatTime(((capacity - r.raw) * 3600) / r.productionPerHour)}
+                    "Full in " + formatTime(((capacity - r.held - r.raw) * 3600) / r.productionPerHour)}
               </div>
             </div>
           ))}

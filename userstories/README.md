@@ -1,6 +1,6 @@
 # Early game, logistics and colony development
 
-The [first freight draft](01-freight.md) is playable. The other stories are proposals for future development. The in-game wiki describes the live game. All numbers below are starting values for playtests.
+The [first freight draft](01-freight.md) and [player market](07-player-trade.md) are playable. The other stories are proposals for future development. The in-game wiki describes the live game. All numbers below are starting values for playtests.
 
 A commander with one planet should have a reason to look around the map, use a small fleet and make an interesting decision. Someone who logs out overnight should miss an opportunity without taking a penalty. A commander with 500 planets should be able to set a policy once.
 
@@ -14,7 +14,7 @@ A commander with one planet should have a reason to look around the map, use a s
 | 4 | [Pirate outposts](04-pirates.md) | Scout and raid a temporary defended target | Temporary map sites and existing combat |
 | 5 | [Public wreckage](05-wreckage.md) | Anyone can race to salvage a randomly placed post-battle wreck | Temporary sites, combat losses and shared mining |
 | 6 | [Regional events](06-events.md) | A passing meteor shower changes what is worth doing nearby | Temporary sites and asteroid mining |
-| 7 | [Player trade](07-player-trade.md) | Deliver a priced shipment to another player using Flux | Freight and reliable contract settlement |
+| 7 | [Player market](07-player-trade.md) | Post a standing offer and swap resources with a neighbour in one click, with Flux optional | Trading Hub freight, cargo reservations and simultaneous settlement |
 
 Freight and signals can be developed independently. Start with one delivery contract and one signal type before expanding either catalog. Automatic balancing, pirate patrols and additional event types can ship separately.
 

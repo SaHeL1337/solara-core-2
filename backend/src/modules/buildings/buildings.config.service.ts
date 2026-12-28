@@ -1,4 +1,4 @@
-import { rules, buildings as availableBuildings } from "../../config/balance";
+import { live, buildings as availableBuildings } from "../../config/balance";
 
 export interface BuildingCostInfo {
   titanium: number;
@@ -19,6 +19,7 @@ export interface CalculatedBuildingInfo {
   production: number;
   productionIncrease: number;
   buildTimeInSeconds: number;
+  baseSeconds?: number;
   requiredTech?: string[];
   missingTech?: string[];
 }
@@ -39,10 +40,10 @@ export const evaluateFormula = (
   }
 };
 
-export const baseStorage = rules.baseStorage;
+export const baseStorage = live.rules.baseStorage;
 
-export function storageCapacity(level: number, catalog = availableBuildings) {
-  return baseStorage + evaluateFormula(catalog.STORAGE.production, level);
+export function storageCapacity(level: number, balance = live) {
+  return balance.rules.baseStorage + evaluateFormula(balance.buildings.STORAGE.production, level);
 }
 
 export const getBuildingConfig = (
@@ -56,6 +57,7 @@ export const getBuildingConfig = (
     throw new Error(`Building type ${buildingType} not found`);
   }
 
+  const output = (level: number) => level > 0 ? evaluateFormula(config.production || 0, level) : 0;
   return {
     type: buildingType,
     name: config.name,
@@ -78,10 +80,8 @@ export const getBuildingConfig = (
         : 0,
     },
     maxLevel: config.maxLevel,
-    production: evaluateFormula(config.production || 0, currentLevel),
-    productionIncrease:
-      evaluateFormula(config.production || 0, targetLevel) -
-      evaluateFormula(config.production || 0, targetLevel - 1),
+    production: output(currentLevel),
+    productionIncrease: output(targetLevel) - output(targetLevel - 1),
     buildTimeInSeconds: config.buildTimeInSeconds
       ? evaluateFormula(config.buildTimeInSeconds, targetLevel)
       : Math.max(60 * targetLevel, 60),
@@ -89,19 +89,46 @@ export const getBuildingConfig = (
   };
 };
 
+// Use tenths of a percent so rounding to whole seconds is consistent.
+export function governmentDiscount(level: number, balance = live) {
+  const max = balance.buildings.GOVERNMENT_BUILDING.maxLevel;
+  return Math.round(Math.max(0, Math.min(max, level)) * balance.rules.governmentPercent * 10) / 10;
+}
+
+export function constructionSeconds(baseSeconds: number, government: number, balance = live) {
+  const remaining = 1000 - Math.round(governmentDiscount(government, balance) * 10);
+  return Math.max(1, Math.ceil((baseSeconds * remaining) / 1000));
+}
+
+// Orders run in sequence. An earlier Government upgrade is complete when this
+// one starts, while the level being purchased cannot discount itself.
+export function constructionQuote(type: string, current: number, target: number, government: number) {
+  const config = getBuildingConfig(type, current, target);
+  return {
+    ...config,
+    baseSeconds: config.buildTimeInSeconds,
+    buildTimeInSeconds: constructionSeconds(config.buildTimeInSeconds, government),
+  };
+}
+
+export function plannedGovernment(levels: Record<string, number>, queued: Record<string, number>) {
+  return (levels.GOVERNMENT_BUILDING ?? 0) + (queued.GOVERNMENT_BUILDING ?? 0);
+}
+
 export const getCalcAvailableBuildings = (
   currentLevelsMap: Record<string, number>,
   inQueueCountMap: Record<string, number>,
   researchedNodes: string[] = [],
 ): Record<string, CalculatedBuildingInfo> => {
   const buildingsMap: Record<string, CalculatedBuildingInfo> = {};
+  const government = plannedGovernment(currentLevelsMap, inQueueCountMap);
 
   for (const type of Object.keys(availableBuildings)) {
     const currentLevel = currentLevelsMap[type] || 0;
     const itemsInQueue = inQueueCountMap[type] || 0;
     const targetLevel = currentLevel + itemsInQueue + 1;
 
-    const configInfo = getBuildingConfig(type, currentLevel, targetLevel);
+    const configInfo = constructionQuote(type, currentLevel, targetLevel, government);
     const missingTech = configInfo.requiredTech?.filter(t => !researchedNodes.includes(t)) || [];
 
     buildingsMap[type] = {

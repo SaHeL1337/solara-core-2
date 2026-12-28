@@ -4,7 +4,15 @@ The active planet supplies the ships and sets the origin. Ships on a mission are
 
 ## Travel time
 
-Distance is the straight line between coordinates. Divide it by the slowest ship’s speed and round up to the next whole second. A destination 3 units east and 4 north is 5 light years away. At 2 light years per second, the outbound trip takes 3 seconds.
+The slowest ship sets the fleet’s speed. A Fighter takes 8 minutes to fly 12 light years. Send it with a Colony Ship and both take 15 minutes. Double the distance and the flight takes twice as long. Travel uses the straight line between coordinates and rounds up to whole seconds.
+
+**One-way times for 12 light years**
+
+- Scanner Probe takes 2 minutes, plus [scan time](scanning.md#scan-modes).
+- Deep Space Excavator takes 3m 12s and Miner takes 4 minutes, plus [mining time](mining.md#cargo).
+- Battleship takes 6m 24s and Fighter takes 8 minutes.
+- Sentinel takes 10 minutes, Bulwark takes 12 and Dreadnought takes 14.
+- Colony Ship takes 15 minutes.
 
 ## Mission types
 

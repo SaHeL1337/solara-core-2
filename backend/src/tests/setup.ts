@@ -5,6 +5,7 @@ import { beforeAll, beforeEach } from "vitest";
 const resetDb = async () => {
   const transactions = [
     prisma.balanceRevision.deleteMany(),
+    prisma.marketOffer.deleteMany(),
     prisma.freight.deleteMany(),
     prisma.riftRaid.deleteMany(),
     prisma.riftContribution.deleteMany(),

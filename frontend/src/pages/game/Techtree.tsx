@@ -1,6 +1,7 @@
+import { useQueueFinish } from "./useQueueFinish";
 import WikiLink from "@/wiki/WikiLink";
 import { Link, useLocation } from "react-router-dom";
-import { useLayoutEffect, useState, useEffect, useRef } from "react";
+import { useCallback, useLayoutEffect, useState, useEffect, useRef } from "react";
 import api from "@/lib/api";
 import { useGame } from "@/context/GameContext";
 import { formatTime, formatNumber } from "@/lib/utils";
@@ -50,9 +51,8 @@ export default function Techtree() {
   }, [selectedNodeId, nodes]);
 
   const [now, setNow] = useState(Date.now());
-  const lastFetchTriggerRef = useRef<number>(0);
 
-  const fetchTechtree = async () => {
+  const fetchTechtree = useCallback(async () => {
     try {
       const { data } = await api.get("/techtree");
       setNodes(data.nodes);
@@ -65,11 +65,11 @@ export default function Techtree() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchTechtree();
-  }, []);
+  }, [fetchTechtree]);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -78,21 +78,7 @@ export default function Techtree() {
     return () => clearInterval(interval);
   }, []);
 
-  useEffect(() => {
-    if (queue.length > 0 && queue[0].startedAt) {
-      const q = queue[0];
-      const start = new Date(q.startedAt).getTime();
-      const elapsedSec = Math.floor((now - start) / 1000);
-
-      if (elapsedSec === q.durationSec || (elapsedSec > q.durationSec && elapsedSec % 5 === 0)) {
-        if (lastFetchTriggerRef.current !== elapsedSec) {
-          lastFetchTriggerRef.current = elapsedSec;
-          fetchTechtree();
-          refreshUser();
-        }
-      }
-    }
-  }, [now, queue, refreshUser]);
+  useQueueFinish(fetchTechtree, queue[0]?.finishedAt);
 
   const handleResearch = async (nodeId: string) => {
     if (pending) return;
@@ -200,10 +186,14 @@ export default function Techtree() {
   }
   const selected = selectedNodeId && nodes[selectedNodeId];
   const art: Record<string, string> = {
+    QUEUE_1: "buildings/stages/government_building-1",
+    QUEUE_2: "buildings/stages/government_building-2",
+    QUEUE_3: "buildings/stages/government_building-3",
     PLANNING: "buildings/government_building",
     AUTO_BUILD: "buildings/storage",
     AUTO_SHIPS: "buildings/shipyard",
     REGIONAL: "buildings/trading_hub",
+    FAST_FREIGHT: "ships/miner",
     AUTO_FREIGHT: "buildings/trading_hub",
     LOGISTICS: "ships/battleship",
     EXCAVATION: "ships/miner",

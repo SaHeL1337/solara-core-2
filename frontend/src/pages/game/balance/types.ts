@@ -23,7 +23,7 @@ export type Library = {
     group: string;
     min: number;
     max: number;
-    step: number;
+    step: number | "any";
     value: number;
   }[];
 };

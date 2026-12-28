@@ -18,6 +18,9 @@ export const listAllUsers = async () => {
 
   return users.map((u) => ({
     id: u.id,
+    displayName: u.displayName,
+    isNpc: u.isNpc,
+    startedAt: u.riftJoinedAt,
     flux: u.flux,
     planetCount: u._count.planets,
     lastUpdate: u.lastUpdate,

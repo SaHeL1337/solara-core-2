@@ -1,40 +1,94 @@
-# 07 · Player trade through the Trading Hub
+# 07 · Player market
 
-**As a player short of one material, I want to buy a shipment from a nearby commander for a clearly quoted amount of Flux.**
+**First draft implemented.** See the [market guide](../frontend/src/wiki/articles/trading.md#market). As a commander with surplus titanium, I want to offer it for silicate, isotope or Flux and let a neighbour accept while I am offline. As a buyer, I want to see the exact exchange and arrival time for my selected planet before committing.
 
-## Keep the first market small
+## One offer, one click
 
-Use **Trading → Market** with material, amount, travel time and price filters. Start with one fixed lot of one material for a whole number of Flux. No partial fills, bidding, unsolicited gifts, offline negotiations or anonymous orders against an unlimited central stockpile. Keep the direct Flux exchange available.
+Open **Trading → Market** on a planet with a Trading Hub. The player chooses **I give**, **I want** and **Max delivery time**. Each side is a positive whole amount of one different good. Default to two materials. Either side can be Flux. Use the same board for supply and demand.
 
-A seller offers 20,000 silicate for 9 Flux from a named planet. A buyer selects a receiving planet and sees the total cost, time to delivery and room remaining. On confirmation, the seller's hub dispatches the goods. The buyer needs no hub or fleet to receive them. Both see a receipt and can follow the same shipment.
+> **Mira offers 1,000 titanium for 900 silicate**
+>
+> You send 900 silicate · You receive 1,000 titanium
+>
+> Delivery in 3m 30s · Your cargo space returns in 7m
+>
+> **Send 900 silicate**
 
-## Listing and purchase
+This example uses planets 12 light years apart. One click accepts the entire lot and dispatches both convoys. A listing stays open until filled once, withdrawn or invalidated. No expiry timer, auto-renewal, partial fills, bidding, private deals or long-term contracts.
 
-- A seller chooses a source, lot size, price and expiry. Show the hub capacity required and the minimum time it will be occupied. A listing is an offer only. It never removes materials from the planet or protects them from raids.
-- Reserve nothing until purchase. Show at most one open listing per source and material initially. Hide unavailable offers. Show the seller why a listing is paused, with actions to edit or withdraw it.
-- Publish only the seller's public name, origin, lot and terms. Never expose full stock, other convoys or the buyer's balance. Explain the origin disclosure before listing.
-- On acceptance, lock and recheck the listing, ownership, local stock, seller's freight capacity, buyer's Flux and destination room. Reject self-trades, active sieges at either end, expired listings and stale prices. A failed purchase changes nothing.
-- In one transaction mark the lot sold, debit seller stock, book the seller's round trip, hold the buyer's Flux and reserve destination space. No manual recall after acceptance. The seller cannot spend the payment until delivery.
+- Show all offers within the poster's time limit from the selected planet. Filter by what I need, what I can give and maximum wait. Sort comparable offers by price per 1,000 or soonest delivery. Show an unavailable action with a reason if stock, capacity or room is missing.
+- From a blocked building or ship order, **Find supplies** filters by the missing material. Show local production time and any faster [own-planet freight](01-freight.md) option beside the market.
+- Show the public commander name, terms and route time. Accepted receipts include planet names. Keep other stock, balances, production and convoys private.
+- Keep the existing [Flux exchange](../frontend/src/wiki/articles/trading.md#exchange-rate) one-way. Only the exchange and other established rewards issue Flux. A player trade moves existing Flux. A commander with no neighbours can still progress.
 
-## Guaranteed delivery or refund
+## Capacity is the cost of leaving an offer open
 
-Paid goods need a stronger guarantee than [own-planet freight](01-freight.md). Reserve the full incoming lot against the buyer's storage until settlement. Explain this in the storage detail before purchase. Free room must account for other incoming reservations. In the first release, require room for existing forecast inbound shipments too.
+Use one shared cargo allowance per planet. A level 1 hub has 10,000 total cargo space. Listing 1,000 titanium leaves 9,000 for any combination of trade and internal freight. Leave the five-minute Flux exchange slots independent.
 
-While the reservation exists, local production and other deliveries must respect the reduced free space for that material. Never delete existing stock. If a change would prevent atomic delivery, return the whole lot and refund the buyer. Do not ship player trade until every stock writer honors this rule.
+- Each planet commits only what it sends. Reserve the poster's outgoing goods and cargo space immediately. At acceptance, convert that reservation to a trip without charging twice. The other planet commits its own goods and cargo then. In the example the hubs commit 1,000 and 900 respectively. Each commitment lasts through the empty return.
+- Reserved stock stays in local storage, counts against the cap and remains lootable. Building, exchanging and automatic freight must leave it alone. Before resolving loot, cancel material listings and expose the released stock to the raid.
+- Posting Flux reserves it from the global spendable balance. Flux travels electronically and consumes no cargo. Only the material supplier dispatches a convoy. Anchor every offer to a planet and limit open listings per commander, including Flux bids.
+- Hold incoming room when listing so the offer remains fillable even after a night of production. Let the owner withdraw at any time before acceptance to free remaining commitments immediately. Close open offers on siege or ownership change.
 
-| Event | Settlement |
-| --- | --- |
-| Delivery succeeds | Credit goods and release Flux to the seller together. Free the reservation. Capacity returns after the empty leg. |
-| Buyer loses the planet before delivery | Release reserved space, refund the original buyer and send cargo home under normal overflow rules. |
-| Seller loses the origin before delivery | Refund the buyer, release reserved space and apply normal origin-loss rules. The conqueror inherits no payment. |
-| Either planet falls after delivery | Settlement stands. Delivered resources are ordinary local stock. |
-| Worker retries or players go offline | Resume from the stored state. No second charge, delivery, payout or refund. |
+## Prices follow demand
 
-Use an immutable transaction record linking the two participants, lot, freight trip, reservation and settlement. Bound listing rates, review extreme price transfers and keep market turnover separate from newly earned Flux. Start with small limits until playtests establish how easy it is to funnel resources between accounts.
+Use broad limits to rule out disguised gifts. Players choose prices inside the range. Show the valid minimum and maximum beside the amount field. Never suggest the midpoint as an official price or offer a guaranteed buyer.
 
-## Acceptance checks
+For the first test, value a material as its quantity divided by its unmodified base mine output. First Light uses 400 titanium, 270 silicate and 160 isotope. Equal-level mine growth cancels. Ignore player bonuses and local specialisation. Value one Flux as the sum of those values for its exchange recipe of 1,000 of each material.
 
-- Two buyers select the same offer. Exactly one pays and gets the shipment. The other sees that the lot sold.
-- Spending the seller's stock or booking cargo after listing makes a stale purchase fail cleanly. The offer cannot shelter resources from combat.
-- A mine fills the buyer's unreserved storage before arrival. The paid lot still fits. Failed settlement frees the space and restores the original Flux balance.
-- Across buyer, seller and held payment, total Flux remains constant. A round trip between collaborators cannot generate Flux, raid points or mining credit.
+Allow either side to be worth **half to twice** the other. Compare unrounded values, inclusive, using exact arithmetic on the server. Round the displayed minimum up and maximum down.
+
+| I give | I want | Allowed amount |
+| --- | --- | ---: |
+| 1,000 titanium | Silicate | 338–1,350 |
+| 1,000 titanium | Isotope | 200–800 |
+| 1 Flux | Isotope | 997–3,985 |
+
+A price band alone cannot stop repeated one-sided transfers. Reject self-trades across planets, rate-limit listings and retain settled orders for later review. Future moderation work could flag repeated trades near the limits and circular traffic for review. Watch fresh accounts moving their starter Flux. Keep market turnover out of earned Flux, mining, raid loot and high scores. Review how often legitimate orders hit the bounds before tightening them.
+
+## Freight speed and reach
+
+Use [one calculation](../frontend/src/wiki/articles/trading.md#transport) for manual freight, automatic balancing and player trade. Each leg takes 30 seconds for handling plus 15 seconds per light year, rounded up. High-Speed Freight follows Automated Freight and halves the flight portion. Its initial price is 180 Flux and its research time is six hours.
+
+| Distance | Normal one way | Researched one way |
+| --- | ---: | ---: |
+| 12 light years | 3m 30s | 2m |
+| 120 light years | 30m 30s | 15m 30s |
+| 270 light years | 68m | 34m 15s |
+
+Default to a one-hour delivery limit. For swaps use the slower arrival for visibility and settlement. The faster convoy waits to unload, then returns at its own speed. For Flux trades use the only physical trip. Include offers exactly at the limit. Recheck on acceptance and freeze trip times at dispatch.
+
+## Both sides settle together
+
+1. Lock both planets, balances and the versioned listing. Recheck terms, range, ownership periods, siege state, reserved goods, free stock, capacity and room including existing inbound cargo. If a quote changed, refresh it without dispatching.
+2. In one transaction close the offer, debit outgoing goods, book round trips, hold any Flux and reserve the accepting planet’s incoming room. No recalls. All production and delivery paths must respect reserved room without deleting existing stock.
+3. At the agreed arrival, credit both sides together. Release incoming reservations and any held payment. Civilian cargo capacity frees on each return. Show both players the same receipt and return times.
+4. If either planet falls before settlement, cancel both deliveries. Refund held Flux to its original owner. Return surviving cargo under normal freight and overflow rules. Apply normal origin-loss rules to cargo from a fallen planet. Recapture cannot revive an old deal. Ownership changes after settlement leave the completed exchange intact.
+
+## Why trade at different stages?
+
+- **First planet.** A neighbour has more isotope than they can use but little titanium. Selling isotope earns them Flux without spending titanium. The buyer can finish a build sooner. Keep small lots practical for a level 1 hub.
+- **Growing empire.** If individual planet bonuses arrive, an isotope-rich world can supply several nearby shipyards. Let players learn which goods sell locally before they decide which mines to develop.
+- **Mature empire.** Production can converge while spending diverges. Fleet losses, new colonies and a campaign far from home create bursts of demand. A quiet, self-sufficient empire may go weeks without buying anything. That is fine.
+
+Consider two developed planets with the same mines. These are current ship recipes, excluding crew.
+
+| Replacement order | Titanium | Silicate | Isotope |
+| --- | ---: | ---: | ---: |
+| 10 Battleships | 30,000 | 15,000 | 5,000 |
+| 10 Bulwarks | 12,000 | 24,000 | 4,000 |
+
+The Battleship builder could sell spare silicate and buy titanium. The Bulwark builder has the opposite incentive. At level 40, equal mines produce about 75,553 titanium, 50,998 silicate and 30,221 isotope per hour before bonuses. Test which resource actually runs short. Isotope being the slowest to produce does not guarantee demand for it.
+
+## Starter suppliers
+
+The worker checks for up to 24 open NPC offers every ten minutes. It prioritises eligible hubs near players. Each NPC uses real stock or Flux and follows ordinary reservations. Allow at most one open offer per NPC planet, with at least 30 minutes between postings there. A future autonomous NPC economy can replace the listing choices in `backend/src/modules/npcs/market.ts` without changing settlement.
+
+## Acceptance checks and playtest
+
+- Two level 1 hubs complete the example while the poster is offline. At 210 seconds both receive their purchases. At 420 seconds both regain their full cargo allowance. No Flux is needed.
+- Two players accept the same listing while its owner tries to cancel. Exactly one action succeeds. Worker retries never duplicate a charge, delivery, release or refund.
+- A raid can take listed goods. Automatic balancing cannot spend them. A mine filling otherwise free space during transit cannot displace an accepted trade.
+- Test both directions of a Flux trade. Only one convoy launches. Total Flux across both balances and held payments remains constant, including after conquest.
+- Verify both price endpoints, one unit beyond each, mixed-speed hubs and a route exactly at the time limit. Research completing during a trip affects future trips only.
+- Measure time to first fill, unfilled demand by material, prices near the limits, time saved versus local production or internal freight and participation by one-planet players. Compare the share of cargo committed to market trades versus internal transfers. Tune that limit before adding more mechanics.

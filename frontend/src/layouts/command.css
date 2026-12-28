@@ -50,7 +50,6 @@
     .axes,
     .axes label,
     .quote > div,
-    .deal header,
     .deal td span,
     .trades strong
   ) {
@@ -648,25 +647,25 @@
 .mission-confirm [role="status"] {
   color: var(--chart-4);
 }
-.game-space > .exchange {
-  max-width: 720px;
-  gap: 14px;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
 .exchange .deal {
   padding: var(--pad);
-  display: grid;
-  gap: 16px;
+  overflow-wrap: anywhere;
 }
-.exchange .deal header {
-  margin: calc(-1 * var(--pad)) calc(-1 * var(--pad)) 0;
-  padding: var(--pad);
-  background:
-    linear-gradient(90deg, transparent, var(--panel)),
-    url(/assets/map/stars.svg),
-    url(/assets/map/nebula.svg) center/cover;
-  border-radius: 7px 7px 0 0;
+.exchange .deal, .exchange-controls, .exchange-cost {
+  display:grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-content:start;
+}
+@media (min-width: 1151px) {
+  .exchange .deal {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    gap: 3%;
+  }
+  .exchange-cost {
+    border-left: 1px solid var(--border);
+    padding-left: 6%;
+  }
 }
 .hub-limit > div,
 .exchange-goal,
@@ -761,19 +760,6 @@
   .exchange .hub-limit > div {
     font-size: 14px;
   }
-}
-.command .deal header {
-  gap: 16px;
-}
-.deal header img {
-  width: 84px;
-  border-radius: 6px;
-}
-.deal header div {
-  flex: 1;
-}
-.deal header small {
-  margin: 5px 0 10px;
 }
 .quote {
   display: grid;
@@ -981,9 +967,6 @@
   }
   .command .deal td span {
     gap: 4px;
-  }
-  .deal header img {
-    width: 62px;
   }
   .quote input[type="number"] {
     width: 70px;

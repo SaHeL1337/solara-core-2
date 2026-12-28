@@ -1,19 +1,5 @@
-.order-list.buildings .order-name img {
-  background: radial-gradient(ellipse at 50% 70%, #344347, #09191f 82%);
-  object-fit: contain;
-  padding: 3px;
-  object-position: center 78%;
-}
-.order-list.buildings .order-detail {
-  align-items: flex-start;
-  padding: 6px 0 8px;
-}
-.order-list.buildings .order-detail > div {
-  padding: 10px 0;
-  flex: 1;
-}
 .building-stages {
-  width: min(67%, 710px);
+  width: 100%;
   display: flex;
   align-items: stretch;
   padding: 0;
@@ -74,29 +60,33 @@
 .building-stages span {
   line-height: 20px;
 }
-.order-detail .building-stages img {
+.wiki-read .building-stages img {
   border-radius: 0;
   object-fit: contain;
   object-position: center bottom;
+  height: auto;
   width: 92%;
   aspect-ratio: 1;
   margin-bottom: 14px;
 }
-.order-detail .building-stages li:nth-child(1) img {
+.wiki-read .building-stages li:nth-child(1) img {
   width: 56%;
 }
-.order-detail .building-stages li:nth-child(2) img {
+.wiki-read .building-stages li:nth-child(2) img {
   width: 68%;
 }
-.order-detail .building-stages li:nth-child(3) img {
+.wiki-read .building-stages li:nth-child(3) img {
   width: 80%;
 }
-@container (max-width: 790px) {
-  .order-list.buildings .order-detail {
-    flex-direction: column;
-    gap: 6px;
-  }
+@container (max-width: 470px) {
   .building-stages {
-    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .building-stages li:nth-child(2)::before {
+    right: 50%;
+  }
+  .building-stages li:nth-child(3)::before {
+    left: 50%;
   }
 }

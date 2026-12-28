@@ -48,8 +48,8 @@ it("dispatches once, books both legs, unloads partially, and records lost overfl
   expect([0, 1, 5, 10, 20, 40].map(capacity)).toEqual([0, 10000, 74000, 260000, 1867000, 73439000]);
   const [f, retry] = await Promise.all([send(userId, order), send(userId, order)]);
   expect(f.id).toBe(retry.id);
-  expect(+f.arrivesAt - +f.launchedAt).toBe(45000);
-  expect(+f.returnsAt - +f.launchedAt).toBe(90000);
+  expect(+f.arrivesAt - +f.launchedAt).toBe(255000);
+  expect(+f.returnsAt - +f.launchedAt).toBe(510000);
   expect(await stocks("a")).toMatchObject({ titanium: 4000, silicate: 6000 });
   expect((await playerState(userId, "a", ""))?.active).toMatchObject({
     population: 300,
@@ -143,7 +143,7 @@ it("subtracts production and incoming freight, respects tags and rejects unrelat
     where: { id: "b" },
     data: { titanium: 4800, silicate: 8000, isotope: 8000, updatedAt: new Date() },
   });
-  await prisma.planetBuilding.create({ data: { planetId: "b", type: "TITANIUM_MINE", level: 10 } });
+  await prisma.planetBuilding.create({ data: { planetId: "b", type: "TITANIUM_MINE", level: 34 } });
   const ids = ["a", "b", "c"];
   expect((await balance(userId, { ...both, ids }, true))?.count).toBe(0);
   await prisma.planetBuilding.deleteMany({ where: { planetId: "b" } });
@@ -166,19 +166,19 @@ it("blocks exports from a siege but allows supplies to enter", async () => {
 it("funds the next planned upgrade first and reserves its cost before exporting", async () => {
   await unlock();
   const plan = await prisma.planetTemplate.create({
-    data: { userId, name: "Build", buildings: Array(26).fill("TITANIUM_MINE"), ships: {} },
+    data: { userId, name: "Build", buildings: Array(17).fill("TITANIUM_MINE"), ships: {} },
   });
   await prisma.planetBuilding.createMany({
-    data: ["a", "b"].map((planetId) => ({ planetId, type: "TITANIUM_MINE", level: 25 })),
+    data: ["a", "b"].map((planetId) => ({ planetId, type: "TITANIUM_MINE", level: 16 })),
   });
   await prisma.planet.updateMany({ where: { id: { in: ["a", "b"] } }, data: { planId: plan.id } });
-  await prisma.spaceObject.update({ where: { id: "b" }, data: { isotope: 8000, silicate: 8000 } });
+  await prisma.spaceObject.update({ where: { id: "b" }, data: { titanium: 6000, isotope: 7000, silicate: 7000 } });
   const quote = await freightState(userId, "a", "b");
-  expect(quote.destination?.next?.cost.isotope).toBe(9539);
+  expect(quote.destination?.next?.cost.titanium).toBe(8711);
   await balance(userId, both);
   await balanceDue();
   const f = await prisma.freight.findFirstOrThrow();
-  expect(f.cargo).toEqual({ titanium: 0, silicate: 461, isotope: 461 });
+  expect(f.cargo).toEqual({ titanium: 1289, silicate: 0, isotope: 0 });
 });
 it("keeps freight pools separate and previews 1000 planets in a bounded response", async () => {
   await unlock();
@@ -211,7 +211,7 @@ it("keeps freight pools separate and previews 1000 planets in a bounded response
 }, 15000);
 it("processes both missed legs on restart at the original arrival time", async () => {
   const f = await send(userId, order);
-  await prisma.planetBuilding.create({ data: { planetId: "b", type: "TITANIUM_MINE", level: 15 } });
+  await prisma.planetBuilding.create({ data: { planetId: "b", type: "TITANIUM_MINE", level: 24 } });
   await prisma.spaceObject.update({ where: { id: "b" }, data: { updatedAt: f.launchedAt } });
   await settleFreight(new Date(+f.launchedAt + 3600000));
   const trip = await prisma.freight.findUniqueOrThrow({ where: { id: f.id } });

@@ -1,7 +1,7 @@
 import {shipArt} from "@/lib/shipArt";
 import { Link } from "react-router-dom";
 import { useState } from "react";
-import { formatNumber } from "@/lib/utils";
+import { duration, formatNumber } from "@/lib/utils";
 import { type Planet, useGame } from "@/context/GameContext";
 import { OrderRow, stock } from "./Orders";
 
@@ -11,6 +11,7 @@ type ShipConfig = {
   cost: Record<string, number>;
   requirements: Record<string, number>;
   buildTimeInSeconds: number;
+  distancePerSecond: number;
   offense: number;
   offenseType: "FIGHTER" | "BATTLESHIP";
   defVsFighter: number;
@@ -111,6 +112,7 @@ export default function ShipList({
             details={
               <>
                 <p>{config.description}</p>
+                <span>12 ly one way · {duration(12 / config.distancePerSecond)}</span>
                 {type === "SCANNER" && (
                   <Link className="text-primary" to="/wiki/scanning#counter-espionage">
                     Local scan resistance · {(5 + 2 * Math.sqrt(getShipCount(type))).toFixed(1)} →

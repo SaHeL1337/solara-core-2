@@ -1,3 +1,5 @@
+import {interruptOffers} from "../market/settlement";
+import { storageLimit } from "../resources/storage";
 import { returnEmptyFleets } from "./returns";
 import { finishShips, finishBuildings } from "./production";
 import { holdings, lockHoldings, saveStocks } from "../empire/holdings";
@@ -6,7 +8,7 @@ import { advanceMining, deliver } from "../mining/mining.service";
 import { resolveScan } from "../scans/scan.service";
 import { lockRift } from "../rifts/events";
 import { closeSiege, release, notice, history, sendHome } from "../conquest/siege";
-import { interval, targets, volley, conquestChange, holdingPopulation } from "../conquest/progress";
+import { interval, targets, volley, conquestChange, holdingPopulation, siegeDamage } from "../conquest/progress";
 import { QueueStatus, FleetMovementStatus, MissionType, SpaceObjectType } from "../../generated/prisma";
 import { prisma } from "../../lib/prisma";
 
@@ -329,6 +331,7 @@ export class JobService {
         " escorts lost. " +
         defLosses +
         " defenders lost.";
+      await interruptOffers(tx,targetId,"Siege began");
       const siege = await tx.conquest.create({
         data: {
           spaceObjectId: targetId,
@@ -370,6 +373,7 @@ export class JobService {
       if (remainingCapacity > 0) {
         // Sync spaceObject resources if planet
         if (target.planet) {
+          await interruptOffers(tx,target.planet.id,"Raided",true);
           await ResourceService.sync(target.planet.id, tx);
         }
 
@@ -496,7 +500,7 @@ export class JobService {
       });
 
       if (planet) {
-        const capacity = planet.storageCapacity;
+
         const addition: import("../mining/rules").Ore & Record<string, number> = {
           titanium: 0,
           silicate: 0,
@@ -512,7 +516,7 @@ export class JobService {
         for (const res of resources) {
           const type = res.type.toLowerCase();
           const current = currentRes[type] || 0;
-          const available = Math.max(0, capacity - current);
+          const available = Math.max(0, storageLimit(planet,type as keyof import("../mining/rules").Ore) - current);
           const amount = Math.min(res.amount, available);
           addition[type] += amount;
           currentRes[type] += amount;
@@ -593,7 +597,7 @@ export class JobService {
         fleets = c.spaceObject.incomingFleets;
       const damage = colonizing
         ? 0
-        : 10 * (p.buildings.find((b) => b.type === "PLANETARY_DEFENSE")?.level ?? 0);
+        : siegeDamage(p.buildings.find((b) => b.type === "PLANETARY_DEFENSE")?.level ?? 0);
       const units = targets(fleets.flatMap((f) => f.ships));
       const counts = units.map((s) => s.count);
       const losses = volley(units, damage);

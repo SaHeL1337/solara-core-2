@@ -1,217 +1,224 @@
 import { Link } from "react-router-dom";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { ArrowRight, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
+import { isAxiosError } from "axios";
+import { useGame } from "@/context/GameContext";
 import api from "@/lib/api";
-import { Shield, Trash2, AlertTriangle, Users, RefreshCw } from "lucide-react";
 
 type GameUser = {
   id: string;
+  displayName: string | null;
+  isNpc: boolean;
+  startedAt: string;
   flux: number;
   planetCount: number;
-  lastUpdate: string;
 };
+type Action = { player: GameUser; kind: "reset" | "delete" };
+
+const name = (player: GameUser) => player.displayName || player.id;
+const errorText = (err: unknown, fallback: string) =>
+  (isAxiosError(err) && err.response?.data?.error) || fallback;
 
 export default function AdminPanel() {
+  const { user } = useGame();
   const [users, setUsers] = useState<GameUser[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [confirmId, setConfirmId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [action, setAction] = useState<Action | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const dialog = useRef<HTMLDialogElement>(null);
 
   const fetchUsers = useCallback(async () => {
+    setLoading(true);
+    setError("");
     try {
-      setError(null);
-      const { data } = await api.get("/admin/users");
-      setUsers(data);
-    } catch (err: any) {
-      setError(err.response?.data?.error || "Failed to load users");
+      const { data } = await api.get<GameUser[]>("/admin/users");
+      const priority = (p: GameUser) => (p.id === user?.id ? 0 : p.isNpc ? 2 : 1);
+      setUsers(data.sort((a, b) => priority(a) - priority(b) || name(a).localeCompare(name(b))));
+    } catch (err) {
+      setError(errorText(err, "Failed to load players."));
     } finally {
-      setIsLoading(false);
+      setLoading(false);
     }
-  }, []);
+  }, [user?.id]);
 
   useEffect(() => {
-    fetchUsers();
+    void fetchUsers();
   }, [fetchUsers]);
 
-  const handleDelete = async (userId: string) => {
-    if (confirmId !== userId) {
-      // First click — ask for confirmation
-      setConfirmId(userId);
-      return;
-    }
+  function ask(next: Action) {
+    setError("");
+    setNotice("");
+    setAction(next);
+  }
 
-    // Second click — actually delete
-    setDeletingId(userId);
-    setConfirmId(null);
+  useEffect(() => {
+    if (action) dialog.current?.showModal();
+  }, [action]);
 
+  async function confirmAction() {
+    if (!action || busy) return;
+    const { player, kind } = action;
+    const path = "/admin/users/" + encodeURIComponent(player.id);
+    setBusy(true);
     try {
-      await api.delete(`/admin/users/${userId}`);
-      setUsers((prev) => prev.filter((u) => u.id !== userId));
-    } catch (err: any) {
-      setError(err.response?.data?.error || "Failed to delete user");
-    } finally {
-      setDeletingId(null);
+      if (kind === "reset") {
+        await api.post(path + "/reset", { startedAt: player.startedAt });
+        if (player.id === user?.id) {
+          // Discard all in-memory orders and enter the normal setup gate.
+          window.location.replace("/dashboard");
+          return;
+        }
+        setNotice(name(player) + " can now choose a new name and class.");
+        await fetchUsers();
+      } else {
+        await api.delete(path);
+        setUsers((prev) => prev.filter((p) => p.id !== player.id));
+        setNotice(name(player) + " was deleted.");
+      }
+    } catch (err) {
+      setError(
+        errorText(err, "Could not confirm the result. Refresh the list before trying again."),
+      );
     }
-  };
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center p-12">
-        <div className="text-primary animate-pulse font-bold tracking-normal">
-          Loading Admin Panel...
-        </div>
-      </div>
-    );
+    setBusy(false);
+    dialog.current?.close();
   }
 
-  if (error && users.length === 0) {
-    return (
-      <div className="flex items-center justify-center p-12">
-        <div className="bg-red-500/10 border border-red-500/30 p-6 flex flex-col items-center gap-3">
-          <AlertTriangle className="size-6 text-red-400" />
-          <div className="text-red-400 font-bold tracking-wide uppercase text-sm">{error}</div>
-        </div>
-      </div>
-    );
-  }
-
+  const self = action?.player.id === user?.id;
+  const resetting = action?.kind === "reset";
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap gap-3 justify-between items-end">
+    <div className="command">
+      <header className="page-title">
         <div>
-          <div className="flex items-center gap-3 mb-1">
-            <Shield className="size-5 text-red-400" />
-            <h1 className="text-xl font-bold text-foreground tracking-wide uppercase">
-              Admin Panel
-            </h1>
-          </div>
-          <p className="text-muted-foreground text-sm mt-1 tracking-normal font-bold">
-            Game User Management
-            <Link to="/admin/balance" className="text-primary ml-4">Balance Lab →</Link>
-          </p>
+          <h1>Admin panel</h1>
+          <small>
+            {users.length} players · {users.reduce((n, p) => n + p.planetCount, 0)} planets
+          </small>
         </div>
-        <button
-          onClick={() => {
-            setIsLoading(true);
-            fetchUsers();
-          }}
-          className="flex items-center gap-2 bg-secondary hover:bg-border text-muted-foreground hover:text-foreground font-bold py-2 px-4 text-sm tracking-wide transition-colors uppercase border border-border"
-        >
-          <RefreshCw className="size-3" />
-          Refresh
-        </button>
-      </div>
-
-      {/* Error Banner */}
+        <nav>
+          <Link to="/admin/balance">
+            Balance Lab <ArrowRight />
+          </Link>
+          <button type="button" className="control" disabled={loading || busy} onClick={fetchUsers}>
+            <RefreshCw className={loading ? "animate-spin" : ""} /> Refresh
+          </button>
+        </nav>
+      </header>
       {error && (
-        <div className="bg-red-500/10 border border-red-500/30 p-3 flex items-center gap-3">
-          <AlertTriangle className="size-4 text-red-400 shrink-0" />
-          <span className="text-red-400 text-sm font-bold tracking-normal">{error}</span>
-        </div>
+        <p role="alert" className="text-red-400">
+          {error}
+        </p>
       )}
-
-      {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="bg-card border border-border p-4">
-          <div className="flex items-center gap-2 mb-2">
-            <Users className="size-4 text-primary" />
-            <span className="text-[13px] font-bold text-subtle tracking-normal">
-              Total Players
-            </span>
-          </div>
-          <div className="text-2xl font-mono font-bold text-foreground">
-            {users.length}
-          </div>
-        </div>
-        <div className="bg-card border border-border p-4">
-          <div className="flex items-center gap-2 mb-2">
-            <Shield className="size-4 text-red-400" />
-            <span className="text-[13px] font-bold text-subtle tracking-normal">
-              Total Planets
-            </span>
-          </div>
-          <div className="text-2xl font-mono font-bold text-foreground">
-            {users.reduce((sum, u) => sum + u.planetCount, 0)}
-          </div>
-        </div>
-      </div>
-
-      {/* User Table */}
-      <div className="bg-card border border-border overflow-x-auto">
-        {/* Table Header */}
-        <div className="grid min-w-[630px] grid-cols-[1fr_100px_100px_120px] gap-4 px-6 py-3 bg-panel border-b border-border text-[13px] font-bold text-subtle tracking-normal">
-          <div>User ID</div>
-          <div className="text-center">Planets</div>
-          <div className="text-center">Flux</div>
-          <div className="text-right">Actions</div>
-        </div>
-
-        {/* Table Body */}
-        {users.length === 0 ? (
-          <div className="p-12 flex flex-col items-center justify-center opacity-50 text-center">
-            <Users className="size-8 text-subtle mb-3" />
-            <div className="text-muted-foreground text-sm font-bold tracking-normal">
-              No registered players
+      {notice && (
+        <p role="status" className="text-emerald-300">
+          {notice}
+        </p>
+      )}
+      <section className="well divide-y divide-border" aria-label="Players" aria-busy={loading}>
+        {users.length === 0 && (
+          <p className="p-5">{loading ? "Loading players…" : "No players to show."}</p>
+        )}
+        {users.map((player) => (
+          <div
+            key={player.id}
+            className="flex flex-wrap items-center justify-between gap-3 p-4 sm:px-5"
+          >
+            <div className="min-w-0 flex-1 basis-52">
+              <strong className="break-all">{player.displayName || "Awaiting setup"}</strong>
+              {player.id === user?.id && <span className="text-primary ml-2">You</span>}
+              {player.isNpc && <span className="text-muted-foreground ml-2 text-sm">NPC</span>}
+              <small className="break-all">{player.id}</small>
             </div>
-          </div>
-        ) : (
-          users.map((user) => (
-            <div
-              key={user.id}
-              className="grid min-w-[630px] grid-cols-[1fr_100px_100px_120px] gap-4 px-6 py-4 border-b border-border/50 hover:bg-secondary/50 transition-colors items-center"
-            >
-              {/* User ID */}
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="size-8 bg-panel border border-border flex items-center justify-center shrink-0">
-                  <Users className="size-4 text-primary" />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-sm font-mono text-foreground truncate" title={user.id}>
-                    {user.id}
-                  </div>
-                </div>
-              </div>
-
-              {/* Planet Count */}
-              <div className="text-center text-sm font-mono text-primary">
-                {user.planetCount}
-              </div>
-
-              {/* Flux */}
-              <div className="text-center text-sm font-mono text-yellow-400">
-                {user.flux.toLocaleString("de-DE")}
-              </div>
-
-              {/* Actions */}
-              <div className="flex justify-end">
+            <div className="flex flex-wrap gap-3 items-center justify-between w-full md:w-auto md:gap-8">
+              <small className="md:text-right">
+                {player.planetCount} {player.planetCount === 1 ? "planet" : "planets"} ·{" "}
+                {player.flux.toLocaleString("de-DE")} Flux
+              </small>
+              <div className="flex gap-2 md:min-w-36 justify-end">
+                {!player.isNpc && (
+                  <button
+                    type="button"
+                    className="control"
+                    disabled={busy || loading}
+                    aria-label={"Reset " + name(player)}
+                    onClick={() => ask({ player, kind: "reset" })}
+                  >
+                    <RotateCcw className="text-primary" /> Reset
+                  </button>
+                )}
                 <button
-                  onClick={() => handleDelete(user.id)}
-                  disabled={deletingId === user.id}
-                  className={`flex items-center gap-2 py-2 px-3 text-[13px] font-bold tracking-normal transition-all border ${
-                    confirmId === user.id
-                      ? "bg-red-500/20 border-red-500 text-red-400 hover:bg-red-500/30 animate-pulse"
-                      : deletingId === user.id
-                        ? "bg-border border-border text-subtle cursor-not-allowed"
-                        : "bg-secondary border-border text-muted-foreground hover:border-red-500/50 hover:text-red-400"
-                  }`}
+                  type="button"
+                  className="control hover:text-red-400"
+                  disabled={busy || loading}
+                  title="Delete player"
+                  aria-label={"Delete " + name(player)}
+                  onClick={() => ask({ player, kind: "delete" })}
                 >
-                  {deletingId === user.id ? (
-                    <RefreshCw className="size-3 animate-spin" />
-                  ) : (
-                    <Trash2 className="size-3" />
-                  )}
-                  {confirmId === user.id
-                    ? "Confirm?"
-                    : deletingId === user.id
-                      ? "Deleting..."
-                      : "Delete"}
+                  <Trash2 />
                 </button>
               </div>
             </div>
-          ))
+          </div>
+        ))}
+      </section>
+      <dialog
+        ref={dialog}
+        aria-labelledby="admin-confirm"
+        aria-describedby="admin-effect"
+        className="well m-auto w-[min(430px,92vw)] p-6 text-foreground backdrop:bg-black/70"
+        onCancel={(e) => {
+          if (busy) e.preventDefault();
+        }}
+        onClose={() => setAction(null)}
+      >
+        {action && (
+          <>
+            <h2 id="admin-confirm" className="break-words">
+              {resetting
+                ? self
+                  ? "Start over with a new planet?"
+                  : "Reset " + name(action.player) + "?"
+                : "Delete " + name(action.player) + "?"}
+            </h2>
+            <small className="mt-2 break-all">
+              {action.player.displayName && action.player.displayName + " · "}
+              {action.player.id}
+            </small>
+            <p className="my-5" id="admin-effect">
+              {resetting
+                ? "All planets, fleets, research, messages and other game progress will be lost. The login stays active. Play starts again with name and class selection."
+                : "This permanently deletes the player’s game record and planets."}{" "}
+              This cannot be undone.
+            </p>
+            <div className="flex justify-end gap-3">
+              <button
+                type="button"
+                className="control"
+                disabled={busy}
+                onClick={() => dialog.current?.close()}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className={resetting ? "control primary" : "control text-red-400!"}
+                disabled={busy}
+                onClick={confirmAction}
+              >
+                {busy
+                  ? "Working…"
+                  : resetting
+                    ? self
+                      ? "Start over"
+                      : "Reset player"
+                    : "Delete player"}
+              </button>
+            </div>
+          </>
         )}
-      </div>
+      </dialog>
     </div>
   );
 }

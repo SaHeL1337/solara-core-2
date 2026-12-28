@@ -2,7 +2,10 @@ import request from "supertest";
 import app from "../../app"; // Your Express app instance
 import { prisma } from "../../lib/prisma";
 import { describe, it, expect, vi } from "vitest"; // Add this line
-import { addToQueue } from "./buildings.service";
+import { TechtreeService } from "../techtree/techtree.service";
+import { JobService } from "../jobs/job.service";
+import { finishBuildings } from "../jobs/production";
+import { addToQueue, getBuildings } from "./buildings.service";
 
 describe("POST /api/health", () => {
   it("should check the health of the app", async () => {
@@ -114,9 +117,9 @@ describe("GET /api/buildings/buildings", () => {
     expect(queue[0].status).toBe("PENDING");
   });
 
-  it("should throw error when adding to full queue (3 buildings)", async () => {
+  it("builds one level at a time and unlocks extra waiting slots with completed research", async () => {
     const user = await prisma.user.create({
-      data: { id: "test-user-queue-limit", flux: 10000 },
+      data: { id: "test-user-queue-limit", flux: 1 },
     });
 
     const planetSpaceObj = await prisma.spaceObject.create({
@@ -129,6 +132,8 @@ describe("GET /api/buildings/buildings", () => {
         planet: {
           create: {
             ownerId: user.id,
+            population: 500,
+            populationCapacity: 500,
           },
         },
       },
@@ -139,28 +144,49 @@ describe("GET /api/buildings/buildings", () => {
 
     const planet = planetSpaceObj.planet!;
 
-    // Create 3 queued items
-    for (let i = 0; i < 3; i++) {
-      await prisma.buildingQueue.create({
-        data: {
-          planetId: planet.id,
-          buildingType: "TITANIUM_MINE",
-          targetLevel: i + 1,
-          costFlux: 10,
-          costTitanium: 10,
-          costSilicate: 10,
-          costIsotope: 10,
-          durationSec: 60,
-          position: i,
-          startedAt: new Date(),
-          finishedAt: new Date(),
-          status: "BUILDING",
-        },
-      });
-    }
+    const build = () => addToQueue(user.id, planet.id, "TITANIUM_MINE");
+    const read = () => getBuildings(user.id, planet.id);
+    await build();
+    expect(await read()).toMatchObject({
+      maxBuildQueue: 1,
+      queueUnlock: { id: "QUEUE_1", name: "Construction Queue I", costFlux: 1, finishedAt: null },
+    });
+    await expect(build()).rejects.toThrow("Construction in progress");
+    await expect(TechtreeService.startResearch(user.id, "QUEUE_2")).rejects.toThrow("Requirement not met: QUEUE_1");
+    await expect(TechtreeService.startResearch(user.id, "QUEUE_3")).rejects.toThrow("Requirement not met: QUEUE_2");
+    const study = await TechtreeService.startResearch(user.id, "QUEUE_1");
+    expect(study).toMatchObject({ durationSec: 30, costFlux: 1 });
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).flux).toBe(0);
+    expect(await read()).toMatchObject({
+      maxBuildQueue: 1, queueUnlock: { finishedAt: study.finishedAt },
+    });
+    await expect(build()).rejects.toThrow("Construction in progress");
+    await prisma.researchQueue.update({ where: { id: study.id }, data: { finishedAt: new Date(0) } });
+    await new JobService().processCompletedResearch();
+    await build();
+    const opening = await read();
+    expect(opening).toMatchObject({ maxBuildQueue: 2, nextQueueResearch: "QUEUE_2" });
+    const [first, second] = opening.queue;
+    expect(first).toMatchObject({ status: "BUILDING", durationSec: 10 });
+    expect(second).toMatchObject({ status: "PENDING", startedAt: first.finishedAt, durationSec: 20 });
+    await expect(build()).rejects.toThrow("Queue is full (max 2 buildings)");
 
-    await expect(
-      addToQueue(user.id, planet.id, "TITANIUM_MINE")
-    ).rejects.toThrow("Queue is full (max 3 buildings)");
+    await finishBuildings(first.finishedAt);
+    const next = await read();
+    expect(next.current[0].level).toBe(1);
+    expect(next.queue).toMatchObject([{ id: second.id, status: "BUILDING", finishedAt: second.finishedAt }]);
+    await build();
+    await prisma.researchedNode.create({ data: { userId: user.id, nodeId: "QUEUE_2" } });
+    expect(await read()).toMatchObject({ maxBuildQueue: 3, nextQueueResearch: "QUEUE_3" });
+    await build();
+    await expect(build()).rejects.toThrow("Queue is full (max 3 buildings)");
+    await prisma.researchedNode.create({ data: { userId: user.id, nodeId: "QUEUE_3" } });
+    await build();
+    const full = await read();
+    expect(full).toMatchObject({ maxBuildQueue: 4, nextQueueResearch: null });
+    expect(full.queue.map(q => q.status)).toEqual(["BUILDING", "PENDING", "PENDING", "PENDING"]);
+    await expect(build()).rejects.toThrow("Queue is full (max 4 buildings)");
+    await finishBuildings(full.queue[3].finishedAt);
+    expect(await read()).toMatchObject({ queue: [], current: [{ level: 5 }] });
   });
 });

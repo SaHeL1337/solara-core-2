@@ -1,6 +1,6 @@
 # 01 · Trading Hub freight
 
-**First draft implemented.** See the [player guide](../frontend/src/wiki/articles/trading.md#transport) and [deployment notes](../backend/prisma/empire.md#adding-freight-to-an-existing-empire-deployment). The pilot limits each automatic sender to one combined trip per check. Automated Freight follows Regional Management. Player sales and contract deliveries remain separate proposals.
+**First draft implemented.** See the [player guide](../frontend/src/wiki/articles/trading.md#transport) and [deployment notes](../backend/prisma/empire.md#adding-freight-to-an-existing-empire-deployment). The pilot limits each automatic sender to one combined trip per check. Automated Freight follows Regional Management. The [player market](07-player-trade.md) shares this cargo space. Independent contracts are still a proposal.
 
 **As a commander, I want to send resources to a colony that needs them, even if it has no functioning mines or Trading Hub yet.**
 
@@ -19,9 +19,9 @@ The Trading Hub operates civilian freight. It needs no ships, population, queue 
 | 20 | 1,867,000 |
 | 40 | 73,439,000 |
 
-Use 50,000 × (1.2 raised to the hub level − 1), rounded to the nearest thousand. The curve follows mine growth. Each unit of any material occupies one unit of cargo. Split capacity across shipments freely. Start with 30 seconds for loading plus one second per light year rounded up, then the same duration for the empty return. Tune throughput against real stock levels.
+Use 50,000 × (1.2 raised to the hub level − 1), rounded to the nearest thousand. The curve follows mine growth. Each unit of any material occupies one unit of cargo. Split capacity across shipments freely. Start with 30 seconds for loading plus 15 seconds per light year rounded up, then the same duration for the empty return. Tune throughput against real stock levels.
 
-A level 5 hub sends 40,000 titanium and 12,000 silicate over 15 light years. The colony gets the goods after 45 seconds. The source has 22,000 capacity left until the convoy returns at 90 seconds. A hub upgrade increases the total immediately without shortening active trips.
+A level 5 hub sends 40,000 titanium and 12,000 silicate over 15 light years. The colony gets the goods after 4m 15s. The source has 22,000 capacity left until the convoy returns at 8m 30s. A hub upgrade increases the total immediately without shortening active trips.
 
 ## Delivery rules
 

@@ -93,6 +93,7 @@ export default function Templates() {
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
 
   // Dynamic API Configuration States
+  const [baseStorage, setBaseStorage] = useState(0);
   const [buildingsConfig, setBuildingsConfig] = useState<Record<string, any>>({});
   const [shipsConfig, setShipsConfig] = useState<Record<string, any>>({});
 
@@ -100,6 +101,7 @@ export default function Templates() {
     api
       .get("/templates/config")
       .then((res) => {
+        setBaseStorage(res.data.data.baseStorage);
         setBuildingsConfig(res.data.data.buildings || {});
         setShipsConfig(res.data.data.ships || {});
       })
@@ -138,8 +140,8 @@ export default function Templates() {
         theoreticalRemainingHousing: 0,
       };
     }
-    return simulateTemplate(templateBuildings, templateShips, buildingsConfig, shipsConfig);
-  }, [templateBuildings, templateShips, buildingsConfig, shipsConfig]);
+    return simulateTemplate(templateBuildings, templateShips, buildingsConfig, shipsConfig, baseStorage);
+  }, [templateBuildings, templateShips, buildingsConfig, shipsConfig, baseStorage]);
 
   // check if a building can be appended
   const canAppendBuilding = (type: string) => {
@@ -154,7 +156,7 @@ export default function Templates() {
 
     // Simulate appending this building to the current end
     const tempSeq = [...templateBuildings, ...Array(Math.min(extra, max - currentLevel)).fill(type)];
-    const testSim = simulateTemplate(tempSeq, templateShips, buildingsConfig, shipsConfig);
+    const testSim = simulateTemplate(tempSeq, templateShips, buildingsConfig, shipsConfig, baseStorage);
     return !testSim.errors.some((err) => {
       const match = /^Step (\d+):/.exec(err);
       return match && Number(match[1]) > templateBuildings.length;
@@ -164,7 +166,7 @@ export default function Templates() {
   const maxShipsPossible = useMemo(() => {
     const housing = Math.max(
       0,
-      simulateTemplate(templateBuildings, {}, buildingsConfig, shipsConfig).theoreticalRemainingHousing,
+      simulateTemplate(templateBuildings, {}, buildingsConfig, shipsConfig, baseStorage).theoreticalRemainingHousing,
     );
     return Object.fromEntries(
       Object.entries(shipsConfig).map(([type, c]) => [
@@ -172,7 +174,7 @@ export default function Templates() {
         Math.floor(housing / Math.max(c.cost.population, 1)),
       ]),
     );
-  }, [templateBuildings, buildingsConfig, shipsConfig]);
+  }, [templateBuildings, buildingsConfig, shipsConfig, baseStorage]);
 
   const handleSaveTemplate = async () => {
     if (!templateName.trim()) {
@@ -759,7 +761,7 @@ export default function Templates() {
                     Storage Capacity Achieved
                   </span>
                   <span className="text-foreground font-mono font-bold">
-                    {(simulation.trace[simulation.trace.length - 1]?.storage || 10000).toLocaleString()}
+                    {(simulation.trace[simulation.trace.length - 1]?.storage ?? baseStorage).toLocaleString()}
                   </span>
                 </div>
               </div>

@@ -3,9 +3,9 @@ import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Crosshair, Pickaxe } from "lucide-react";
 import { TitaniumIcon, SilicateIcon, IsotopeIcon } from "@/components/ui/icons";
 import api from "@/lib/api";
-import { formatNumber as fmt } from "@/lib/utils";
+import { duration, formatNumber as fmt } from "@/lib/utils";
 import WikiLink from "@/wiki/WikiLink";
-import { colors, grades, duration, MiningRun, type Field, type Run } from "./Mining";
+import { colors, grades, MiningRun, type Field, type Run } from "./Mining";
 import "./conquest.css";
 
 type Player = { mine: boolean; name: string; miners: number; excavators: number; rate: number };

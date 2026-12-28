@@ -1,8 +1,8 @@
 import { isBasicOutpost, outpostPrerequisite } from "../templates/basicOutpost";
 import { Prisma } from "../../generated/prisma";
 import { prisma } from "../../lib/prisma";
-import { maxBuildQueue, buildings, ships } from "../../config/balance";
-import { getBuildingConfig } from "../buildings/buildings.config.service";
+import { constructionQueue, buildings, ships } from "../../config/balance";
+import { constructionQuote } from "../buildings/buildings.config.service";
 import { getShipConfig } from "../ships/ships.config.service";
 import { materials } from "../mining/rules";
 import { getTemplates } from "../templates/templates.service";
@@ -55,7 +55,9 @@ function shortfall(p: World, cost: Price, n: number) {
 function buildingOrder(p: World, type: string, tech: Set<string>, auto: boolean) {
   const current = p.buildings[type] || 0;
   const level = current + 1 + p.construction.filter((b) => b.type === type).length;
-  const config = getBuildingConfig(type, current, level);
+  const government = (p.buildings.GOVERNMENT_BUILDING ?? 0) +
+    p.construction.filter((b) => b.type === "GOVERNMENT_BUILDING").length;
+  const config = constructionQuote(type, current, level, government);
   let reason: string | undefined;
   if (level > config.maxLevel) reason = "Max level reached";
   else if (config.requiredTech?.some((t) => !tech.has(t)))
@@ -109,7 +111,9 @@ export async function order(
       const { rows, owner } = await holdings(userId, tx, ids, now);
       const solo = action.kind === "upgrade" || action.kind === "ship";
       const plans = solo ? [] : await getTemplates(userId, tx);
-      const tech = new Set(owner.researchedNodes.map((n) => n.nodeId));
+      const research = owner.researchedNodes.map((n) => n.nodeId);
+      const tech = new Set(research);
+      const { maxBuildQueue } = constructionQueue(research);
       if (action.kind === "fill" && !tech.has("PLANNING"))
         throw new Error("Research Construction Planning first.");
       const auto = action.kind === "auto";
@@ -135,7 +139,11 @@ export async function order(
         function build(type: string) {
           if (!own(buildings, type)) return fail("Unknown building");
           if (p.construction.length >= maxBuildQueue)
-            return fail(`Queue is full (max ${maxBuildQueue} buildings)`);
+            return fail(
+              maxBuildQueue === 1
+                ? "Construction in progress. Wait for it to finish before starting another build."
+                : `Queue is full (max ${maxBuildQueue} buildings)`,
+            );
           const { level, config, reason } = buildingOrder(p, type, tech, auto);
           if (reason) return fail(reason);
           const cost = config.cost;
@@ -156,7 +164,7 @@ export async function order(
             costIsotope: cost.isotope,
             durationSec: config.buildTimeInSeconds,
             position,
-            status: "BUILDING",
+            status: prev ? "PENDING" : "BUILDING",
             startedAt: new Date(start),
             finishedAt: new Date(finish),
           });
@@ -269,12 +277,18 @@ export async function order(
         }
         await saveStocks(tx, changed, now);
         if (changed.length) {
-          const population = JSON.stringify(changed.map(({ id, population }) => ({ id, population })));
+          const population = JSON.stringify(
+            changed.map(({ id, population }) => ({ id, population })),
+          );
           await tx.$executeRaw`UPDATE "Planet" p SET population=r.population FROM jsonb_to_recordset(${population}::jsonb) r(id text,population int) WHERE p.id=r.id`;
         }
         if (auto)
           await tx.planet.updateMany({
-            where: { id: { in: ids }, ownerId: userId, OR: [{ autoBuild: true }, { autoShips: true }] },
+            where: {
+              id: { in: ids },
+              ownerId: userId,
+              OR: [{ autoBuild: true }, { autoShips: true }],
+            },
             data: { nextAutomation: new Date(+now + 60000) },
           });
       }

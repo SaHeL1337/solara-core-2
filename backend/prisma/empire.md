@@ -20,6 +20,16 @@ docker compose exec -T db psql -U user -d db -v ON_ERROR_STOP=1 --single-transac
 
 Freight defaults to off. Manual shipments and automatic shipments use the same local hub capacity. The worker resolves due legs before local orders and evaluates due balancing policies afterward. An ownership transfer must call `losePort` in the same transaction. Keep automatic balancing opt-in even for commanders who have already completed Regional Management.
 
+## Adding the player market
+
+Apply this additive migration once after the freight schema and before starting the new API and worker. Take a verified backup first.
+
+```sh
+docker compose exec -T db psql -U user -d db -v ON_ERROR_STOP=1 --single-transaction < backend/prisma/market.sql
+```
+
+A fresh Prisma schema already includes these fields. The worker maintains NPC offers automatically. Open offers debit spendable inventory and reserve space through `Planet.marketRoom`. Use `storageLimit` for every stock writer. Reservations and booked cargo survive restarts. On conquest call `losePort` before changing owners. On reset call `loseMarket` before recycling planets. When rolling back, first settle active market trips and withdraw open offers with the market-aware services. Older builds cannot release these commitments.
+
 ## Changing the rules
 
 - Each pair in `src/config/game.json` under `licensePrices` specifies a planet number and the Flux price of that license. Keep planet numbers increasing. Prices interpolate between points. The power curve in `src/modules/empire/licenses.ts` continues beyond the last point.

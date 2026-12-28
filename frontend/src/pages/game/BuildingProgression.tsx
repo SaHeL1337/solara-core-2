@@ -20,7 +20,7 @@ export function BuildingProgression({
         const end = Math.min(maxLevel, (buildingMilestones[index + 1] ?? maxLevel + 1) - 1);
         return (
           <li key={start} aria-current={index + 1 === stage ? "step" : undefined}>
-            <img src={buildingArt(type, start)} alt="" />
+            <img src={buildingArt(type, start)} alt={name + " at level " + start} />
             <span>
               Lv. {start}
               {end > start && "–" + end}

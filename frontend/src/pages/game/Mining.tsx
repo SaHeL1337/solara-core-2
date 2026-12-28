@@ -3,9 +3,10 @@ import { useEffect, useState } from "react";
 import { Pickaxe, X } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/lib/api";
-import { useGame, type Planet } from "@/context/GameContext";
+import { forecast, ores, type Model, type Site } from "@/lib/miningForecast";
+import { useGame } from "@/context/GameContext";
 import { TitaniumIcon, SilicateIcon, IsotopeIcon } from "@/components/ui/icons";
-import { formatNumber as fmt } from "@/lib/utils";
+import { duration, formatNumber as fmt } from "@/lib/utils";
 import WikiLink from "@/wiki/WikiLink";
 import type { MapDetailPanelProps } from "./MapContextMenu";
 import type { Movement } from "./FlightPaths";
@@ -14,96 +15,8 @@ import "./mining.css";
 
 export const grades = ["Common", "Uncommon", "Rare", "Epic", "Legendary", "Regional"];
 export const colors = ["#aac1cc", "#88dfa5", "#61ceff", "#cb9fff", "#ffc461", "#ff9970"];
-export type Field = {
-  composition: string;
-  rarity: number;
-  available: number;
-  initial: number;
-  rate: number;
-  miners: number;
-  commanders: number;
-  depletedAt: string | null;
-  depletion: number | null;
-  expiresAt: string | null;
-  demand: { rate: number; room: number; start: number }[];
-};
-const ores = ["titanium", "silicate", "isotope"] as const;
-type Site = Record<(typeof ores)[number], number> & { field: Field };
-type Model = { speed: number; rate: number; capacity: number };
+export type { Field } from "@/lib/miningForecast";
 type Hangar = { current: { type: string; count: number }[]; mining: Record<string, Model> };
-export function duration(seconds: number) {
-  const s = Math.max(0, Math.ceil(seconds));
-  return s >= 3600
-    ? Math.floor(s / 3600) + "h " + Math.floor((s % 3600) / 60) + "m"
-    : s >= 60
-      ? Math.floor(s / 60) + "m " + (s % 60) + "s"
-      : s + "s";
-}
-function forecast(
-  site: Site,
-  planet: Planet,
-  model: Model,
-  maximum: number,
-  manual: number | null,
-  distance: number,
-) {
-  const { field: f } = site;
-  const now = Date.now(),
-    travel = Math.ceil(distance / model.speed),
-    arrival = now + travel * 1000;
-  const expiry = f.expiresAt ? Date.parse(f.expiresAt) : Infinity;
-  const end = Math.min(expiry, arrival + (60000 * model.capacity) / model.rate);
-  const available = (t: number) =>
-    Math.max(
-      0,
-      f.available -
-        f.demand.reduce(
-          (sum, d) => sum + Math.min(d.room, (Math.max(0, t - d.start) * d.rate) / 60000),
-          0,
-        ),
-    );
-  const room = Math.max(
-    0,
-    Math.min(
-      ...ores.map((k) =>
-        site[k] ? ((planet.storageCapacity - planet[k]) * f.available) / site[k] : Infinity,
-      ),
-    ),
-  );
-  // A partial last hold is useful when the entire forecast haul fits at home.
-  const haul = available(end) || available(arrival) / 2;
-  const ships = haul <= room ? Math.ceil(haul / model.capacity) : Math.floor(room / model.capacity);
-  const recommended = Math.min(maximum, Math.max(1, ships));
-  const count = Math.min(manual ?? recommended, maximum);
-  const load = (t: number) => Math.max(0, (count * model.rate * (t - arrival)) / 60000);
-  let lo = arrival,
-    hi = end;
-  while (hi - lo > 1) {
-    const mid = Math.floor((hi + lo) / 2);
-    if (load(mid) < available(mid)) lo = mid;
-    else hi = mid;
-  }
-  const cargo = Math.min(count * model.capacity, Math.round(load(hi)));
-  const warning =
-    expiry <= arrival
-      ? "Belt disperses before arrival."
-      : !available(arrival)
-        ? "Likely depleted on arrival. Only shared debris may remain."
-        : cargo > room
-          ? "Storage may overflow. Excess ore is lost."
-          : cargo < count * model.capacity
-            ? "Expect a partial load at current demand."
-            : "";
-  return {
-    travel,
-    count,
-    cargo,
-    warning,
-    recommended,
-    late: expiry <= arrival,
-    roundTrip: 2 * travel + Math.max(0, hi - arrival) / 1000,
-  };
-}
 export type Run = Pick<
   Movement,
   | "id"

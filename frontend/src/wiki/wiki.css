@@ -226,3 +226,217 @@
     font-size: 16px;
   }
 }
+
+.wiki-directory {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: subgrid;
+}
+.wiki-directory h2 {
+  grid-column: 1/-1;
+}
+.game-space > .wiki-building {
+  max-width: 1180px;
+}
+.wiki-building .wiki-read {
+  gap: 28px;
+}
+.wiki-building article {
+  container-type: inline-size;
+}
+.wiki-building header img {
+  object-fit: contain;
+}
+.wiki-read .wiki-requires {
+  margin: 16px 0 0;
+}
+.level-tools,
+.level-tools label,
+.level-price > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.level-tools {
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.level-tools label {
+  cursor: pointer;
+}
+.level-tools input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--primary);
+}
+.level-jump {
+  margin-left: auto;
+  color: var(--primary);
+  min-height: 36px;
+}
+.level-tools select {
+  max-width: 100%;
+}
+.level-tabs {
+  display: none;
+}
+.wiki-levels .level-note {
+  margin: 0 0 12px;
+}
+.level-frame {
+  position: relative;
+  overflow: auto;
+  max-height: min(65vh, 640px);
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  scrollbar-color: var(--border) var(--panel);
+  scrollbar-width: thin;
+}
+.level-frame table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  font-size: clamp(14px, 1.8cqw, 16px);
+  white-space: nowrap;
+}
+.level-frame :is(th, td) {
+  padding: 9px clamp(6px, 1cqw, 12px);
+  border-bottom: 1px solid var(--border);
+  line-height: 1.35;
+}
+.level-frame tr {
+  background: var(--card);
+}
+.level-frame tr:nth-child(even) {
+  background: var(--panel);
+}
+.level-frame th:first-child {
+  text-align: center;
+  position: sticky;
+  left: 0;
+  background: inherit;
+  min-width: 42px;
+  border-right: 1px solid var(--border);
+}
+.level-frame thead th,
+.level-frame thead th:first-child {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  color: var(--muted-foreground);
+  background: #10232b;
+  font-weight: 550;
+  font-size: 14px;
+  padding-block: 13px;
+}
+.level-frame thead th:first-child {
+  z-index: 2;
+}
+.level-price > span {
+  justify-content: flex-end;
+  text-transform: capitalize;
+  gap: 4px;
+}
+.level-frame tbody tr:hover {
+  background: #193239;
+}
+.level-frame tbody tr[aria-current] {
+  background: #372a20;
+}
+.level-frame tr[aria-current] th {
+  box-shadow: inset 3px 0 var(--primary);
+  color: var(--primary);
+}
+.level-frame td.level-effect {
+  font-weight: 600;
+}
+.level-frame td small {
+  font-size: 13px;
+  color: var(--chart-4);
+  margin-top: 2px;
+}
+@container (max-width:810px) {
+  .level-tabs {
+    display: flex;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    overflow: hidden;
+  }
+  .level-tabs button {
+    padding: 8px 14px;
+    color: var(--muted-foreground);
+  }
+  .level-tabs button[aria-pressed="true"] {
+    color: var(--primary);
+    background: var(--panel);
+  }
+  .wiki-levels[data-view="effects"] .level-price,
+  .wiki-levels[data-view="costs"] .level-effect {
+    display: none;
+  }
+}
+.level-frame .grouped-prices {
+  display: none;
+}
+@container (max-width:560px) {
+  .level-tools :is(label, select) {
+    order: 1;
+    width: 100%;
+  }
+  .level-frame .single-price {
+    display: none;
+  }
+  .level-frame .grouped-prices {
+    display: table-cell;
+  }
+  .level-frame th.grouped-prices {
+    text-align: left;
+  }
+  .grouped-prices > div {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 2px 6px;
+  }
+  .grouped-prices > div > span {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .grouped-prices svg {
+    width: 14px;
+    height: 14px;
+  }
+  .level-frame tbody tr {
+    height: 60px;
+  }
+  .level-frame :is(th, td) {
+    padding-inline: 5px;
+  }
+  .level-frame th:first-child {
+    min-width: 32px;
+  }
+  .level-tabs button {
+    padding-inline: 10px;
+  }
+  .level-jump {
+    font-size: 14px;
+  }
+}
+@container (max-width: 339px) {
+  .level-frame :is(th, td) {
+    padding-inline: 3px;
+  }
+  .level-frame :is(th, td):last-child {
+    white-space: normal;
+    width: 45px;
+  }
+  .grouped-prices > div {
+    gap: 2px 4px;
+  }
+  .grouped-prices > div > span {
+    font-size: 13px;
+    gap: 2px;
+  }
+}

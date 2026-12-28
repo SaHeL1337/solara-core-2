@@ -49,7 +49,7 @@ it("credits research immediately, leaves other colonies alone and restores only 
   await TechtreeService.startResearch(userId, "PRODUCTION_1");
   await prisma.fluxTrade.updateMany({ data: { completesAt: new Date(0) } });
   expect(await state()).toMatchObject({ availableCapacity: 5, maxFlux: 5, recoveries: [] });
-  expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).flux).toBe(0);
+  expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).flux).toBe(49);
 });
 
 it("keeps historical cooldowns in Flux and ignores global volume", async () => {

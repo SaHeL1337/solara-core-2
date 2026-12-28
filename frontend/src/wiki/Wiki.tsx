@@ -1,10 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ChevronRight, Copy, Check, Link2, Search, X } from "lucide-react";
+import { buildingArt } from "@/lib/buildingArt";
 import { articles, search, type Article } from "./library";
+import { LevelTable, Stages, useReference } from "./BuildingReference";
 import "./wiki.css";
 
-function CopyLink({ to, label, compact = false }: { to: string; label: string; compact?: boolean }) {
+function CopyLink({
+  to,
+  label,
+  compact = false,
+}: {
+  to: string;
+  label: string;
+  compact?: boolean;
+}) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (copied) {
@@ -55,14 +65,20 @@ function Text({ value }: { value: string }) {
 function Reader({ article: a }: { article: Article }) {
   const url = "/wiki/" + a.slug;
   const { hash } = useLocation();
+  const { data, level, planet, status } = useReference(a.buildingType);
+  const top = useRef<HTMLDivElement>(null);
+  const loaded = hash && !!data;
   useEffect(() => {
-    if (!hash) return;
+    if (!hash) {
+      top.current?.closest(".game-space")?.scrollTo(0, 0);
+      return;
+    }
     const target = document.getElementById(hash.slice(1));
     target?.scrollIntoView({ block: "start" });
     target?.focus({ preventScroll: true });
-  }, [hash, a.slug]);
+  }, [hash, a.slug, loaded]);
   return (
-    <div className="wiki-read">
+    <div ref={top} className="wiki-read">
       <aside>
         <nav aria-label="On this page">
           <h3>On this page</h3>
@@ -77,14 +93,24 @@ function Reader({ article: a }: { article: Article }) {
           ))}
         </nav>
         <Link className="wiki-play" to={a.path}>
-          Open {a.path === "/techtree" ? "research" : a.path.slice(1)} <ChevronRight />
+          Open{" "}
+          {a.buildingType ? "buildings" : a.path === "/techtree" ? "research" : a.path.slice(1)}{" "}
+          <ChevronRight />
         </Link>
       </aside>
       <article>
         <header>
-          <img src={a.image} alt="" />
+          <img src={a.buildingType ? buildingArt(a.buildingType, level) : a.image} alt="" />
           <div>
-            <small>{a.group}</small>
+            <small>
+              {a.group}
+              {a.buildingType && planet && (
+                <>
+                  {" "}
+                  · {planet.name} · {level ? "Level " + level : "Unbuilt"}
+                </>
+              )}
+            </small>
             <h1>{a.title}</h1>
           </div>
         </header>
@@ -106,6 +132,10 @@ function Reader({ article: a }: { article: Article }) {
             {s.paragraphs.map((line, i) => (
               <Text key={i} value={line} />
             ))}
+            {a.buildingType &&
+              s.id === "building-stages" &&
+              (data ? <Stages data={data} level={level} /> : status)}
+            {data && s.id === "levels-and-costs" && <LevelTable data={data} level={level} />}
           </section>
         ))}
         <Link className="wiki-back" to="/wiki">
@@ -157,7 +187,7 @@ export default function Wiki() {
     };
   }, [article]);
   return (
-    <div className="command wiki">
+    <div className={article?.buildingType ? "command wiki wiki-building" : "command wiki"}>
       <header className="wiki-top">
         {slug ? (
           <Link className="wiki-back" to="/wiki">
@@ -179,7 +209,9 @@ export default function Wiki() {
           autoComplete="off"
           maxLength={120}
           value={query}
-          onChange={(e) => setParams(e.target.value ? { q: e.target.value } : {}, { replace: true })}
+          onChange={(e) =>
+            setParams(e.target.value ? { q: e.target.value } : {}, { replace: true })
+          }
           onKeyDown={(e) => {
             if (e.key === "Escape") clear();
             if (e.key === "Enter" && searching)
@@ -202,18 +234,22 @@ export default function Wiki() {
           ))}
           {!results.length && (
             <p>
-              No articles match. Try a shorter term or <button onClick={clear}>clear the search</button>.
+              No articles match. Try a shorter term or{" "}
+              <button onClick={clear}>clear the search</button>.
             </p>
           )}
         </section>
       ) : article ? (
-        <Reader article={article} />
+        <Reader key={article.slug} article={article} />
       ) : (
         <>
           {slug && <p role="status">That article isn’t available. Browse the wiki below.</p>}
           <div className="wiki-index">
             {Array.from(new Set(articles.map((a) => a.group))).map((g) => (
-              <section key={g} className="wiki-group">
+              <section
+                key={g}
+                className={g === "Buildings" ? "wiki-group wiki-directory" : "wiki-group"}
+              >
                 <h2>{g}</h2>
                 {articles
                   .filter((a) => a.group === g)
