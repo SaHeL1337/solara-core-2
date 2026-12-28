@@ -3,7 +3,7 @@ import { conquestForecast, holdingPopulation } from "../conquest/progress";
 import { prisma } from "../../lib/prisma";
 import { FleetMovementStatus } from "../../generated/prisma";
 
-import shipConfigJson from "../../config/ships.json";
+import { ships as shipConfigJson } from "../../config/balance";
 
 export class ConquestService {
   async getActiveConquests(userId: string) {

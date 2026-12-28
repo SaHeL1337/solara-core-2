@@ -1,4 +1,4 @@
-import shipConfigJson from "../../config/ships.json";
+import { ships as shipConfigJson } from "../../config/balance";
 
 export type ShipConfigItem = {
   name: string;
@@ -70,8 +70,9 @@ const evaluateShipFormula = (
 export const getShipConfig = (
   shipType: string,
   shipyardLevel: number,
+  catalog = shipConfig,
 ): CalculatedShipInfo => {
-  const config = shipConfig[shipType];
+  const config = catalog[shipType];
   if (!config) {
     throw new Error(`Invalid ship type: ${shipType}`);
   }

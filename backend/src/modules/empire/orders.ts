@@ -1,9 +1,7 @@
 import { isBasicOutpost, outpostPrerequisite } from "../templates/basicOutpost";
 import { Prisma } from "../../generated/prisma";
 import { prisma } from "../../lib/prisma";
-import { maxBuildQueue } from "../../config/game.json";
-import buildings from "../../config/buildings.json";
-import ships from "../../config/ships.json";
+import { maxBuildQueue, buildings, ships } from "../../config/balance";
 import { getBuildingConfig } from "../buildings/buildings.config.service";
 import { getShipConfig } from "../ships/ships.config.service";
 import { materials } from "../mining/rules";

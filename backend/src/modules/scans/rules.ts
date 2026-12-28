@@ -1,4 +1,4 @@
-import ships from "../../config/ships.json";
+import { ships } from "../../config/balance";
 
 export const modes = {
   QUICK: { seconds: 15, multiplier: 1, exposure: 0.06 },

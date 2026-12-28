@@ -13,6 +13,10 @@ Players manage planetary empires, balance intricate resource generation, and coo
   <img src="frontend/public/screenshots/fleet_zoomed_in.png" width="49%" alt="Fleet Command" /> 
 </p>
 
+## Balancing
+
+Admins can use the [Balance Lab](backend/src/config/balance/README.md) to compare single-planet economies, edit versioned presets and simulate up to 90 days of play.
+
 ## Technical Stack
 
 Built to scale, Solara Core utilizes a modern TypeScript stack to ensure type safety from the database to the client.

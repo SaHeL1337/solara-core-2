@@ -1,6 +1,6 @@
 import { Prisma } from "../../generated/prisma";
 import { prisma } from "../../lib/prisma";
-import { licensePrices } from "../../config/game.json";
+import { licensePrices } from "../../config/balance";
 
 // Interpolate the early tutorial prices, then continue growing without a final tier.
 export function price(slot: number) {

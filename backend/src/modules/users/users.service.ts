@@ -6,7 +6,7 @@ import { conquestPercent } from "../conquest/progress";
 import { prisma } from "../../lib/prisma";
 
 import { createSector, lockGalaxy } from "../map/sector.service";
-import gameConfig from "../../config/game.json";
+import { gameConfig } from "../../config/balance";
 
 export const createUser = (id: string) =>
   prisma.$transaction(

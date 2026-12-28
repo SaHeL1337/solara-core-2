@@ -1,4 +1,4 @@
-import buildings from "../../config/buildings.json";
+import { buildings } from "../../config/balance";
 import { getBuildingConfig } from "../buildings/buildings.config.service";
 
 type Building = keyof typeof buildings;

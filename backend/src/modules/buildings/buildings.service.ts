@@ -1,3 +1,4 @@
+import { maxBuildQueue } from "../../config/balance";
 import { prisma } from "../../lib/prisma";
 import {
   getBuildingConfig,
@@ -77,6 +78,7 @@ export const getBuildings = async (userId: string, planetId: string) => {
     available,
     current: currentBuildings,
     queue,
+    maxBuildQueue,
   };
 };
 

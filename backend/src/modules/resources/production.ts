@@ -1,5 +1,4 @@
-import tech from "../../config/techtree.json";
-import buildings from "../../config/buildings.json";
+import { live, tech, buildings } from "../../config/balance";
 import { evaluateFormula } from "../buildings/buildings.config.service";
 
 type Producer = "TITANIUM_MINE" | "SILICATE_MINE" | "ISOTOPE_COLLECTOR";
@@ -17,9 +16,9 @@ const productionTech = Object.entries(tech).flatMap(([id, node]) =>
 );
 export const affectsProduction = (id: string) => productionTech.some((t) => t.id === id);
 
-function productionEffects(owner: Owner) {
+function productionEffects(owner: Owner, percent: number) {
   const effects: Effect[] = [];
-  if (owner.playerClass === "Harvester") effects.push({ label: "Harvester class", percent: 15 });
+  if (owner.playerClass === "Harvester") effects.push({ label: "Harvester class", percent });
   for (const { id, label, percent, classes } of productionTech) {
     if (classes.length && !classes.includes(owner.playerClass ?? "")) continue;
     if (owner.researchedNodes.some((n) => n.nodeId === id)) effects.push({ label, percent });
@@ -27,8 +26,8 @@ function productionEffects(owner: Owner) {
   return effects;
 }
 
-export function hourlyOutput(type: Producer, level: number, effects: Effect[] = []) {
-  const { name, production } = buildings[type];
+export function hourlyOutput(type: Producer, level: number, effects: Effect[] = [], catalog = buildings) {
+  const { name, production } = catalog[type];
   const base = level > 0 ? evaluateFormula(production, level) : 0;
   // Each percentage uses the same base. Round each contribution to whole units per hour.
   const sources = base
@@ -48,10 +47,10 @@ export function hourlyOutput(type: Producer, level: number, effects: Effect[] = 
   };
 }
 
-export function planetProduction(levels: BuildingLevel[], owner: Owner) {
-  const effects = productionEffects(owner);
+export function planetProduction(levels: BuildingLevel[], owner: Owner, balance = live) {
+  const effects = productionEffects(owner, balance.rules.harvesterPercent);
   const output = (type: Producer) =>
-    hourlyOutput(type, levels.find((b) => b.type === type)?.level ?? 0, effects);
+    hourlyOutput(type, levels.find((b) => b.type === type)?.level ?? 0, effects, balance.buildings);
   const productionBreakdown = {
     titanium: output("TITANIUM_MINE"),
     silicate: output("SILICATE_MINE"),

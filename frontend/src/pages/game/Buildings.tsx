@@ -51,6 +51,7 @@ const getFinishTimeString = (finishTimeMs: number) => {
 export default function Buildings() {
   const { selectedPlanet, refreshUser, user } = useGame();
   const [availableBuildings, setAvailableBuildings] = useState<APIBuildingMapping>({});
+  const [maxQueue, setMaxQueue] = useState(3);
   const [queue, setQueue] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [now, setNow] = useState(Date.now());
@@ -66,6 +67,7 @@ export default function Buildings() {
       const { data } = await api.get(`/buildings/buildings?planetId=${selectedPlanet.id}`);
       setAvailableBuildings(data.data.available);
       setQueue(data.data.queue);
+      setMaxQueue(data.data.maxBuildQueue ?? 3);
     } catch (err) {
       console.error("Failed to fetch buildings", err);
     }
@@ -115,7 +117,7 @@ export default function Buildings() {
   }, [now, queue, fetchBuildings, refreshUser]);
 
   const handleUpgrade = async (type: string) => {
-    if (!selectedPlanet || isUpgrading || queue.length >= 3) return;
+    if (!selectedPlanet || isUpgrading || queue.length >= maxQueue) return;
     setIsUpgrading(true);
     try {
       await api.post("/buildings/queue", {
@@ -146,7 +148,7 @@ export default function Buildings() {
     <div className="orders">
       <div className="order-title">
         <h1>Buildings<WikiLink topic="buildings"/></h1>
-        <span>Construction queue · {queue.length}/3</span>
+        <span>Construction queue · {queue.length}/{maxQueue}</span>
       </div>
       {queue.length > 0 && (
         <ol className="construction">
@@ -202,7 +204,7 @@ export default function Buildings() {
           const blocked =
             targetLevel > maxLevel
               ? "Max level"
-              : queue.length >= 3
+              : queue.length >= maxQueue
                 ? "Queue full"
                 : wait === Infinity
                   ? "Need resources"

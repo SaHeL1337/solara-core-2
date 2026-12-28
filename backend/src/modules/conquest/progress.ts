@@ -1,4 +1,4 @@
-import gameConfig from "../../config/game.json";
+import { gameConfig } from "../../config/balance";
 import { spec } from "../rifts/rules";
 const rules = gameConfig.conquest;
 export const interval = rules.conquestTickIntervalMinutes;

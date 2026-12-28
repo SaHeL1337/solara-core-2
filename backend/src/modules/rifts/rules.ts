@@ -1,18 +1,12 @@
-import ships from "../../config/ships.json";
+import { rules, ships } from "../../config/balance";
 
 export const minute = 60000,
   hour = 60 * minute,
-  stageLength = 12 * hour,
-  life = 96 * hour,
-  peace = 48 * hour,
-  shield = 7 * 24 * hour;
-export const tiers = [
-  { name: "Unstable", radius: 0, cost: 18000, pool: 25, wave: 0, interval: 0 },
-  { name: "Awakening", radius: 36, cost: 72000, pool: 75, wave: 0, interval: 0 },
-  { name: "Hostile", radius: 36, cost: 324000, pool: 200, wave: 600, interval: 6 },
-  { name: "Invasion", radius: 48, cost: 1440000, pool: 500, wave: 2400, interval: 4 },
-  { name: "Cataclysm", radius: 60, cost: 5400000, pool: 1500, wave: 9000, interval: 2 },
-];
+  stageLength = rules.riftStageHours * hour,
+  life = rules.riftLifeHours * hour,
+  peace = rules.riftPeaceHours * hour,
+  shield = rules.riftProtectionHours * hour;
+export const tiers = rules.riftTiers;
 export const stage = (opened: number, at: number) =>
   Math.min(5, Math.max(1, 1 + Math.floor((at - opened) / stageLength)));
 type Point = { x: number; y: number };

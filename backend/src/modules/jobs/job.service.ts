@@ -14,8 +14,7 @@ import { getBuildingLevel } from "../buildings/buildings.service";
 
 import { MessageCategory } from "../../generated/prisma";
 import { ResourceService } from "../resources/resourc.service";
-import gameConfig from "../../config/game.json";
-import shipConfigJson from "../../config/ships.json";
+import { gameConfig, ships as shipConfigJson } from "../../config/balance";
 
 export class JobService {
   async processCompletedBuildings() {

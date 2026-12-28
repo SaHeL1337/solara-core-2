@@ -8,9 +8,7 @@ import { licenses, buyLicense } from "./licenses";
 import { holdings, lockHoldings } from "./holdings";
 import { assignment, constructionStatus, order } from "./orders";
 import { launch, flight } from "./operations";
-import shipTypes from "../../config/ships.json";
-import { trading } from "../../config/game.json";
-import structures from "../../config/buildings.json";
+import { ships as shipTypes, trading, buildings as structures } from "../../config/balance";
 import { exchangeFlux } from "../trading/trading.service";
 
 const router = Router();

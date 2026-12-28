@@ -1,0 +1,27 @@
+{
+  "startingCrew":500,
+  "startingCapacity":1000,
+  "baseStorage":10000,
+  "harvesterPercent":15,
+  "minerRate":250,
+  "excavatorRate":1250,
+  "harvesterMining":1.2,
+  "excavation":1.25,
+  "compression":1.25,
+  "fieldMinimum":18000,
+  "fieldSpread":22000,
+  "discoveryThreshold":20000,
+  "resourcesPerPoint":100,
+  "fluxValue":1000,
+  "riftStageHours":12,
+  "riftLifeHours":96,
+  "riftPeaceHours":48,
+  "riftProtectionHours":168,
+  "riftTiers":[
+    { "name":"Unstable", "radius":0, "cost":18000, "pool":25, "wave":0, "interval":0 },
+    { "name":"Awakening", "radius":36, "cost":72000, "pool":75, "wave":0, "interval":0 },
+    { "name":"Hostile", "radius":36, "cost":324000, "pool":200, "wave":600, "interval":6 },
+    { "name":"Invasion", "radius":48, "cost":1440000, "pool":500, "wave":2400, "interval":4 },
+    { "name":"Cataclysm", "radius":60, "cost":5400000, "pool":1500, "wave":9000, "interval":2 }
+  ]
+}

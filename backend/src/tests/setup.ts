@@ -4,6 +4,7 @@ import { beforeAll, beforeEach } from "vitest";
 // Clear all tables to ensure test isolation
 const resetDb = async () => {
   const transactions = [
+    prisma.balanceRevision.deleteMany(),
     prisma.freight.deleteMany(),
     prisma.riftRaid.deleteMany(),
     prisma.riftContribution.deleteMany(),

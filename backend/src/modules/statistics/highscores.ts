@@ -1,19 +1,11 @@
+import { cost, resourcesPerPoint, fluxValue } from "../../config/balance/points";
 import { Prisma } from "../../generated/prisma";
 import { prisma } from "../../lib/prisma";
-import buildings from "../../config/buildings.json";
-import ships from "../../config/ships.json";
-import tech from "../../config/techtree.json";
+import { buildings, ships, tech } from "../../config/balance";
 import { getBuildingConfig } from "../buildings/buildings.config.service";
 
 export const refreshMs = 5 * 60_000;
 const dayMs = 86_400_000;
-const resourcesPerPoint = 100;
-const fluxValue = 1000;
-
-function cost(c: { titanium: number; silicate: number; isotope: number; flux?: number }) {
-  return c.titanium + c.silicate + c.isotope + (c.flux ?? 0) * fluxValue;
-}
-
 // Reuse the game's actual price curves. A level 5 structure includes levels 1–4.
 // The lookup tables are built once per process, never per player or planet.
 const buildingPrices = JSON.stringify(

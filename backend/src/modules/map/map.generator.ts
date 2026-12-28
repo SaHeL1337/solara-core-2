@@ -1,6 +1,5 @@
 import { SpaceObjectType, StellarClass } from "../../generated/prisma";
-import gameConfig from "../../config/game.json";
-import ships from "../../config/ships.json";
+import { gameConfig, ships } from "../../config/balance";
 
 export type Point = { x: number; y: number };
 export type Body = Point & {

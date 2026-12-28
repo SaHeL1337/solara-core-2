@@ -1,4 +1,4 @@
-import ships from "../../config/ships.json";
+import { live, rules as defaults } from "../../config/balance";
 export const materials = ["titanium", "silicate", "isotope"] as const;
 export type Ore = Record<(typeof materials)[number], number>;
 export const total = (s: Ore) => s.titanium + s.silicate + s.isotope;
@@ -7,13 +7,13 @@ export const minute = 60000;
 export const recoveryMs = 20000;
 export const tiers = ["Common", "Uncommon", "Rare", "Epic", "Legendary", "Regional"];
 export const compositions = ["Metallic", "Crystalline", "Radioactive", "Mixed", "Ancient"];
-export function deposit(random = Math.random, belt = false) {
+export function deposit(random = Math.random, belt = false, rules = defaults) {
   const roll = random() * 100;
   const rarity = belt ? 5 : roll < 60 ? 0 : roll < 85 ? 1 : roll < 95 ? 2 : roll < 99 ? 3 : 4;
   const kind = belt ? 4 : Math.floor(random() * (rarity >= 2 ? 5 : 4));
   const composition = compositions[kind];
   const size =
-    (18000 + Math.floor(random() * 22000)) *
+    (rules.fieldMinimum + Math.floor(random() * rules.fieldSpread)) *
     [1, 2, 4, 8, 20, 180][rarity] *
     (kind === 4 && !belt ? 2 : 1);
   const weights = materials.map((_, i) => (i === kind ? 7 : kind >= 3 ? 3 : 1) + random() * 2);
@@ -49,28 +49,29 @@ export function delay(grade: number, random = Math.random) {
   ][grade];
   return Math.round((min + random() * (max - min)) * minute);
 }
-export function equipment(tech: string[], playerClass?: string | null) {
-  const speed = (tech.includes("EXCAVATION") ? 1.25 : 1) * (playerClass === "Harvester" ? 1.2 : 1);
-  const capacity = tech.includes("COMPRESSION") ? 1.25 : 1;
+export function equipment(tech: string[], playerClass?: string | null, balance = live) {
+  const { ships, rules } = balance;
+  const speed = (tech.includes("EXCAVATION") ? rules.excavation : 1) * (playerClass === "Harvester" ? rules.harvesterMining : 1);
+  const capacity = tech.includes("COMPRESSION") ? rules.compression : 1;
   return {
     MINER: {
-      rate: Math.round(250 * speed),
+      rate: Math.round(rules.minerRate * speed),
       capacity: ships.MINER.capacity * capacity,
       speed: ships.MINER.distancePerSecond,
     },
     EXCAVATOR: {
-      rate: Math.round(1250 * speed),
+      rate: Math.round(rules.excavatorRate * speed),
       capacity: ships.EXCAVATOR.capacity * capacity,
       speed: ships.EXCAVATOR.distancePerSecond,
     },
   };
 }
-export function discovery(progress: number, ore: number, weight: number, random = Math.random) {
+export function discovery(progress: number, ore: number, weight: number, random = Math.random, threshold = defaults.discoveryThreshold) {
   // Fixed thresholds shared across all of a commander's fleets prevent extra rolls from splitting.
   let points = progress + ore * weight,
     flux = 0;
-  while (points >= 20000) {
-    points -= 20000;
+  while (points >= threshold) {
+    points -= threshold;
     const r = random();
     if (r < 0.002) flux += 15 + Math.floor(random() * 11);
     else if (r < 0.02) flux += 5 + Math.floor(random() * 6);

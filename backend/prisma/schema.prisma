@@ -485,3 +485,13 @@ model Highscore {
 
   @@id([day, userId])
 }
+
+model BalanceRevision {
+  id        String   @id @default(uuid())
+  name      String
+  revision  Int
+  snapshot  Json
+  createdAt DateTime @default(now())
+
+  @@unique([name, revision])
+}

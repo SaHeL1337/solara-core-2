@@ -1,0 +1,11 @@
+{
+  "Standard": {
+    "start.TITANIUM_MINE":1, "start.SILICATE_MINE":1, "start.ISOTOPE_COLLECTOR":1,
+    "start.HOUSING_BLOCK":0, "start.STORAGE":0, "start.GOVERNMENT_BUILDING":0,
+    "fleet.MINER":0, "fleet.SCANNER":0, "fleet.FIGHTER":0, "fleet.COLONY_SHIP":0,
+    "start.flux":0, "mine.costGrowth":1.32, "mine.outputGrowth":1.16,
+    "output.TITANIUM_MINE":300, "output.SILICATE_MINE":250, "output.ISOTOPE_COLLECTOR":250
+  },
+  "Experimental": {"mine.costGrowth":1.35, "mine.outputGrowth":1.18, "minerRate":350},
+  "Speed": {"buildSpeed":5,"productionSpeed":5,"yardSpeed":5,"researchSpeed":5,"minerRate":1250}
+}

@@ -3,7 +3,7 @@ import { prisma } from "../../lib/prisma";
 import { getCalcAvailableShips } from "./ships.config.service";
 import { order } from "../empire/orders";
 import { QueueStatus } from "../../generated/prisma";
-import shipTypes from "../../config/ships.json";
+import { ships as shipTypes } from "../../config/balance";
 
 // Keep dashboard polling read-only. An order can disappear either on completion
 // or when a siege destroys it. Return final counts for the orders being watched

@@ -1,5 +1,5 @@
 import { prisma } from "../../lib/prisma";
-import techtreeConfig from "../../config/techtree.json";
+import { tech as techtreeConfig } from "../../config/balance";
 
 export class TechtreeService {
   static async getTechtree(userId: string) {

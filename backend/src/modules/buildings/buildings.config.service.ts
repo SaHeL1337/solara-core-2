@@ -1,4 +1,4 @@
-import availableBuildings from "../../config/buildings.json";
+import { rules, buildings as availableBuildings } from "../../config/balance";
 
 export interface BuildingCostInfo {
   titanium: number;
@@ -39,18 +39,19 @@ export const evaluateFormula = (
   }
 };
 
-export const baseStorage = 10000;
+export const baseStorage = rules.baseStorage;
 
-export function storageCapacity(level: number) {
-  return baseStorage + evaluateFormula(availableBuildings.STORAGE.production, level);
+export function storageCapacity(level: number, catalog = availableBuildings) {
+  return baseStorage + evaluateFormula(catalog.STORAGE.production, level);
 }
 
 export const getBuildingConfig = (
   buildingType: string,
   currentLevel: number,
   targetLevel: number,
+  catalog = availableBuildings,
 ): Omit<CalculatedBuildingInfo, "level" | "targetLevel"> => {
-  const config = (availableBuildings as Record<string, any>)[buildingType];
+  const config = (catalog as Record<string, any>)[buildingType];
   if (!config) {
     throw new Error(`Building type ${buildingType} not found`);
   }

@@ -26,6 +26,7 @@ import Trading from "@/pages/game/Trading";
 import ConquestOverview from "@/pages/game/ConquestOverview";
 import WormholeInvasions from "@/pages/game/WormholeInvasions";
 
+const BalanceLab = lazy(() => import("./pages/game/balance/BalanceLab"));
 const Wiki = lazy(() => import("./wiki/Wiki"));
 function PrivateGame() {
   const wiki = useMatch("/wiki/*");
@@ -79,6 +80,7 @@ export default function App() {
           <Route path="/techtree" element={<Techtree />} />
           <Route path="/tags" element={<Tags />} />
           <Route path="/admin" element={<AdminPanel />} />
+          <Route path="/admin/balance" element={<Suspense fallback={<p>Loading Balance Lab…</p>}><BalanceLab /></Suspense>} />
           <Route path="/mining/:fieldId" element={<MiningOverview />} />
           <Route path="/conquest/:spaceObjectId" element={<ConquestOverview />} />
           {/* If they try to go to /game, redirect to /dashboard */}

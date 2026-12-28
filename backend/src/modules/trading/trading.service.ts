@@ -4,7 +4,7 @@ import { planetProduction, productionOwner } from "../resources/production";
 import { Prisma } from "../../generated/prisma";
 import { prisma } from "../../lib/prisma";
 
-import gameConfig from "../../config/game.json";
+import { gameConfig } from "../../config/balance";
 
 const { fluxBaseRatio: rate, tradeDurationSeconds } = gameConfig.trading;
 type Resources = typeof rate;

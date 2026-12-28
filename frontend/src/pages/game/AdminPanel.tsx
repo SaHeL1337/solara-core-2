@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useState, useEffect, useCallback } from "react";
 import api from "@/lib/api";
 import { Shield, Trash2, AlertTriangle, Users, RefreshCw } from "lucide-react";
@@ -87,6 +88,7 @@ export default function AdminPanel() {
           </div>
           <p className="text-muted-foreground text-sm mt-1 tracking-normal font-bold">
             Game User Management
+            <Link to="/admin/balance" className="text-primary ml-4">Balance Lab →</Link>
           </p>
         </div>
         <button

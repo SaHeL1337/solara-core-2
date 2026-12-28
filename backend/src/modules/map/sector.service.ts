@@ -1,3 +1,4 @@
+import { rules } from "../../config/balance";
 import { deposit, idleExpiry } from "../mining/rules";
 import { randomInt, randomUUID } from "node:crypto";
 import { PlanetType, Prisma } from "../../generated/prisma";
@@ -51,8 +52,8 @@ export async function createSector(tx: Prisma.TransactionClient, userId: string)
       id: object.id,
       ownerId,
       planetType: types[randomInt(types.length)],
-      population: 500,
-      populationCapacity: 1000,
+      population: ownerId === userId ? rules.startingCrew : 500,
+      populationCapacity: ownerId === userId ? rules.startingCapacity : 1000,
       storageCapacity: storageCapacity(buildings?.find((b) => b.type === "STORAGE")?.level ?? 0),
     })),
   });

@@ -1,8 +1,7 @@
 import { basicOutpostSteps } from "./basicOutpost";
 import { prisma } from "../../lib/prisma";
 import { baseStorage, getBuildingConfig } from "../buildings/buildings.config.service";
-import shipConfigJson from "../../config/ships.json";
-import availableBuildings from "../../config/buildings.json";
+import { ships as shipConfigJson, buildings as availableBuildings } from "../../config/balance";
 
 export const getConfig = () => {
   return {
