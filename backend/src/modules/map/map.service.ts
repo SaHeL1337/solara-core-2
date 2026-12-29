@@ -43,6 +43,7 @@ export const getObjectsInBounds = async (
         : {}),
       NOT: [
         { wormhole: { isClosed: true } },
+        { type:"SITE", OR:[{siteKind:"SPENT"},{siteEnds:{lte:new Date()}}] },
         // SQL NOT(timestamp < cutoff) also drops NULL, which means the field is active.
         { asteroid: { depletedAt: { not: null, lt: new Date(Date.now() - 120000) } } },
       ],
@@ -101,7 +102,7 @@ export const getTargetInfo = async (targetX: number, targetY: number, originPlan
     },
   });
 
-  if (!targetObject) {
+  if (!targetObject || targetObject.siteKind === "SPENT" || (targetObject.siteEnds && +targetObject.siteEnds <= Date.now())) {
     throw new Error("No object found at these coordinates");
   }
 

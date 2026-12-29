@@ -1,6 +1,7 @@
 import { Prisma, Asteroid } from "../../generated/prisma";
 import { prisma } from "../../lib/prisma";
 import {
+  analyze,
   delay,
   discovery,
   empty,
@@ -59,13 +60,14 @@ export async function miningOrder(tx: Tx, id: string, userId: string, ships: Rec
     miningRate += models[type].rate * count;
     cargoLimit += models[type].capacity * count;
   }
+  if (field.object.siteKind === "WRECK" && tech.includes("SALVAGE")) miningRate = Math.round(miningRate * 1.5);
   if (!miningRate || cargoLimit > 2147483647) throw new Error("Invalid mining fleet size.");
   return {
     miningRate,
     cargoLimit,
-    miningGrade: field.rarity,
+    miningGrade: field.object.siteKind ? -1 : field.rarity,
     discoveryWeight: (tech.includes("ANALYSIS") ? 3 : 2) * (field.rarity === 5 ? 2 : 1),
-    expiresAt: field.rarity === 5 ? field.expiresAt : null,
+    expiresAt: hardDeadline(field) ? field.expiresAt : null,
   };
 }
 type Cargo = { type: string; amount: number };
@@ -86,6 +88,8 @@ type Summary = {
   resources: Cargo[];
   arrivalTime: Date;
 };
+const hardDeadline = (field: Asteroid) =>
+  field.rarity === 5 || ["Salvage", "Cache"].includes(field.composition);
 export function fieldInfo(field: Asteroid, stock: Ore, flights: Summary[], now = Date.now()) {
   const available = field.depletedAt ? 0 : Math.max(0, total(stock) - field.reserve);
   const working = flights.filter((f) => f.status === "OPERATING");
@@ -121,7 +125,7 @@ export function fieldInfo(field: Asteroid, stock: Ore, flights: Summary[], now =
     rate,
     commanders: new Set(working.map((f) => f.userId)).size,
     depletedAt: field.depletedAt,
-    expiresAt: field.rarity === 5 ? field.expiresAt : null,
+    expiresAt: hardDeadline(field) ? field.expiresAt : null,
     depletion,
     demand: field.depletedAt ? [] : demand,
   };
@@ -154,8 +158,8 @@ export async function settle(
   if (!field) return false;
   const { object: o } = field;
   const stock = { titanium: o.titanium, silicate: o.silicate, isotope: o.isotope };
-  // Only belts have a hard deadline. A flight to a normal field protects it from idle rotation.
-  const belt = field.rarity === 5;
+  // Belts and temporary sites have hard deadlines. A flight to a normal field protects it from idle rotation.
+  const belt = hardDeadline(field);
   const expired = !!field.expiresAt && +field.expiresAt <= +at;
   const until = belt && expired ? +field.expiresAt! : +at;
   const fleets = await tx.fleetMovement.findMany({
@@ -196,7 +200,13 @@ export async function settle(
         where: { id },
         data: {
           depletedAt: depleted,
-          respawnAt: rotate ? depleted : new Date(+depleted + delay(field.rarity)),
+          // A surveyed cache keeps its signal slot until the discovery window
+          // ends. Battle wrecks have no slot and retire as soon as fleets leave.
+          respawnAt: o.siteSlot
+            ? field.expiresAt
+            : o.siteKind || rotate
+              ? depleted
+              : new Date(+depleted + delay(field.rarity)),
         },
       });
     } else if (!belt && field.expiresAt && (expired || total(stock) < field.initial)) {
@@ -325,13 +335,28 @@ export async function deliver(
   await tx.$queryRaw`SELECT id FROM "User" WHERE id=${fleet.userId} FOR UPDATE`;
   const u = await tx.user.findUniqueOrThrow({
     where: { id: fleet.userId },
-    select: { discoveryProgress: true },
+    select: { discoveryProgress: true, analysisStage: true, analysisPoints: true },
   });
   const collected = loadOre(fleet.resources);
-  const { points, flux } = discovery(u.discoveryProgress, total(collected), fleet.discoveryWeight);
+  const { points, flux: jackpot } = discovery(
+    u.discoveryProgress,
+    total(collected),
+    fleet.discoveryWeight,
+  );
+  const study = analyze(
+    u.analysisStage,
+    u.analysisPoints,
+    total(collected) * fleet.discoveryWeight,
+  );
+  const flux = jackpot + study.flux;
   await tx.user.update({
     where: { id: fleet.userId },
-    data: { discoveryProgress: points, flux: { increment: flux } },
+    data: {
+      discoveryProgress: points,
+      analysisPoints: study.points,
+      analysisStage: study.stage,
+      flux: { increment: flux },
+    },
   });
   const delivered = total(addition);
   await tx.fleetMovement.update({

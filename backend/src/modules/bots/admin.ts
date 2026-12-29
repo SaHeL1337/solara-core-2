@@ -78,11 +78,31 @@ export async function contestStats() {
   return prisma.$queryRaw`
  SELECT u."isNpc" AS bot, count(*)::int AS trips, count(*) FILTER(WHERE f."miningContested")::int AS contested,
  count(*) FILTER(WHERE f.recovery)::int AS debris, count(*) FILTER(WHERE collected=0)::int AS empty,
+ round(100*sum(collected)/nullif(sum(f."cargoLimit"),0))::int AS utilization,
+ round(sum(collected)*3600/nullif(sum(ships.n*extract(epoch from f."returnArrivalTime"-f."startTime")),0))::int AS "yield",
+ round(avg(sqrt(power(f."targetX"-home.x,2)+power(f."targetY"-home.y,2)))::numeric,1)::float AS distance,
  sum(f."deliveredOre")::float AS delivered, sum(collected-f."deliveredOre")::float AS overflow
  FROM "FleetMovement" f JOIN "User" u ON f."userId"=u.id
+ LEFT JOIN "SpaceObject" home ON home.id=f."originId"
+ CROSS JOIN LATERAL (SELECT sum(count) AS n FROM "FleetShip" WHERE "fleetMovementId"=f.id) ships
  CROSS JOIN LATERAL (SELECT coalesce(sum(amount),0) AS collected FROM "FleetResource" WHERE "fleetMovementId"=f.id) cargo
- WHERE f."missionType"='MINE' AND f."miningGrade"<>5 AND f."deliveredOre" IS NOT NULL
+ WHERE f."missionType"='MINE' AND f."miningGrade" BETWEEN 0 AND 4 AND f."deliveredOre" IS NOT NULL
  AND f."returnArrivalTime">NOW() - INTERVAL '24 hours' GROUP BY u."isNpc" ORDER BY u."isNpc"`;
+}
+// Shared opportunities, so one asteroid may be in range of multiple colonies.
+async function scarcity(){
+  const [snapshot]=await prisma.$queryRaw<{worlds:number;dry:number;mean:number}[]>`
+    WITH reach AS (
+      SELECT p.id, count(a.id) fields FROM "Planet" p
+      JOIN "SpaceObject" h ON p.id=h.id
+      LEFT JOIN "SpaceObject" o ON o.type='ASTEROID' AND o."siteKind" IS NULL
+        AND o.x BETWEEN h.x-15 AND h.x+15 AND o.y BETWEEN h.y-15 AND h.y+15
+        AND power(o.x-h.x,2)+power(o.y-h.y,2)<=225
+      LEFT JOIN "Asteroid" a ON a.id=o.id AND a."depletedAt" IS NULL AND a.rarity<5
+      WHERE p."ownerId"<>'SYSTEM' GROUP BY p.id
+    ) SELECT count(*)::int worlds, count(*) FILTER(WHERE fields=0)::int dry,
+      coalesce(round(avg(fields),1),0)::float AS mean FROM reach`;
+  return snapshot;
 }
 const router = Router();
 router.use((_req, res, next) => {
@@ -213,6 +233,7 @@ router.get("/", async (req, res, next) => {
       activities,
       routines,
       mining: await contestStats(),
+      scarcity: await scarcity(),
     });
   } catch (e) {
     next(e);

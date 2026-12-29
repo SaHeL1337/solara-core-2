@@ -32,12 +32,12 @@ it("adds each eligible bonus once and skips unbuilt producers", () => {
     researchedNodes,
   });
   expect(productionBreakdown.titanium.base).toBe(5497);
-  expect(productionBreakdown.titanium.sources.map((s) => s.amount)).toEqual([825, 55, 110, 330]);
-  expect(production).toEqual({ titanium: 6817, silicate: 380, isotope: 0 });
+  expect(productionBreakdown.titanium.sources.map((s) => s.amount)).toEqual([825, 165, 110, 330]);
+  expect(production).toEqual({ titanium: 6927, silicate: 386, isotope: 0 });
   expect(productionBreakdown.isotope.sources).toEqual([]);
   expect(
     planetProduction(levels, { playerClass: "Commander", researchedNodes }).production.silicate,
-  ).toBe(316);
+  ).toBe(322);
   expect(hourlyOutput("SILICATE_MINE", 1, [{ label: "Penalty", percent: -5 }]).total).toBe(292);
 });
 
@@ -79,15 +79,15 @@ it("settles earlier hours before research and applies new rates across colonies 
   }
   await new JobService().processCompletedResearch();
   const user = await getUserState(userId);
-  expect(user?.planets.map((p) => p.production.titanium)).toEqual([528, 528]);
+  expect(user?.planets.map((p) => p.production.titanium)).toEqual([537, 537]);
   for (const p of user!.planets) {
     expect(p.titanium).toBeCloseTo(523, 0);
-    expect((await getPlanetState(userId, p.id))?.production.titanium).toBe(528);
+    expect((await getPlanetState(userId, p.id))?.production.titanium).toBe(537);
   }
   await prisma.spaceObject.update({
     where: { id: "a" },
     data: { titanium: 0, updatedAt: new Date(Date.now() - 3600000) },
   });
-  expect((await getTradingState(userId, "a")).planetResources.titanium).toBeCloseTo(528, 0);
-  expect((await ResourceService.sync("a")).spaceObject.titanium).toBeCloseTo(528, 0);
+  expect((await getTradingState(userId, "a")).planetResources.titanium).toBeCloseTo(537, 0);
+  expect((await ResourceService.sync("a")).spaceObject.titanium).toBeCloseTo(537, 0);
 });

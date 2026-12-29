@@ -35,13 +35,23 @@ export function deposit(random = Math.random, belt = false, rules = defaults) {
           : roll < 100 - odds
             ? 3
             : 4;
-  const kind = belt ? 4 : Math.floor(random() * (rarity >= 2 ? 5 : 4));
+  const pick = belt ? 1 : random();
+  const kind =
+    belt || (rarity >= 2 && pick >= 0.8)
+      ? 4
+      : pick < 0.3
+        ? 0
+        : pick < 0.58
+          ? 1
+          : pick < 0.7
+            ? 2
+            : 3;
   const composition = compositions[kind];
   const size =
     (rules.fieldMinimum + Math.floor(random() * rules.fieldSpread)) *
     [1, 2, 4, 8, 20, rules.beltSize][rarity] *
     (kind === 4 && !belt ? 2 : 1);
-  const weights = materials.map((_, i) => (i === kind ? 7 : kind >= 3 ? 3 : 1) + random() * 2);
+  const weights = materials.map((_, i) => (i === kind ? 7 : kind === 3 && i === 2 ? 1 : kind >= 3 ? 3 : 1) + random() * 2);
   const [titanium, silicate, isotope] = split(size, weights);
   return {
     name: belt ? "Massive Asteroid Belt" : composition + " Asteroid",
@@ -86,7 +96,7 @@ export function equipment(tech: string[], playerClass?: string | null, balance =
   return {
     MINER: {
       rate: Math.round(rules.minerRate * speed),
-      capacity: ships.MINER.capacity * capacity,
+      capacity: Math.round(ships.MINER.capacity * capacity * (tech.includes("CARGO_RACKS") ? 1.1 : 1)),
       speed: ships.MINER.distancePerSecond,
     },
     EXCAVATOR: {
@@ -96,6 +106,20 @@ export function equipment(tech: string[], playerClass?: string | null, balance =
     },
   };
 }
+// Half-ore units keep Analysis and regional belts exact across split fleets.
+const steps = [5000, 10000, 20000, 30000];
+export function analyze(stage: number, points: number, added = 0) {
+  points += added;
+  let flux = 0;
+  while (stage < steps.length - 1 && points >= steps[stage]) {
+    points -= steps[stage++];
+    flux++;
+  }
+  const target = steps[stage];
+  flux += Math.floor(points / target);
+  return { stage, points: points % target, target, flux };
+}
+
 export function discovery(
   progress: number,
   ore: number,

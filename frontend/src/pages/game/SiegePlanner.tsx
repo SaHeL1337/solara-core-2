@@ -304,6 +304,49 @@ function useSimulation(body: string, choose?: Props["choose"]) {
   return answer?.key === body ? answer : undefined;
 }
 
+export function PirateForecast({
+  site,
+  selected,
+  config,
+  flight,
+}: {
+  site: import("./Frontier").FrontierSite;
+  selected: Counts;
+  config: Specs;
+  flight: number;
+}) {
+  const defenders = { FIGHTER: site.fighters, SENTINEL: site.sentinels };
+  const reply = useSimulation(
+    sum(selected)
+      ? JSON.stringify({
+          mission: "ATTACK",
+          active: false,
+          neutral: true,
+          lastStand: false,
+          ships: selected,
+          defenders,
+          defenseLevel: 0,
+          shieldLevel: 0,
+          stock: site.loot,
+        })
+      : "",
+  );
+  if (!sum(selected)) return null;
+  if (!reply?.result) return <small>{reply?.error ?? "Calculating losses…"}</small>;
+  return (
+    <Forecast
+      result={reply.result}
+      mission="ATTACK"
+      selected={selected}
+      defenders={defenders}
+      flight={flight}
+      active={false}
+      config={config}
+      multi={false}
+    />
+  );
+}
+
 function Forecast({
   result: r,
   mission,

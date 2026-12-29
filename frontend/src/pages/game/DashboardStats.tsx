@@ -29,7 +29,7 @@ type Day = {
   mining: Cargo & { rare: number; capacity: number; loaded: number; discoveries: number };
   raids: Cargo;
   launches: { total: number; missions: Record<string, number> };
-  flux: { mining: number; rifts: number; total: number; exchanges: number; largest: number };
+  flux: { frontier:number; mining: number; rifts: number; total: number; exchanges: number; largest: number };
 };
 type Report = { days: Day[]; serverTime: string; resetAt: string };
 const metrics = {
@@ -353,6 +353,7 @@ function Breakdown({ day, metric }: { day: Day; metric: Metric }) {
         <div>
           Mineral discoveries<strong>{fmt(day.flux.mining ?? 0)} Flux</strong>
         </div>
+        <div>Mine finds, surveys and pirates<strong>{fmt(day.flux.frontier ?? 0)} Flux</strong></div>
         <small>Before spending.</small>
       </div>
     );

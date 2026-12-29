@@ -12,7 +12,9 @@ On desktop, follow the lines from left to right. Drag the background to see late
 
 ## Prerequisites
 
-Starting a project deducts its [Flux](trading.md) cost. A prerequisite counts once it finishes. Your starting 1 Flux covers either **Basic Production** for a permanent 1% increase to all resource output or **Construction Queue I** for a waiting slot. Each takes 30 seconds and runs alongside construction.
+Starting a project deducts its [Flux](trading.md) cost. A prerequisite counts once it finishes. Your starting 1 Flux covers **Basic Production** for a permanent 3% increase to all resource output, **Construction Queue I** for a waiting slot, or **Prospecting** to survey signals. The first two take 30 seconds each. Prospecting takes 45 seconds. Research runs alongside construction.
+
+After Basic Production, **Assembly Lines** costs 2 Flux and reduces new ship production times by 10%. **Industrial Engineering** costs 3 Flux and reduces new construction times by 10% after the Government discount. Existing orders keep their schedule.
 
 Basic Production unlocks the [Shield Generator](shield-generator.md). Advanced Production follows Basic Production. It costs 5 Flux and takes 10 minutes.
 
@@ -33,6 +35,10 @@ Commander Offense and Bastion Shielding each require Basic Production and cost 1
 ## Ship access
 
 Class also affects the [Shipyard](ships.md#warships). Check the requirements on a hull before planning a fleet. A higher Shipyard level cannot bypass a class restriction.
+
+## Exploration
+
+**Prospecting** lets one Scanner investigate an [unknown signal](map.md#signals-and-pirates). It opens two projects for 2 Flux each. **Cargo Racks** raises Miner capacity by 10% and stacks with Compression. **Salvage** increases extraction speed by 50% at wrecks for both mining ships.
 
 ## Mining
 

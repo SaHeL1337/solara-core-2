@@ -22,7 +22,7 @@ Untouched asteroids rotate to a new location after 30–60 minutes. Sending mine
 
 ## Cargo
 
-Each Miner extracts 24 units per minute and carries 120. Three Miners can bring back 360 in five minutes on site. At 12 light years, allow 4 minutes each way, or 13 minutes for the whole trip. They collect the materials in the proportions present. A Harvester extracts 20% faster.
+Each Miner extracts 24 units per minute and carries 120. Three Miners can bring back 360 in five minutes on site. Cargo Racks raises the hold to 132 per Miner or 165 with Cargo Compression. At 12 light years, allow 4 minutes each way, or 13 minutes for the whole trip. They collect the materials in the proportions present. A Harvester extracts 20% faster.
 
 Auto estimates a useful fleet size from travel time, other fleets, capacity and free storage. Auto includes a ship for the last partial load when the haul fits in storage. Select a percentage of idle ships or enter a number to override it. Use Plan fleet to mix Miners and Excavators. A forecast can change as new fleets arrive or storage fills up.
 
@@ -38,7 +38,17 @@ Massive belts appear near player-settled systems independently of wormholes. Fol
 
 ## Discoveries
 
-Every 15,000 ore brought home earns a discovery roll. Progress carries across trips and planets. Splitting a fleet gives no extra rolls. Each roll has a 14% chance of finding Flux, usually 1–3, sometimes 5–10 and rarely 15–25. Belts give double progress. [Research](research.md#mining) can increase it further.
+Ore analysis gives 1 Flux after your first 2,500 ore, then after another 5,000, another 10,000 and every 15,000 thereafter. Overview shows progress toward the next payout. Analysis research adds 50% progress. Belts count double.
+
+Separately, every 15,000 ore equivalents brought home earns a discovery roll. Progress carries across trips and planets. Splitting a fleet gives no extra rolls. Each roll has a 14% chance of finding Flux, usually 1–3, sometimes 5–10 and rarely 15–25. Belts give double progress. [Research](research.md#mining) can increase it further.
+
+## Planetary discoveries
+
+Each mine type awards 1 Flux at level 3 and another at level 9. Level 6 yields 200–400 units of that mine’s own resource, limited by local storage. These discoveries happen automatically once per commander for each mine type and level.
+
+## Shipwrecks
+
+Planetary and pirate battles that destroy at least 400 materials worth of ships can leave a wreck near the fight. A wreck contains 20% of the lost construction materials, up to 30,000. Colony ships are excluded. Anyone can recover it with mining ships. Wrecks and [survey finds](map.md#signals-and-pirates) expire after 45 minutes and have no late-arrival debris reserve.
 
 ## Delivery
 

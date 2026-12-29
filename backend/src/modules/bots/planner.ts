@@ -1,4 +1,4 @@
-import { build, mining, research, supply, train, type Propose } from "./economy";
+import { build, frontier, mining, research, supply, train, type Propose } from "./economy";
 import { cooperate, explore, respond } from "./military";
 import type { View } from "./observe";
 import { actionKey, random, rank, type Choice } from "./rules";
@@ -9,12 +9,13 @@ export const capabilities: Record<string, Propose> = {
   train,
   research,
   mining,
+  frontier,
   supply,
   explore,
   respond,
   cooperate,
 };
-export const controllerVersion = 1;
+export const controllerVersion = 2;
 export function plan(v: View, seed: string, version: string) {
   const candidates: Choice[] = [],
     notes: string[] = [];

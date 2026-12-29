@@ -5,6 +5,8 @@ import {
   type Rules,
   type Values,
 } from "../../config/balance";
+import { mineFind } from "../frontier/finds";
+import { productionSeconds } from "../ships/ships.config.service";
 import { constructionSeconds } from "../buildings/buildings.config.service";
 import { cost } from "../../config/balance/points";
 import { planetProduction } from "../resources/production";
@@ -14,7 +16,7 @@ import {
   settledSlots,
   wildSlots,
   deposit,
-  discovery,
+  analyze, discovery,
   empty,
   equipment,
   materials,
@@ -72,6 +74,7 @@ function run(
   compiled: ReturnType<typeof curves>,
 ) {
   const { resourcesPerPoint, fluxValue } = r.rules;
+  const seams = random(seed ^ 726);
   const table = { ...compiled, warnings: [...compiled.warnings] },
     start = r.game.newPlayerSetup;
   const levels: Values = Object.fromEntries(
@@ -139,7 +142,7 @@ function run(
   let t = 0,
     events = 0,
     visitsMade = 0,
-    progress = 0,
+    study = analyze(0,0), progress = 0,
     returns = 0,
     nextField = 0;
   const record = (message: string) => {
@@ -188,6 +191,13 @@ function run(
         capacity += row.delta;
       }
       if (mines.some((m) => type === m)) changed = true;
+      const find = mineFind(type, level, seams);
+      if (find) {
+        flux += find.flux;
+        foundFlux += find.flux;
+        produced[find.material] += find.amount;
+        collect(find.material,find.amount);
+      }
       reached("First upgrade");
       record(row.name + " " + level);
     }
@@ -222,6 +232,8 @@ function run(
         r.rules.discoveryThreshold,
       );
       progress = d.points;
+      study = analyze(study.stage,study.points,total(trip.load)*trip.weight);
+      d.flux += study.flux;
       flux += d.flux;
       foundFlux += d.flux;
       returns++;
@@ -324,7 +336,7 @@ function run(
       }
       let n = Math.min(quantity, Math.floor(free / cost.population), 50);
       for (const k of materials) if (cost[k]) n = Math.min(n, Math.floor(stock[k] / cost[k]));
-      const seconds = table.ships[type][levels[yard]];
+      const seconds = productionSeconds(table.ships[type][levels[yard]],done.includes("ASSEMBLY"));
       pay(cost, n);
       batch = { type, at: t + seconds, seconds, left: n };
       desired = undefined;
@@ -363,7 +375,7 @@ function run(
         break;
       }
       pay(c.cost);
-      const seconds = constructionSeconds(c.seconds, planned.GOVERNMENT_BUILDING, r);
+      const seconds = constructionSeconds(c.seconds, planned.GOVERNMENT_BUILDING, r, done.includes("INDUSTRIAL"));
       const at = (queue[queue.length - 1]?.at ?? t) + seconds;
       queue.push({ type, level: ++planned[type], at });
     }

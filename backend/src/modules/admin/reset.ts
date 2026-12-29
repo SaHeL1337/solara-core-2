@@ -183,6 +183,7 @@ export function resetPlayer(userId: string, expectedStart: string) {
         create: { id: "SYSTEM", flux: 0 },
       });
       await retirePlanets(tx, ids, site?.objects ?? []);
+      await tx.frontierReward.deleteMany({ where: { userId } });
       await tx.fluxTrade.deleteMany({ where: { userId } });
       await tx.highscore.deleteMany({ where: { userId } });
       await tx.message.deleteMany({ where: { recipientId: userId } });
@@ -201,7 +202,7 @@ export function resetPlayer(userId: string, expectedStart: string) {
           isDefeated: false,
           flux: gameConfig.newPlayerSetup.flux,
           colonyLicenses: 1,
-          discoveryProgress: 0,
+          discoveryProgress: 0, analysisPoints: 0, analysisStage: 0, mineFinds: [],
           freightPaused: false,
           freightCheck: null,
           researchGoalId: null,

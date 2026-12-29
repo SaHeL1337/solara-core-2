@@ -34,10 +34,11 @@ export function project(
   id: string,
   now: number,
 ) {
-  const fields = [],
+  const sites = [], fields = [],
     worlds = [];
   for (const o of objects) {
     const pos = { id: o.id, name: o.name, x: o.x, y: o.y };
+    if(o.type === "SITE" && o.siteEnds) sites.push({...pos,kind:o.siteKind,ends:+o.siteEnds,fighters:o.fighters,sentinels:o.sentinels});
     if (o.asteroid)
       fields.push({
         ...pos,
@@ -78,7 +79,7 @@ export function project(
           : undefined,
     });
   }
-  return { fields, worlds };
+  return { fields, worlds, sites };
 }
 
 export async function observe(bot: BotPilot, policy: Policy, now: number) {

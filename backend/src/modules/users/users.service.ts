@@ -1,3 +1,4 @@
+import { analyze } from "../mining/rules";
 import { claimName, NameError, validName } from "./names";
 import { protectionUntil } from "./protection";
 import type { CommandTx } from "../../lib/command";
@@ -116,6 +117,7 @@ export const getUserState = async (userId: string, focus?: string) => {
 
   return {
     ...user,
+    analysis: analyze(user.analysisStage,user.analysisPoints),
     planets: planetsWithProduction,
     graceUntil: await protectionUntil(userId),
     isSetupComplete: user.isSetupComplete,

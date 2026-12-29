@@ -1,6 +1,10 @@
-# First Light v12
+# First Light v13
 
-The active [First Light preset](../src/config/balance/active.json) doubles ore in newly generated fields and belts. Settled systems get a stable 30% chance of one extra ordinary field, averaging 1.3 with a single owner. The same rule applies in the Balance Lab. Existing fields, respawn delays, idle expiry, mining rates and cargo holds are unchanged.
+Miners cost 160 titanium, 110 silicate and 95 isotope. Mixed fields carry less isotope and ordinary deposits have a 12% chance of being Radioactive. Basic Production gives 3%. The simulator includes mine discoveries, guaranteed analysis, and researched cargo and time savings. It does not simulate other players or shared encounters. Use the bot console to compare local availability within 15 ly, competition, load, distance and ore per ship-hour in the live test.
+
+## First Light v12
+
+The [previous preset](first-light-v12.json) doubles ore in newly generated fields and belts. Settled systems get a stable 30% chance of one extra ordinary field, averaging 1.3 with a single owner. The same rule applies in the Balance Lab. Existing fields, respawn delays, idle expiry, mining rates and cargo holds are unchanged.
 
 [First Light v11](first-light-v11.json) uses rules `aaa88dd785d2`. Levels 1–10 keep their v10 base durations. After level 10, each building approaches a 50-hour final upgrade over its own remaining levels. A Government Building on that planet saves 1.5% of the original time per level. At level 40 this saves 30 hours on the last upgrade. Raising Government itself from 39 to 40 takes 20 hours 45 minutes.
 

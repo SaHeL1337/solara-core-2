@@ -25,6 +25,9 @@ const keyItems = [
   ["star", "Star system"],
   ["planet_1", "Planet"],
   ["asteroid", "Asteroid field"],
+  ["signal", "Unknown signal"],
+  ["pirate", "Pirate outpost"],
+  ["wreck", "Salvage"],
   ["wormhole", "Wormhole"],
   ["black_hole", "Black hole"],
 ];
@@ -406,13 +409,13 @@ export default function GalaxyMap() {
   const active =
     selectedObject?.wormhole && rifts && !operation
       ? null
-      : selectedObject && (mapObjects.find((o) => o.id === selectedObject.id) ?? selectedObject);
+      : selectedObject && (mapObjects.find((o) => o.id === selectedObject.id) ?? (selectedObject.site ? null : selectedObject));
   useEffect(() => setSelectedObject(null), [initial, zoom]);
   const intelTarget = searchParams.get("intel") ?? searchParams.get("field");
   const openedIntel = useRef<string | null>(null);
   useEffect(() => {
     const target = mapObjects.find(
-      (o) => o.id === intelTarget && ["planet", "asteroid"].includes(o.type),
+      (o) => o.id === intelTarget && ["planet", "asteroid", "site"].includes(o.type),
     );
     if (target && openedIntel.current !== target.id) {
       openedIntel.current = target.id;

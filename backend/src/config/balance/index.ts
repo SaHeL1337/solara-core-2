@@ -438,6 +438,53 @@ export function validate(data: unknown): Snapshot {
 
 // Never accept expressions from requests. Only bounded numbers can modify the
 // trusted formulas used by the game and by the existing template evaluator.
+const frontierProjects = [
+  [
+    "PROSPECTING",
+    "Prospecting",
+    1,
+    45,
+    "",
+    "Trace unidentified signals with a single Scanner.",
+    "Survey signals to reveal deposits, wrecks, pirates, cargo or ancient data.",
+  ],
+  [
+    "CARGO_RACKS",
+    "Cargo Racks",
+    2,
+    90,
+    "PROSPECTING",
+    "Refit Miner holds with modular racks.",
+    "+10% Miner capacity. Stacks with Compression.",
+  ],
+  [
+    "SALVAGE",
+    "Salvage",
+    2,
+    120,
+    "PROSPECTING",
+    "Recover intact components from wrecks.",
+    "+50% extraction speed at shipwrecks for Miners and Excavators.",
+  ],
+  [
+    "ASSEMBLY",
+    "Assembly Lines",
+    2,
+    120,
+    "PRODUCTION_1",
+    "Weld hull sections in parallel.",
+    "New ship orders take 10% less time on every planet.",
+  ],
+  [
+    "INDUSTRIAL",
+    "Industrial Engineering",
+    3,
+    180,
+    "PRODUCTION_1",
+    "Prefabricate building modules on site.",
+    "New upgrades take 10% less time after Government savings.",
+  ],
+] as const;
 export function materialize(input: Snapshot): Rules {
   const v = validate(input).values;
   const copy = structuredClone({ ...source, ships: combatShips });
@@ -447,6 +494,12 @@ export function materialize(input: Snapshot): Rules {
     ...copy,
     rules: { ...settings, attackProtectionHours: 48, governmentPercent: v.governmentPercent },
   };
+  Object.assign(r.tech.PRODUCTION_1, {
+    productionPercent: 3, description: "Improve extraction at every mine.",
+    benefits: "Permanent +3% to all resource production.",
+  });
+  for (const [id,name,costFlux,seconds,parent,description,benefits] of frontierProjects)
+    r.tech[id] = { name, costFlux, buildTimeInSeconds: seconds, requirements: parent ? [parent] : [], classes: [], description, benefits, icon: "Settings" };
   if (fields.every((f) => v[f.key] === f.value)) return r;
   r.game.asteroidsPerPlayer = v.settledFields;
   for (const key of Object.keys(fieldRules) as (keyof typeof fieldRules)[]) r.rules[key] = v[key];
@@ -457,7 +510,7 @@ export function materialize(input: Snapshot): Rules {
   if (r.rules.basicQueue) {
     r.tech.PRODUCTION_1.description = "Prepare the next upgrade while construction is running.";
     r.tech.PRODUCTION_1.benefits =
-      "One extra waiting slot per planet and +1% to all resource production.";
+      "One extra waiting slot per planet and +3% to all resource production.";
   }
   r.rules.queueResearch = v.independentQueue ? 0 : v.queueResearch;
   if (r.rules.queueResearch) {
@@ -538,8 +591,8 @@ export function materialize(input: Snapshot): Rules {
     if (k === "MINER" || k === "EXCAVATOR") s.capacity = v[k + ".capacity"];
   }
   for (const [k, t] of Object.entries(r.tech)) {
-    t.costFlux = v["flux." + k];
-    t.buildTimeInSeconds = Math.max(1, Math.floor(v["lab." + k] / v.researchSpeed));
+    t.costFlux = v["flux." + k] ?? t.costFlux;
+    t.buildTimeInSeconds = Math.max(1, Math.floor((v["lab." + k] ?? t.buildTimeInSeconds) / v.researchSpeed));
   }
   for (const k of materials) r.game.trading.fluxBaseRatio[k] = v["trade." + k];
   r.game.trading.fluxCapacityPerLevel = v.slots;

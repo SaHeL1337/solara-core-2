@@ -69,7 +69,17 @@ model Freight {
   @@index([userId, launchedAt])
 }
 
+model FrontierReward {
+  userId String
+  day DateTime @db.Date
+  flux Int
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  @@id([userId,day])
+  @@index([day])
+}
+
 model User {
+  frontierRewards FrontierReward[]
   presence CommanderPresence?
   freight Freight[]
   freightPaused Boolean @default(false)
@@ -78,6 +88,9 @@ model User {
   colonyLicenses Int @default(1)
   isNpc Boolean @default(false)
   discoveryProgress Int @default(0)
+  analysisPoints Int @default(0)
+  analysisStage Int @default(0)
+  mineFinds String[] @default([])
   riftJoinedAt DateTime @default(now())
   riftContributions RiftContribution[]
   id              String   @id
@@ -115,6 +128,7 @@ model UniverseRecord {
 enum SpaceObjectType {
   PLANET
   ASTEROID
+  SITE
   BLACK_HOLE
   WORMHOLE
   STAR
@@ -151,6 +165,11 @@ model Asteroid {
 }
 
 model SpaceObject {
+  siteKind String?
+  siteEnds DateTime?
+  siteSlot String? @unique
+  fighters Int @default(0)
+  sentinels Int @default(0)
   asteroid Asteroid?
   id          String          @id @default(uuid())
   type        SpaceObjectType

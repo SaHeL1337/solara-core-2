@@ -81,7 +81,7 @@ export async function refreshHighscores(now = new Date(), { force = false } = {}
         floor(coalesce(b.value,0)/${resourcesPerPoint}), floor(coalesce(f.value,0)/${resourcesPerPoint}),
         floor(coalesce(r.value,0)/${resourcesPerPoint}), coalesce(p.n,0),
         coalesce(h.mined,0), coalesce(h.loot,0), coalesce(l.n,0),
-        coalesce(x.earned,0) + coalesce(a.reward,0) + coalesce(h.discoveries,0)
+        coalesce(g.flux,0) + coalesce(x.earned,0) + coalesce(a.reward,0) + coalesce(h.discoveries,0)
       FROM players u
       LEFT JOIN (SELECT uid, count(*) n FROM worlds GROUP BY uid) p ON p.uid=u.id
       LEFT JOIN structures b ON b.uid=u.id
@@ -89,6 +89,7 @@ export async function refreshHighscores(now = new Date(), { force = false } = {}
       LEFT JOIN sciences r ON r.uid=u.id
       LEFT JOIN hauls h ON h.uid=u.id
       LEFT JOIN (SELECT "userId", count(*) n FROM "FleetMovement" WHERE "startTime" BETWEEN ${day} AND ${now} GROUP BY 1) l ON l."userId"=u.id
+      LEFT JOIN "FrontierReward" g ON g."userId"=u.id AND g.day=${day}
       LEFT JOIN (SELECT "userId", sum("fluxGained") earned FROM "FluxTrade" WHERE "createdAt" BETWEEN ${day} AND ${now} GROUP BY 1) x ON x."userId"=u.id
       LEFT JOIN (SELECT "userId", sum(reward) reward FROM "RiftContribution" WHERE "closedAt" BETWEEN ${day} AND ${now} GROUP BY 1) a ON a."userId"=u.id
     `;

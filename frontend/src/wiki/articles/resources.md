@@ -4,7 +4,7 @@ Titanium, silicate, isotope and population belong to a planet. Flux belongs to t
 
 ## Starting stock
 
-A new home starts with **3,920 titanium**, **2,800 silicate** and **1,680 isotope**. All three resource buildings start at level 0. Build each one to start producing its material. Their first levels together cost 95 titanium, 57 silicate, 31 isotope and 18 population. Your starting **1 Flux** covers either [Basic Production](research.md#prerequisites) or [Construction Queue I](research.md#construction-queues).
+A new home starts with **3,920 titanium**, **2,800 silicate** and **1,680 isotope**. All three resource buildings start at level 0. Build each one to start producing its material. Their first levels together cost 95 titanium, 57 silicate, 31 isotope and 18 population. Your starting **1 Flux** covers [Basic Production](research.md#prerequisites), [Construction Queue I](research.md#construction-queues) or [Prospecting](research.md#exploration).
 
 ## Production and storage
 
@@ -14,7 +14,7 @@ At equal levels titanium is the most plentiful and isotope is the scarcest. Stor
 
 On the dashboard, tap a material under **Production** to see its hourly output. The building line shows the full output of its completed level. Each upgrade raises base output by about 14%.
 
-The Harvester class adds 15%. [Basic Production](research.md) adds 1% and Advanced Production adds another 2%. Harvester Specialization adds 6%. Each bonus uses the building’s base output and rounds to the nearest whole unit per hour. A fully researched Harvester gets a combined 24% bonus on all three materials.
+The Harvester class adds 15%. [Basic Production](research.md) adds 3% and Advanced Production adds another 2%. Harvester Specialization adds 6%. Each bonus uses the building’s base output and rounds to the nearest whole unit per hour. A fully researched Harvester gets a combined 26% bonus on all three materials.
 
 A new home has space for **4,500 of each material**. Your initial 3,920 titanium leaves room for 580 more. A full titanium store stops titanium production while the other two can keep growing.
 

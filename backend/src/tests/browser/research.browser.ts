@@ -14,9 +14,9 @@ it("follows a five-tier research goal from desktop to phone without auto-spendin
   const node = (id: string) => page.locator("#node-" + id + ":visible");
   await node("FAST_FREIGHT").waitFor();
   await fits(page);
-  expect(await page.locator(".technology").count()).toBe(17);
+  expect(await page.locator(".technology").count()).toBe(22);
   await page.locator(".tree-links path").first().waitFor({ state: "attached" });
-  expect(await page.locator(".tree-links path").count()).toBe(16);
+  expect(await page.locator(".tree-links path").count()).toBe(20);
   await page.setViewportSize({ width: 1060, height: 850 });
   await button(page, "Later tiers").click();
   await button(page, "Earlier tiers").click();

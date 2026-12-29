@@ -1,3 +1,4 @@
+import { siteDetails } from "../frontier/sites";
 import {profileKey} from "../users/names";
 import { protectionUntil } from "../users/protection";
 import { prisma } from "../../lib/prisma";
@@ -41,6 +42,7 @@ export const getObjectsInBounds = async (req: Request, res: Response) => {
     const formattedObjects = spaceObjects.map((obj) => {
       let mappedType = "planet";
       switch (obj.type) {
+        case SpaceObjectType.SITE: mappedType = "site"; break;
         case SpaceObjectType.STAR:
           mappedType = "star";
           break;
@@ -118,6 +120,7 @@ export const getObjectsInBounds = async (req: Request, res: Response) => {
           : undefined,
         id: obj.id,
         type: mappedType,
+        site: siteDetails(obj),
         name: obj.name,
         x: obj.x,
         y: obj.y,
@@ -166,6 +169,7 @@ export const getTargetInfo = async (req: Request, res: Response) => {
 
     let mappedType = "planet";
     switch (obj.type) {
+        case SpaceObjectType.SITE: mappedType = "site"; break;
       case SpaceObjectType.STAR:
         mappedType = "star";
         break;
@@ -203,6 +207,7 @@ export const getTargetInfo = async (req: Request, res: Response) => {
     const formattedTarget = {
       id: obj.id,
       type: mappedType,
+        site: siteDetails(obj),
       name: obj.name,
       x: obj.x,
       y: obj.y,

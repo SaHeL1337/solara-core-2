@@ -41,6 +41,51 @@ export function policyFor(
 
 // Once-only admission. A defeated pilot remains on the roster permanently.
 // A fresh world waits for the first human to finish setup before the clock starts.
+export function startingRoster(size = Number(process.env.SOLARA_ROSTER ?? roster.length)) {
+  if (!Number.isInteger(size) || size < roster.length || size > 150)
+    throw Error("Invalid starting roster size");
+  const names = [
+    "Rhea",
+    "Lenn",
+    "Tavi",
+    "Astrid",
+    "Una",
+    "Orin",
+    "Timo",
+    "Rin",
+    "Miro",
+    "Ayla",
+    "Kian",
+    "Nash",
+    "Iris",
+  ];
+  const families = [
+    "Lane",
+    "Vega",
+    "Arden",
+    "Reed",
+    "Ash",
+    "Sol",
+    "Mira",
+    "Kerr",
+    "Holt",
+    "Novak",
+    "Rose",
+    "Kato",
+    "Cove",
+  ];
+  return Array.from({ length: size }, (_, i) => {
+    const row = roster[i % roster.length];
+    if (i < roster.length) return row;
+    const j = i - roster.length;
+    return [
+      names[j % names.length] + families[Math.floor(j / names.length)],
+      row[1],
+      row[2],
+      row[3],
+    ] as const;
+  });
+}
 export async function admit() {
   if (
     !botsEnabled() ||
@@ -56,7 +101,7 @@ export async function admit() {
       if (await tx.botPilot.count()) return false;
       if (await tx.user.count({ where: { isNpc: true } }))
         throw Error("Legacy NPCs present. Registration stopped.");
-      for (const [name, routine, style, playerClass] of roster) {
+      for (const [name, routine, style, playerClass] of startingRoster()) {
         const now = Date.now();
         let id: string;
         do {

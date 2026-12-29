@@ -66,6 +66,7 @@ type Entry = {
   };
 };
 type Report = {
+  scarcity?: {worlds:number;dry:number;mean:number};
   mining?: {
     bot: boolean;
     trips: number;
@@ -74,6 +75,7 @@ type Report = {
     empty: number;
     delivered: number;
     overflow: number;
+    utilization: number; yield: number; distance: number;
   }[];
   pilots: Pilot[];
   journal: Entry[];
@@ -252,6 +254,7 @@ export default function BotConsole() {
       {failure && <p role="alert">{failure}</p>}
       <section className="well">
         <h2>Mining competition · 24h</h2>
+        {report.scarcity && <p>Within 15 ly now · {report.scarcity.mean} fields per colony · {report.scarcity.dry} of {report.scarcity.worlds} colonies have none</p>}
         {!report.mining?.length && (
           <small>Waiting for the first ordinary mining fleet to return.</small>
         )}
@@ -259,9 +262,9 @@ export default function BotConsole() {
           <div className="r-line" key={String(m.bot)}>
             <strong>{m.bot ? "Bots" : "Humans"}</strong>
             <b>
-              {m.contested} of {m.trips} contested
+              {m.contested} of {m.trips} contested ({Math.round(m.contested*100/m.trips)}%)
             </b>
-            <span>{m.delivered.toLocaleString()} ore delivered</span>
+            <span>{m.delivered.toLocaleString()} ore delivered · {m.utilization}% full · {m.yield} ore/ship/h · {m.distance} ly</span>
             <small>
               {m.overflow.toLocaleString()} overflow · {m.debris} debris trips · {m.empty} empty
             </small>
@@ -269,7 +272,7 @@ export default function BotConsole() {
         ))}
         <small>
           A trip counts once if another commander mined that deposit during travel or extraction.
-          Regional belts are excluded.
+          Regional belts and temporary discoveries are excluded.
         </small>
       </section>
       {editing && (

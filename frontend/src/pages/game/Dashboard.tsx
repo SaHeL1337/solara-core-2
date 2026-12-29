@@ -300,7 +300,7 @@ export default function Dashboard() {
             />
           </section>
           {planet?.trading && planet.trading.total > 0 && (
-            <TradeActivity key={planet.id} activity={planet.trading} now={now}/>
+            <TradeActivity key={planet.id} activity={planet.trading} now={now} />
           )}
           <section className="module scroll-mt-24" id="fleet-activity">
             <h2>
@@ -317,17 +317,19 @@ export default function Dashboard() {
                   onChange={(e) => setMissionFilter(e.target.value as MissionFilter)}
                 >
                   <option value="ALL">All missions</option>
-                  {["Attack", "Mine", "Explore", "Conquer", "Hold", "Scan", "Support"].map((name) => (
-                    <option value={name.toUpperCase()} key={name}>
-                      {name === "Hold"
-                        ? "Reinforce / rift"
-                        : name === "Support"
-                          ? "Guard / relief"
-                          : name === "Conquer"
-                            ? "Colonize / conquer"
-                            : name}
-                    </option>
-                  ))}
+                  {["Attack", "Mine", "Explore", "Conquer", "Hold", "Scan", "Support"].map(
+                    (name) => (
+                      <option value={name.toUpperCase()} key={name}>
+                        {name === "Hold"
+                          ? "Reinforce / rift"
+                          : name === "Support"
+                            ? "Guard / relief"
+                            : name === "Conquer"
+                              ? "Colonize / conquer"
+                              : name}
+                      </option>
+                    ),
+                  )}
                 </select>
                 <select
                   aria-label="Direction"
@@ -361,7 +363,9 @@ export default function Dashboard() {
                         fleet={op.data}
                         now={now}
                         isExpanded={expandedId === op.data.id}
-                        toggleExpand={() => setExpandedId(expandedId === op.data.id ? null : op.data.id)}
+                        toggleExpand={() =>
+                          setExpandedId(expandedId === op.data.id ? null : op.data.id)
+                        }
                       />
                     ) : (
                       <Link
@@ -374,7 +378,8 @@ export default function Dashboard() {
                             {op.data.name} · {op.data.progress}%
                           </strong>
                           <small>
-                            {conquestRole(op.data, user?.id)} · {op.data.totalHoldingPopulation} strength
+                            {conquestRole(op.data, user?.id)} · {op.data.totalHoldingPopulation}{" "}
+                            strength
                           </small>
                         </div>
                         <div>
@@ -389,7 +394,11 @@ export default function Dashboard() {
 
                 {fleetExpanded && pages > 1 && (
                   <div className="flex items-center justify-between p-3">
-                    <button className="control" disabled={!page} onClick={() => setFleetPage(page - 1)}>
+                    <button
+                      className="control"
+                      disabled={!page}
+                      onClick={() => setFleetPage(page - 1)}
+                    >
                       Previous
                     </button>
                     <span>
@@ -429,6 +438,24 @@ export default function Dashboard() {
 
         <div className="space-y-4 min-w-0">
           {planet && <ProductionPanel key={planet.id} planet={planet} now={now} />}
+          {user?.analysis && (
+            <Link to="/wiki/mining#discoveries" className="module block px-5 py-3">
+              <div className="flex items-center justify-between gap-2">
+                <strong>Ore analysis</strong>
+                <span className="text-primary">+1 Flux</span>
+              </div>
+              <progress
+                aria-label="Ore analysis"
+                className="w-full h-2 accent-amber-400"
+                value={user.analysis.points}
+                max={user.analysis.target}
+              />
+              <div className="text-sm text-muted-foreground">
+                {formatNumber(user.analysis.points / 2)} / {formatNumber(user.analysis.target / 2)}{" "}
+                ore equivalents · All planets
+              </div>
+            </Link>
+          )}
           <DashboardStats />
         </div>
       </div>

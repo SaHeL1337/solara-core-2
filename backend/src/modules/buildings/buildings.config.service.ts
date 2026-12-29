@@ -105,19 +105,19 @@ export function governmentDiscount(level: number, balance = live) {
   return Math.round(Math.max(0, Math.min(max, level)) * balance.rules.governmentPercent * 10) / 10;
 }
 
-export function constructionSeconds(baseSeconds: number, government: number, balance = live) {
+export function constructionSeconds(baseSeconds: number, government: number, balance = live, industrial = false) {
   const remaining = 1000 - Math.round(governmentDiscount(government, balance) * 10);
-  return Math.max(1, Math.ceil((baseSeconds * remaining) / 1000));
+  return Math.max(1, Math.ceil((baseSeconds * remaining * (industrial ? 9 : 10)) / 10000));
 }
 
 // Orders run in sequence. An earlier Government upgrade is complete when this
 // one starts, while the level being purchased cannot discount itself.
-export function constructionQuote(type: string, current: number, target: number, government: number) {
+export function constructionQuote(type: string, current: number, target: number, government: number, industrial = false) {
   const config = getBuildingConfig(type, current, target);
   return {
     ...config,
     baseSeconds: config.buildTimeInSeconds,
-    buildTimeInSeconds: constructionSeconds(config.buildTimeInSeconds, government),
+    buildTimeInSeconds: constructionSeconds(config.buildTimeInSeconds, government, live, industrial),
   };
 }
 
@@ -138,7 +138,7 @@ export const getCalcAvailableBuildings = (
     const itemsInQueue = inQueueCountMap[type] || 0;
     const targetLevel = currentLevel + itemsInQueue + 1;
 
-    const configInfo = constructionQuote(type, currentLevel, targetLevel, government);
+    const configInfo = constructionQuote(type, currentLevel, targetLevel, government, researchedNodes.includes("INDUSTRIAL"));
     const missingTech = configInfo.requiredTech?.filter(t => !researchedNodes.includes(t)) || [];
 
     buildingsMap[type] = {

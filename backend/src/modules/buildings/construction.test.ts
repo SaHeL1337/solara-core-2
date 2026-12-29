@@ -9,13 +9,13 @@ import { constructionSeconds, governmentDiscount } from "./buildings.config.serv
 import { addToQueue, getBuildings } from "./buildings.service";
 import { buildingReference } from "./reference";
 
-it("keeps levels 1–10 and all prices, output, research and ships unchanged", () => {
+it("v11 keeps levels 1–10 and all prices, output, research and ships unchanged", () => {
   const prior = validate(require("../../../balance/first-light-v10.json"));
   const v11 = validate(require("../../../balance/first-light-v11.json"));
   expect(v11.values).toEqual({ ...prior.values, finalBuildHours: 50, governmentPercent: 1.5 });
   const old = materialize(prior);
   const a = curves(old),
-    b = curves(live);
+    b = curves(materialize(v11));
   expect(a.ships).toEqual(b.ships);
   expect(a.research).toEqual(b.research);
   expect(constructionSeconds(1000, 40, old)).toBe(1000);

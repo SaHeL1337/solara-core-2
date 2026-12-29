@@ -67,7 +67,7 @@ export function forecast(
   const cargo = Math.min(count * model.capacity, Math.round(load(hi)));
   const warning =
     expiry <= arrival
-      ? "Belt disperses before arrival."
+      ? f.rarity===5 ? "Belt disperses before arrival." : "Site disperses before arrival."
       : !available(arrival)
         ? "Likely depleted on arrival. Only shared debris may remain."
         : cargo > room

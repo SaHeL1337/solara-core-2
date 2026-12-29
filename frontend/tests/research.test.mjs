@@ -14,6 +14,11 @@ const { layout, plan, routeTo, illustration } = await import(
 const base = JSON.parse(readFileSync("../backend/src/config/techtree.json", "utf8"));
 const nodes = {
   ...base,
+  PROSPECTING: { requirements: [], classes: [] },
+  CARGO_RACKS: { requirements: ["PROSPECTING"], classes: [] },
+  SALVAGE: { requirements: ["PROSPECTING"], classes: [] },
+  ASSEMBLY: { requirements: ["PRODUCTION_1"], classes: [] },
+  INDUSTRIAL: { requirements: ["PRODUCTION_1"], classes: [] },
   QUEUE_1: { requirements: [], classes: [] },
   QUEUE_2: { requirements: ["QUEUE_1"], classes: [] },
   QUEUE_3: { requirements: ["QUEUE_2"], classes: [] },

@@ -31,12 +31,19 @@ const branches: Record<string, Record<string, string>> = {
   },
   Economy: {
     PRODUCTION_1: "Shield Generator",
+    ASSEMBLY: "−10% ship time",
+    INDUSTRIAL: "−10% build time",
     PRODUCTION_2: "All resources",
   },
   Specialization: {
     HARVESTER_PROD: "Harvester",
     COMMANDER_ATTACK_1: "No bonus yet",
     BASTION_SHIELD_1: "No bonus yet",
+  },
+  Exploration: {
+    PROSPECTING: "Survey signals",
+    CARGO_RACKS: "+10% Miner cargo",
+    SALVAGE: "+50% salvage speed",
   },
   Mining: {
     EXCAVATION: "+25% mining speed",

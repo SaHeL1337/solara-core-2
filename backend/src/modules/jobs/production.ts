@@ -1,3 +1,4 @@
+import { grantFinds, type Find } from "../frontier/finds";
 import { storageLimit } from "../resources/storage";
 import { prisma } from "../../lib/prisma";
 import type { CommandTx } from "../../lib/command";
@@ -72,6 +73,7 @@ export async function finishBuildings(now = new Date()) {
         where: { id: { in: ids } },
         select: {
           id: true,
+          ownerId: true,
           storageCapacity: true,
           marketRoom: true,
           owner: productionOwner,
@@ -85,6 +87,7 @@ export async function finishBuildings(now = new Date()) {
           },
         },
       });
+      const finds:Find[]=[];
       const stocks = [],
         levels = [],
         capacity = [],
@@ -105,6 +108,7 @@ export async function finishBuildings(now = new Date()) {
           const { buildingType: type, targetLevel: level } = q;
           changes.set(type, level);
           completed.push(q.id);
+          if ([3,6,9].includes(level)) finds.push({planetId:p.id,ownerId:p.ownerId,type,level});
           if (type === "HOUSING_BLOCK" || type === "STORAGE") {
             const config = getBuildingConfig(type, level, level);
             if (type === "HOUSING_BLOCK") housing += config.productionIncrease;
@@ -154,6 +158,7 @@ export async function finishBuildings(now = new Date()) {
           where: { id: { in: promoted } },
           data: { status: "BUILDING" },
         });
+      await grantFinds(tx,finds);
       await reportQueues(tx, "buildings", idle);
     });
   }

@@ -35,3 +35,9 @@ For **48 hours after setup**, all your planets are protected from probes, attack
 **Launching an attack, conquest or offensive reinforcement against another commander ends all protection immediately**, even if your fleet loses. A rejected launch leaves the timer intact.
 
 You can still scan unprotected targets, fight or colonize uninhabited planets, defend, mine, trade and help close wormholes without losing protection.
+
+## Signals and pirates
+
+Zoom in near settled stars to find cyan signals and red pirate outposts. These sites rotate every 35–60 minutes. The first Scanner to survey a signal with [Prospecting](research.md#exploration) can recover 1 Flux or reveal a deposit, lost cargo, a wreck or a pirate camp. Check Messages for coordinates. Everyone can compete for the discovery for 45 minutes.
+
+Select a pirate outpost to inspect its guards and loot. The Fighter suggestion accounts for losses and cargo space. Other warships work too. A victory can yield 1 extra Flux. Survivors bring home what fits in their holds. An earlier fleet can clear the site before you arrive. Pirate raids keep your attack protection intact.

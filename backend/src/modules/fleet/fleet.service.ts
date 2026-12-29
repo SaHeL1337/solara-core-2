@@ -1,3 +1,4 @@
+import { validateSite } from "../frontier/sites";
 import { checkProtection } from "../users/protection";
 import { command, type CommandTx } from "../../lib/command";
 import { licenses } from "../empire/licenses";
@@ -107,7 +108,8 @@ export class FleetService {
         .map(([type, count]) => ({ type, count }));
       if (Object.values(ships).some((n) => !Number.isSafeInteger(n) || n < 0))
         throw new Error("Invalid ship quantity.");
-      if (
+      await validateSite(tx,userId,targetObject,missionType,units);
+      if (targetObject.type !== "SITE" &&
         ["ATTACK", "CONQUER", "HOLD", "SUPPORT"].includes(missionType) &&
         !targetObject.wormhole
       ) {
@@ -190,6 +192,7 @@ export class FleetService {
       const startTime = new Date();
       const arrivalTime = new Date(startTime.getTime() + (travelTimeSec + scanSeconds) * 1000);
 
+      if (targetObject.siteEnds && arrivalTime >= targetObject.siteEnds) throw Error("This site closes before you arrive.");
       if (expiresAt && arrivalTime >= expiresAt)
         throw new Error("The belt disperses before you arrive.");
       // 5. Create FleetMovement

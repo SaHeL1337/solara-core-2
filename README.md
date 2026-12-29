@@ -55,7 +55,7 @@ The HTTPS proxy expects certificates for the configured domain in `data/certbot/
 ```bash
 docker compose up -d --wait db
 docker compose --profile tools build tools
-# On an empty rivals_data volume only
+# On an empty frontier_data volume only
 docker compose --profile tools run --rm --no-deps tools ./node_modules/.bin/prisma db push
 docker compose up -d --build
 ```
@@ -82,9 +82,9 @@ For schema work, use the separate maintenance image. Read [the database workflow
 
 ### Autonomous commanders
 
-The current Compose configuration uses the new `rivals_data` game volume. Clerk identities and the admin allowlist are external to this world. The old `postgres_data` volume stays offline. Do not copy its test colonies or activate the legacy seed and market jobs. A restart of this stack keeps all progress.
+The current Compose configuration uses the `frontier_data` game volume. Clerk identities and the admin allowlist are external to this world. The preceding `rivals_data` and `postgres_data` volumes stay offline. Do not copy its test colonies or activate the legacy seed and market jobs. A restart of this stack keeps all progress.
 
-After the first human completes setup, the bot worker registers the [initial roster](backend/src/modules/bots/rules.ts) once using normal home allocation. First visits start within about five minutes. Open **Admin → Bot commanders** to inspect visits, tune or pause an activity, rescore recorded choices, and review or revert changes. The wiki explains the grace period. See the [implementation notes](backend/src/modules/bots/README.md) for controller boundaries and retained history.
+After the first human completes setup, the bot worker registers 150 commanders from the [starting profiles](backend/src/modules/bots/rules.ts) once using normal home allocation. First visits start within about five minutes. Open **Admin → Bot commanders** to inspect visits, tune or pause an activity, rescore recorded choices, and review or revert changes. The wiki explains the grace period. See the [implementation notes](backend/src/modules/bots/README.md) for controller boundaries and retained history.
 
 ### 3. Local development
 

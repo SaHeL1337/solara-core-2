@@ -1,3 +1,4 @@
+import { wreck, resolveSite } from "../frontier/sites";
 import { protectionUntil } from "../users/protection";
 import {interruptOffers} from "../market/settlement";
 import { storageLimit } from "../resources/storage";
@@ -158,7 +159,7 @@ export class JobService {
 
       if (
         fleet.target?.type !== "WORMHOLE" &&
-        ["ATTACK", "CONQUER", "HOLD", "SUPPORT"].includes(missionType)
+        ["ATTACK", "CONQUER", "HOLD", "SUPPORT", "EXPLORE"].includes(missionType)
       ) {
         if (targetId) await tx.$queryRaw`SELECT id FROM "Planet" WHERE id=${targetId} FOR UPDATE`;
         const claimed = await tx.fleetMovement.updateMany({
@@ -185,7 +186,9 @@ export class JobService {
         return;
       }
 
-      if (missionType === MissionType.MINE) {
+      if (fleet.target?.type === "SITE" || (missionType === "EXPLORE" && fleet.target?.type !== "BLACK_HOLE")) {
+        await resolveSite(tx,fleet);
+      } else if (missionType === MissionType.MINE) {
         // Only orphaned expeditions reach this path. Return their ships normally.
       } else if (missionType === MissionType.SCAN) {
         if (!(await resolveScan(tx, id))) return;
@@ -354,6 +357,7 @@ export class JobService {
     const attackerShips = fleet.ships.map(({ type, count }: any) => ({ type, count }));
     const before = defenders.map(({ type, count }: any) => ({ type, count }));
     const combatResult = resolveBattle(attackerShips, before, defenseLevel);
+    await wreck(tx, target, attackerShips, before, combatResult);
     const noEscort = opening && p.ownerId !== "SYSTEM" && !combatResult.occupation;
     const draw = combatResult.draw || (combatResult.attackerWon && noEscort);
     const attackerWon = combatResult.attackerWon && !draw;

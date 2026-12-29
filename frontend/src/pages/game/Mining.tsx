@@ -99,7 +99,7 @@ export function MiningPanel({
   onDispatched,
   refreshTrigger,
 }: MapDetailPanelProps) {
-  const { selectedPlanet: p } = useGame();
+  const { selectedPlanet: p, user } = useGame();
   const [site, setSite] = useState<Site>();
   const [hangar, setHangar] = useState<Hangar>();
   const [manual, setManual] = useState<number | null>(null);
@@ -140,7 +140,9 @@ export function MiningPanel({
   const countOf = (id: string) => hangar?.current.find((s) => s.type === id)?.count ?? 0;
   const ship = type || (countOf("MINER") || !countOf("EXCAVATOR") ? "MINER" : "EXCAVATOR");
   const maximum = countOf(ship),
-    model = hangar?.mining?.[ship];
+    base = hangar?.mining?.[ship];
+  const salvage = f?.composition==="Salvage" && user?.researchedNodes.some(t=>t.nodeId==="SALVAGE");
+  const model = salvage && base ? {...base,rate: Math.round(base.rate*1.5)} : base;
   const distance = p ? Math.hypot(p.x - object.x, p.y - object.y) : 0;
   const plan = site?.field && model && p ? forecast(site, p, model, maximum, manual, distance) : null;
   const runs = movements.filter((m) => m.targetId === object.id && m.missionType === "MINE");
@@ -167,10 +169,10 @@ export function MiningPanel({
   return (
     <>
       <header className="selection-header">
-        <img src="/assets/map/asteroid.svg" alt="" />
+        <img src={object.site && object.site.kind!=="VEIN"?"/assets/map/wreck.svg":"/assets/map/asteroid.svg"} alt="" />
         <div>
           <h2 style={{ color: colors[f?.rarity ?? 0] }}>
-            {f
+            {object.site ? object.name : f
               ? f.rarity === 5
                 ? "Massive belt"
                 : grades[f.rarity] + " · " + f.composition
@@ -186,6 +188,7 @@ export function MiningPanel({
         </button>
       </header>
       <div className="selection-body mine-sheet space-y-3">
+        {object.site && <p>Shared recovery · No debris reserve{salvage?" · +50% salvage speed":""}</p>}
         {error && <p role="alert">Field unavailable. Retrying…</p>}
         {f && (
           <>

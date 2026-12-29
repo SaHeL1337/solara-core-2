@@ -107,6 +107,7 @@ export async function maintainFields(now = new Date()) {
         // Surplus fields retire through their normal lifecycle. Unassigned legacy
         // fields keep their former behavior until assigned to a system.
         if (
+          a.object.siteKind ||
           a.rarity === 5 ||
           (a.object.systemId && stars.has(a.object.systemId)) ||
           (await place(a.object, null))

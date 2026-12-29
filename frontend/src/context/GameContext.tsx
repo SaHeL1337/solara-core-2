@@ -75,6 +75,7 @@ export interface UserState {
   id: string;
   username: string;
   flux: number;
+  analysis?: {points:number;target:number};
   planets: Pick<Planet, "id" | "name" | "x" | "y" | "tags">[];
   licenses: { total: number; owned: number; reserved: number; free: number; next: number };
   researchedNodes: { nodeId: string }[];

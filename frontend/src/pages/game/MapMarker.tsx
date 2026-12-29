@@ -98,6 +98,8 @@ function variant({ x, y }: SpaceObject) {
 }
 
 export function markerArt(object: SpaceObject) {
+  if (object.site?.kind==="WRECK" || object.site?.kind==="CACHE") return "wreck";
+  if (object.type === "site") return object.site?.kind==="PIRATE"?"pirate":"signal";
   if (object.type === "planet") return planetArt(object.planetType);
   return object.type === "anomaly" ? "black_hole" : object.type;
 }
@@ -234,7 +236,7 @@ export const MapMarker = memo(function MapMarker({
             alt={details}
             style={{ transform: `rotate(${rotation}deg)` }}
           />
-          {object.field && <OreMark field={object.field} />}
+          {object.field && art !== "wreck" && <OreMark field={object.field} />}
           {object.wormhole && !closed && object.wormhole.threatLevel >= 4 && (
             <span className="threat-mark">!</span>
           )}

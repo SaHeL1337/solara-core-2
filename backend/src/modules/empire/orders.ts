@@ -59,7 +59,7 @@ function buildingOrder(p: World, type: string, tech: Set<string>, auto: boolean)
   const government =
     (p.buildings.GOVERNMENT_BUILDING ?? 0) +
     p.construction.filter((b) => b.type === "GOVERNMENT_BUILDING").length;
-  const config = constructionQuote(type, current, level, government);
+  const config = constructionQuote(type, current, level, government, tech.has("INDUSTRIAL"));
   let reason: string | undefined;
   if (level > config.maxLevel) reason = "Max level reached";
   else if (config.requiredTech?.some((t) => !tech.has(t)))
@@ -184,7 +184,7 @@ export async function order(
           if (missing <= 0) return;
           if (p.siege) return fail("Shipyard paused during siege");
           const yard = p.buildings.SHIPYARD || 0;
-          const config = getShipConfig(type, yard);
+          const config = getShipConfig(type, yard, undefined, tech.has("ASSEMBLY"));
           if (config.allowedClasses && !config.allowedClasses.includes(owner.playerClass || ""))
             return fail("Class restricted · " + config.name);
           if (config.requiredTech?.some((t) => !tech.has(t)))

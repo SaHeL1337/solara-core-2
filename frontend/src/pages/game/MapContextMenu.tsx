@@ -1,3 +1,4 @@
+import { FrontierPanel, type FrontierSite } from "./Frontier";
 import {Commander} from "./Commander";
 import { MiningPanel, type Field } from "./Mining";
 import { Intelligence, ScanDialog, ScanCountdown, type Intel } from "./Scanning";
@@ -30,7 +31,8 @@ import { toast } from "sonner";
 
 export type SpaceObject = {
   id: string;
-  type: "planet" | "asteroid" | "anomaly" | "wormhole" | "star";
+  type: "planet" | "asteroid" | "anomaly" | "wormhole" | "star" | "site";
+  site?: FrontierSite;
   field?: Field;
   star?: StarInfo;
   system?: SystemInfo;
@@ -71,6 +73,8 @@ export interface MapDetailPanelProps {
 }
 
 export function MapDetailPanel(props: MapDetailPanelProps) {
+  const {selectedPlanet}=useGame();
+  if(props.object.type==="site" && props.object.site) return <FrontierPanel key={props.object.id+selectedPlanet?.id+props.object.site.kind} {...props}/>;
   return props.object.type === "asteroid" ? (
     <MiningPanel key={props.object.id} {...props} />
   ) : (

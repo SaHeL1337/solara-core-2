@@ -9,6 +9,7 @@ import { waitForDatabase } from "./lib/database-ready";
 import { writeFile } from "node:fs/promises";
 import { automate } from "./modules/empire/orders";
 import { initializeFieldTimers } from "./modules/mining/mining.service";
+import { maintainSites } from "./modules/frontier/sites";
 import { maintainFields } from "./modules/mining/spawn";
 import { advanceRifts, spawnRifts } from "./modules/rifts/events";
 import { jobService } from "./modules/jobs/job.service";
@@ -109,8 +110,9 @@ async function startWorker() {
         nextFieldCheck = +now + 30000;
         try {
           await maintainFields(now);
+          await maintainSites(now);
         } catch (e) {
-          console.error("Asteroid spawn failed", e);
+          console.error("Map population failed", e);
         }
       }
       await advanceRifts(now);

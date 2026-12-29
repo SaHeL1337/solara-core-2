@@ -29,6 +29,7 @@ services:
     command: ["node", "dist/worker.js"]
     environment:
       - WORKER_HEARTBEAT=/tmp/last-tick
+      - SOLARA_ROSTER=150
       - SOLARA_BOTS=1
       - DATABASE_URL=postgres://user:password@db:5432/db
     networks: [database]
@@ -108,7 +109,7 @@ services:
       - POSTGRES_PASSWORD=password
       - POSTGRES_DB=db
     volumes:
-      - rivals_data:/var/lib/postgresql/data
+      - frontier_data:/var/lib/postgresql/data
     restart: unless-stopped
     networks: [database]
     healthcheck:
@@ -162,7 +163,7 @@ services:
       - pgadmin_data:/var/lib/pgadmin
 
 volumes:
-  rivals_data:
+  frontier_data:
   pgadmin_data:
 
 networks:

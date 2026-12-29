@@ -67,10 +67,14 @@ const evaluateShipFormula = (
   }
 };
 
+export const productionSeconds = (seconds: number, assembly: boolean) =>
+  assembly ? Math.max(1, Math.ceil(seconds * 9 / 10)) : seconds;
+
 export const getShipConfig = (
   shipType: string,
   shipyardLevel: number,
   catalog = shipConfig,
+  assembly = false,
 ): CalculatedShipInfo => {
   const config = catalog[shipType];
   if (!config) {
@@ -82,8 +86,8 @@ export const getShipConfig = (
     description: config.description,
     cost: config.cost,
     requirements: config.requirements,
-    buildTimeInSeconds: Math.ceil(
-      evaluateShipFormula(config.buildTimeInSeconds, shipyardLevel),
+    buildTimeInSeconds: productionSeconds(
+      evaluateShipFormula(config.buildTimeInSeconds, shipyardLevel), assembly,
     ),
     distancePerSecond: config.distancePerSecond,
     capacity: config.capacity,
@@ -105,7 +109,7 @@ export const getCalcAvailableShips = (
   const availableShips: Record<string, CalculatedShipInfo> = {};
 
   for (const shipType of Object.keys(shipConfig)) {
-    const config = getShipConfig(shipType, shipyardLevel);
+    const config = getShipConfig(shipType, shipyardLevel, shipConfig, researchedNodes.includes("ASSEMBLY"));
 
     // Evaluate requirements
     let meetsRequirements = true;

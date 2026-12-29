@@ -61,6 +61,9 @@ type Data = Queue &
     defenderShipsBefore?: Ships;
     defenderShipsAfter?: Record<string, number>;
     lootedResources?: Goods;
+    attack?: (Ships[number] & {left:number})[];
+    defense?: (Ships[number] & {left:number})[];
+    loot?: Goods;
     minutes?: number;
     losses?: number;
     stock?: number[];
@@ -448,7 +451,9 @@ export function Report({ d, tags, createdAt }: { d: Data; tags: string[]; create
   return (
     <div className="mail-report">
       {d.waveNumber && d.waveCount && (
-        <strong>Wave {d.waveNumber} of {d.waveCount} · Synchronized arrival</strong>
+        <strong>
+          Wave {d.waveNumber} of {d.waveCount} · Synchronized arrival
+        </strong>
       )}
       {(from || to) && (
         <div className="mail-route">
@@ -496,6 +501,23 @@ export function Report({ d, tags, createdAt }: { d: Data; tags: string[]; create
       {d.report && <Intelligence report={d.report} archive />}
       {d.reportData && <Intelligence report={{ createdAt, ...d.reportData }} archive />}
       {mining && <Mining d={d} />}
+      {d.type === "FRONTIER" && (
+        <>
+          {([d.attack, d.defense] as const).map(
+            (units, i) =>
+              units && (
+                <Fleet
+                  key={i}
+                  name={i ? "Pirates" : "Your ships"}
+                  before={units}
+                  after={Object.fromEntries(units.map((u) => [u.type, u.left]))}
+                />
+              ),
+          )}
+          <Amounts title="Loot" goods={d.loot} />
+          <Amounts title="Discovery" goods={{ flux: d.flux }} />
+        </>
+      )}
       {d.type === "QUEUE_COMPLETE" && <CompletedQueue d={d} />}
       {d.minutes != null && (
         <p>
