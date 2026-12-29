@@ -166,7 +166,7 @@ it("uses cumulative Flux rolls without rewarding fleet splitting", () => {
   expect(discovery(half.points, 15000, 2, () => 0.05)).toEqual(one);
   expect(one.flux).toBeGreaterThan(0);
   expect(deposit(() => 0.999).rarity).toBe(4);
-  expect(deposit(() => 0.1, true).initial).toBe(33120);
+  expect(deposit(() => 0.1, true).initial).toBe(66240);
 });
 it("keeps wild deposits stable and scales local supply by distinct owners", () => {
   const count = (x: number) => asteroidSlots({ x, y: 380 }, 0);
@@ -175,7 +175,11 @@ it("keeps wild deposits stable and scales local supply by distinct owners", () =
   const coverage = samples.filter(Boolean).length / samples.length;
   expect(coverage).toBeGreaterThan(0.35);
   expect(coverage).toBeLessThan(0.47);
-  expect([1, 3, 10].map((n) => asteroidSlots({ x: 1, y: 2 }, n))).toEqual([1, 3, 6]);
+  const slots = samples.map((_, x) => asteroidSlots({x, y:380},1));
+  expect(slots.filter(n=>n===2).length/slots.length).toBeCloseTo(0.3,1);
+  expect(slots.every((n,x)=>asteroidSlots({x,y:380},3)===n+2)).toBe(true);
+  expect(asteroidSlots({x:1,y:2},10)).toBe(6);
+  expect(deposit(()=>0).initial).toBe(2400);
   expect([0, 0.8, 0.925, 0.975, 0.995].map((n) => deposit(() => n).rarity)).toEqual([
     0, 1, 2, 3, 4,
   ]);
@@ -202,17 +206,18 @@ it("opens only one regional belt and waits for cooldown after it disperses", asy
   expect(await belts()).toBe(1);
   const local = () => prisma.asteroid.findMany({ where: { object: { systemId: "star" } } });
   const first = await local();
-  expect(first).toHaveLength(1);
+  expect(first).toHaveLength(2);
   await prisma.asteroid.update({
     where: { id: first[0].id },
     data: { depletedAt: new Date(now), respawnAt: new Date(now + 60 * minute) },
   });
   await maintainFields(new Date(now + 59 * minute));
-  expect(await local()).toMatchObject([{ id: first[0].id, depletedAt: new Date(now) }]);
+  expect((await local()).find(a=>a.id===first[0].id)?.depletedAt).toEqual(new Date(now));
   await maintainFields(new Date(now + 60 * minute));
   const next = await local();
-  expect(next).toHaveLength(1);
-  expect(next[0].id).not.toBe(first[0].id);
+  expect(next).toHaveLength(2);
+  expect(next.map(a=>a.id)).not.toContain(first[0].id);
+  expect(next.map(a=>a.id)).toContain(first[1].id);
   await advanceMining(new Date(now + 91 * minute));
   await maintainFields(new Date(now + 809 * minute));
   expect(await belts()).toBe(0);

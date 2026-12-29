@@ -1,3 +1,4 @@
+import { botsEnabled } from "../bots/universe";
 import { prisma } from "../../lib/prisma";
 import { lockGalaxy } from "../map/sector.service";
 
@@ -44,6 +45,7 @@ export function distribute(worlds: World[], homes: World[], target: number) {
 
 // One-time population pass. Re-running after a conquest must never restore defeated empires.
 export async function seedNpcs() {
+  if(botsEnabled())throw new Error("Legacy seeding is disabled for autonomous commanders.");
   return prisma.$transaction(
     async (tx) => {
       await lockGalaxy(tx);

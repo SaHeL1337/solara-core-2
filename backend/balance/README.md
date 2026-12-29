@@ -1,6 +1,8 @@
-# First Light v11
+# First Light v12
 
-The active [First Light v11 preset](../src/config/balance/active.json) uses rules `aaa88dd785d2`. Levels 1–10 keep their v10 base durations. After level 10, each building approaches a 50-hour final upgrade over its own remaining levels. A Government Building on that planet saves 1.5% of the original time per level. At level 40 this saves 30 hours on the last upgrade. Raising Government itself from 39 to 40 takes 20 hours 45 minutes.
+The active [First Light preset](../src/config/balance/active.json) doubles ore in newly generated fields and belts. Settled systems get a stable 30% chance of one extra ordinary field, averaging 1.3 with a single owner. The same rule applies in the Balance Lab. Existing fields, respawn delays, idle expiry, mining rates and cargo holds are unchanged.
+
+[First Light v11](first-light-v11.json) uses rules `aaa88dd785d2`. Levels 1–10 keep their v10 base durations. After level 10, each building approaches a 50-hour final upgrade over its own remaining levels. A Government Building on that planet saves 1.5% of the original time per level. At level 40 this saves 30 hours on the last upgrade. Raising Government itself from 39 to 40 takes 20 hours 45 minutes.
 
 At purchase, the game counts Government levels already built or earlier in the same queue. Existing orders keep their schedules. The discount applies only to building construction. Settings live under **Pacing** in the Balance Lab.
 
@@ -34,8 +36,8 @@ Under **Settings → Flight speeds**, enter one-way times in seconds for a 12 li
 
 - At 12 light years, a Scanner takes 2 minutes to arrive, a Miner 4 minutes, a Fighter 8 minutes and a Colony Ship 15 minutes. The slowest hull sets the speed of a mixed fleet.
 - Miners collect 24 ore per minute and carry 120. Excavators collect 120 and carry 600. A base round trip to a full field 12 light years away takes 13m for Miners and 11m 24s for Excavators, including five minutes on site.
-- Each settled system supports one ordinary field per human owner up to six. Elsewhere, five independent 10% chances give an average of half a field per star. The sites are fixed by star coordinates. Their positions, sizes and grades change when replaced.
-- Common deposits contain 1,200–2,999 ore before the reserve. Their cooldown is 30–60 minutes after depletion. Emptying a field ties up its slot. A player can still look further away or visit a regional belt. Belts last 90 minutes and rest for 12 hours.
+- Each settled system supports one ordinary field per owner, with a 30% chance of one extra, up to six. Elsewhere, five independent 10% chances give an average of half a field per star. The sites are fixed by star coordinates. Their positions, sizes and grades change when replaced.
+- Common deposits contain 2,400–5,999 ore before the reserve. Their cooldown is 30–60 minutes after depletion. Emptying a field ties up its slot. A player can still look further away or visit a regional belt. Belts last 90 minutes and rest for 12 hours.
 
 For a Harvester at seed 42, the seven-day simulation measures total ore returned before overflow. It includes a single fleet with repeat trips, no competing commanders and no belts.
 

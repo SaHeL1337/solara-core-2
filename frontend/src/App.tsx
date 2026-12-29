@@ -26,10 +26,13 @@ import Trading from "@/pages/game/Trading";
 import ConquestOverview from "@/pages/game/ConquestOverview";
 import WormholeInvasions from "@/pages/game/WormholeInvasions";
 
+const Profile = lazy(() => import("./pages/game/Profile"));
+const BotConsole=lazy(()=>import("./pages/game/bots/BotConsole"));
 const BalanceLab = lazy(() => import("./pages/game/balance/BalanceLab"));
 const Wiki = lazy(() => import("./wiki/Wiki"));
 function PrivateGame() {
   const wiki = useMatch("/wiki/*");
+  const profile = useMatch("/profile/*");
   const { isLoaded, isSignedIn } = useAuth();
   const wasSignedIn = useRef(false);
   useEffect(() => {
@@ -39,7 +42,7 @@ function PrivateGame() {
   if (!isLoaded) return null;
   if (isSignedIn) return <GameLayout />;
   // A shared wiki link should still prompt for login on a fresh visit.
-  if (wiki && !wasSignedIn.current) return <RedirectToSignIn />;
+  if ((wiki || profile) && !wasSignedIn.current) return <RedirectToSignIn />;
   return <Navigate to="/" replace />;
 }
 
@@ -64,6 +67,7 @@ export default function App() {
               </Suspense>
             }
           />
+          <Route path="/profile/:key?" element={<Suspense fallback={<p>Loading profile…</p>}><Profile /></Suspense>} />
           <Route path="/highscores" element={<Highscores />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/buildings" element={<Buildings />} />
@@ -79,6 +83,7 @@ export default function App() {
           <Route path="/templates/edit/:id" element={<Templates />} />
           <Route path="/techtree" element={<Techtree />} />
           <Route path="/tags" element={<Tags />} />
+          <Route path="/admin/bots" element={<Suspense fallback={<p>Loading commanders…</p>}><BotConsole /></Suspense>} />
           <Route path="/admin" element={<AdminPanel />} />
           <Route path="/admin/balance" element={<Suspense fallback={<p>Loading Balance Lab…</p>}><BalanceLab /></Suspense>} />
           <Route path="/mining/:fieldId" element={<MiningOverview />} />

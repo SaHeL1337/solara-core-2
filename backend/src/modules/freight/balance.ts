@@ -1,3 +1,4 @@
+import {command,type CommandTx} from "../../lib/command";
 import { accountForMarket } from "../market/bookings";
 import { storageLimit } from "../resources/storage";
 import { prisma } from "../../lib/prisma";
@@ -185,7 +186,7 @@ export async function pause(userId: string, paused: boolean) {
 }
 
 // Preview and execution use the same projections. Only worker checks spend stock.
-export async function balance(userId: string, change?: Policy, preview = false) {
+export async function balance(userId: string, change?: Policy, preview = false, outer?:CommandTx) {
   if (
     change &&
     (!Array.isArray(change.ids) ||
@@ -196,7 +197,7 @@ export async function balance(userId: string, change?: Policy, preview = false) 
       !(change.group === null || (typeof change.group === "string" && change.group.length > 0)))
   )
     throw new Error("Choose planets, a freight group and a role.");
-  return prisma.$transaction(
+  return command(outer,
     async (tx) => {
       if (!preview) await serialize(tx, userId);
       const user = await account(tx, userId);

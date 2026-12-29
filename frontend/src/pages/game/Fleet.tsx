@@ -1,3 +1,4 @@
+import {confirmHostility} from "./Commander";
 import { Planner } from "./empire/Planner";
 import { License } from "./empire/shared";
 import { SiegePlanner } from "./SiegePlanner";
@@ -19,7 +20,8 @@ type SpaceObjectTarget = {
   y: number;
   distance: number;
   owner?: string;
-  npc?: { name: string; planets: number };
+  protected?: boolean;
+  commander?: { key:string; npc: boolean; name: string; planets: number };
   wormhole?: { isClosed: boolean };
   conquest?: { isActive: boolean; id?: string; initiatorId?: string };
 };
@@ -127,6 +129,27 @@ function FleetForm({ order }: { order?: MapOrder }) {
     };
   }, [embedded, selectedPlanetId, targetX, targetY, searchParams]);
 
+  useEffect(() => {
+    if (embedded || !targetInfo?.protected || !selectedPlanetId) return;
+    const controller = new AbortController();
+    const timer = window.setInterval(async () => {
+      if (document.hidden) return;
+      try {
+        const { data } = await api.get("/map/target", {
+          params: { x: targetInfo.x, y: targetInfo.y, originPlanetId: selectedPlanetId },
+          signal: controller.signal,
+        });
+        if (!controller.signal.aborted && !data.data.protected) setTargetInfo(data.data);
+      } catch {
+        // Keep the last known protection state until the next successful check.
+      }
+    }, 30000);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+    };
+  }, [embedded, selectedPlanetId, targetInfo]);
+
   const fetchShips = useCallback(async () => {
     if (!selectedPlanetId) return;
     try {
@@ -166,6 +189,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
 
   const handleDispatch = async () => {
     if (!canSend || isDispatching) return;
+    if (!confirmHostility(user?.graceUntil, missionType, targetInfo?.owner)) return;
     setIsDispatching(true);
     setDispatchError(null);
     setDispatchSuccess(false);
@@ -178,7 +202,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
         expectedSiege: targetInfo?.conquest?.id ?? null,
         ships: Object.fromEntries(dispatchShips),
       });
-      if (missionType === "CONQUER") void refreshUser();
+      void refreshUser();
       if (order) {
         order.onSent();
         return;
@@ -225,6 +249,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
     : 0;
   const own = user?.planets.some((p) => p.id === targetInfo?.id);
   const hostile = targetInfo?.type === "planet";
+  const safe = hostile && !own && targetInfo?.protected;
   const operation = targetInfo?.type === "wormhole";
   const mining = targetInfo?.type === "asteroid";
   const choices = mining
@@ -248,20 +273,20 @@ function FleetForm({ order }: { order?: MapOrder }) {
     0,
   );
   const missions = [
-    ["ATTACK", "Attack", Target, hostile && !own && !active],
+    ["ATTACK", "Attack", Target, hostile && !own && !safe && !active],
     ["MINE", "Mine", Pickaxe, targetInfo?.type === "asteroid"],
     ["EXPLORE", "Explore", MapIcon, targetInfo?.type === "anomaly"],
     [
       "CONQUER",
       neutral ? "Colonize" : "Conquer",
       Crown,
-      hostile && !own && !targetInfo?.conquest?.isActive,
+      hostile && !own && !safe && !targetInfo?.conquest?.isActive,
     ],
     [
       "HOLD",
       operation ? "Join operation" : "Reinforce attacker",
       Shield,
-      operation || (hostile && active && !own),
+      operation || (hostile && active && !own && !safe),
     ],
     [
       "SUPPORT",
@@ -350,8 +375,8 @@ function FleetForm({ order }: { order?: MapOrder }) {
                   <>
                     <strong>{targetInfo.name}</strong>
                     <small>
-                      {targetInfo.npc
-                        ? targetInfo.npc.name + " · NPC"
+                      {targetInfo.commander
+                        ? targetInfo.commander.name
                         : targetInfo.wormhole?.isClosed
                           ? "Closed"
                           : targetInfo.type}{" "}
@@ -363,6 +388,11 @@ function FleetForm({ order }: { order?: MapOrder }) {
                 )}
               </div>
             </div>
+            {safe && (
+              <Link className="flex items-center gap-2 text-muted-foreground" to="/wiki/map#attack-protection">
+                <Shield /> This commander has attack protection.
+              </Link>
+            )}
             <div className="missions">
               {missions
                 .filter(([, , , enabled]) => !targetInfo || enabled)

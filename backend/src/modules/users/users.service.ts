@@ -1,3 +1,6 @@
+import { claimName, NameError, validName } from "./names";
+import { protectionUntil } from "./protection";
+import type { CommandTx } from "../../lib/command";
 import { tradingActivity } from "../freight/activity";
 import { projectedStock } from "../resources/storage";
 import { PREDEFINED_TEMPLATES } from "../templates/templates.service";
@@ -11,25 +14,24 @@ import { createSector, lockGalaxy } from "../map/sector.service";
 import { gameConfig } from "../../config/balance";
 
 export const createUser = (id: string) =>
-  prisma.$transaction(
-    async (tx) => {
-      await lockGalaxy(tx);
-      await tx.user.upsert({
-        where: { id: "SYSTEM" },
-        update: {},
-        create: { id: "SYSTEM", flux: 0 },
-      });
-      const user = await tx.user.upsert({
-        where: { id },
-        update: {},
-        create: { id, flux: gameConfig.newPlayerSetup.flux },
-      });
-      if (!user.isDefeated && !(await tx.planet.findFirst({ where: { ownerId: id } })))
-        await createSector(tx, id);
-      return user;
-    },
-    { timeout: 30000 },
-  );
+  prisma.$transaction((tx) => register(tx, id), { timeout: 30000 });
+
+export async function register(tx: CommandTx, id: string) {
+  await lockGalaxy(tx);
+  await tx.user.upsert({
+    where: { id: "SYSTEM" },
+    update: {},
+    create: { id: "SYSTEM", flux: 0 },
+  });
+  const user = await tx.user.upsert({
+    where: { id },
+    update: {},
+    create: { id, flux: gameConfig.newPlayerSetup.flux },
+  });
+  if (!user.isDefeated && !(await tx.planet.findFirst({ where: { ownerId: id } })))
+    await createSector(tx, id);
+  return user;
+}
 
 // Full snapshots remain available to internal simulations. The browser asks for
 // only its active planet and a lightweight, versioned navigation directory.
@@ -104,7 +106,7 @@ export const getUserState = async (userId: string, focus?: string) => {
       titanium: newTitanium,
       silicate: newSilicate,
       isotope: newIsotope,
-      buildingLevels: Object.fromEntries(buildings.map(b => [b.type, b.level])),
+      buildingLevels: Object.fromEntries(buildings.map((b) => [b.type, b.level])),
       production: productionRates,
       productionBreakdown,
       tags: tags || [],
@@ -115,6 +117,7 @@ export const getUserState = async (userId: string, focus?: string) => {
   return {
     ...user,
     planets: planetsWithProduction,
+    graceUntil: await protectionUntil(userId),
     isSetupComplete: user.isSetupComplete,
     isDefeated: user.isDefeated,
     displayName: user.displayName,
@@ -124,61 +127,49 @@ export const getUserState = async (userId: string, focus?: string) => {
   };
 };
 
-export const completePlayerSetup = async (
+export function setupFields(displayName: string, playerClass: string) {
+  const validClasses = (gameConfig as any).playerClasses || [];
+  if (!validClasses.includes(playerClass)) {
+    throw new NameError(`Invalid player class. Choose from: ${validClasses.join(", ")}`);
+  }
+
+  validName(displayName);
+  return { displayName, playerClass, isSetupComplete: true, isDefeated: false };
+}
+
+export async function completePlayerSetup(
   userId: string,
   displayName: string,
   playerClass: string,
-) => {
-  const validClasses = (gameConfig as any).playerClasses || [];
-  if (!validClasses.includes(playerClass)) {
-    throw new Error(`Invalid player class. Choose from: ${validClasses.join(", ")}`);
-  }
-
-  if (!displayName || displayName.trim().length < 2 || displayName.trim().length > 24) {
-    throw new Error("Display name must be between 2 and 24 characters");
-  }
-
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    include: { planets: true },
-  });
-
-  if (!user) {
-    throw new Error("User not found");
-  }
-
-  // If the user is defeated and has no planets, give them a fresh start
-  if (user.isDefeated || user.planets.length === 0) {
-    await resetDefeatedPlayer(userId);
-  }
-
-  await prisma.user.update({
-    where: { id: userId },
-    data: {
-      ...(!user.isSetupComplete ? { riftJoinedAt: new Date() } : {}),
-      displayName: displayName.trim(),
-      playerClass,
-      isSetupComplete: true,
-      isDefeated: false,
-    },
-  });
-
-  return { success: true };
-};
-
-export const resetDefeatedPlayer = (userId: string) =>
-  prisma.$transaction(
+) {
+  const fields = setupFields(displayName, playerClass);
+  return prisma.$transaction(
     async (tx) => {
       await lockGalaxy(tx);
-      if (await tx.planet.findFirst({ where: { ownerId: userId } })) return;
+      const user = await tx.user.findUnique({
+        where: { id: userId },
+        select: { isNpc: true, isSetupComplete: true },
+      });
+      if (!user || user.isNpc || userId === "SYSTEM") throw new NameError("User not found");
+      if (user.isSetupComplete)
+        throw new NameError("Setup already complete. Rename your commander on your profile.");
+      await claimName(tx, userId, displayName);
+      if (!(await tx.planet.findFirst({ where: { ownerId: userId }, select: { id: true } }))) {
+        await tx.user.update({
+          where: { id: userId },
+          data: { flux: gameConfig.newPlayerSetup.flux },
+        });
+        await createSector(tx, userId);
+      }
       await tx.user.update({
         where: { id: userId },
-        data: { flux: gameConfig.newPlayerSetup.flux },
+        data: { ...fields, riftJoinedAt: new Date() },
       });
-      await createSector(tx, userId);
+      return { success: true };
     },
     { timeout: 30000 },
   );
+}
 
 export async function playerState(userId: string, requested: string, version: string) {
   const [directory, capacity] = await Promise.all([

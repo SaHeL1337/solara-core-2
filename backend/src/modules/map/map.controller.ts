@@ -1,3 +1,6 @@
+import {profileKey} from "../users/names";
+import { protectionUntil } from "../users/protection";
+import { prisma } from "../../lib/prisma";
 import { fieldInfo, visibleStock } from "../mining/mining.service";
 import { forecast, isMode, modes } from "../scans/rules";
 import { overview } from "../rifts/overview";
@@ -115,11 +118,12 @@ export const getObjectsInBounds = async (req: Request, res: Response) => {
         size: mappedType === "planet" ? 1.5 : 1,
         planetType: obj.planet?.planetType,
         owner: obj.planet?.ownerId,
+        protected: obj.protected,
         housing: obj.planet && obj.planet.ownerId === userId
           ? { free: obj.planet.population, capacity: obj.planet.populationCapacity }
           : undefined,
-        npc: obj.planet?.owner.isNpc
-          ? { name: obj.planet.owner.displayName, planets: obj.planet.owner._count.planets }
+        commander: obj.planet && obj.planet.ownerId !== "SYSTEM"
+          ? { key: profileKey(obj.planet.ownerId), npc: obj.planet.owner.isNpc, name: obj.planet.owner.displayName || "Commander", planets: obj.planet.owner._count.planets }
           : undefined,
         ...(mappedType === "asteroid"
           ? {
@@ -199,8 +203,9 @@ export const getTargetInfo = async (req: Request, res: Response) => {
       size: mappedType === "planet" ? 1.5 : 1,
       planetType: obj.planet?.planetType,
       owner: obj.planet?.ownerId,
-      npc: obj.planet?.owner.isNpc
-        ? { name: obj.planet.owner.displayName, planets: obj.planet.owner._count.planets }
+      protected: obj.planet ? !!(await protectionUntil(obj.planet.ownerId)) : undefined,
+      commander: obj.planet && obj.planet.ownerId !== "SYSTEM"
+        ? { key: profileKey(obj.planet.ownerId), npc: obj.planet.owner.isNpc, name: obj.planet.owner.displayName || "Commander", planets: obj.planet.owner._count.planets }
         : undefined,
       distance: Number(distance.toFixed(2)),
       ...(mappedType === "asteroid" ? visibleStock(obj, obj.asteroid) : {}),

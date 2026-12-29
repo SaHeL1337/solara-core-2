@@ -145,37 +145,23 @@ export default function Buildings() {
   }
 
   const balance = stock(selectedPlanet, user?.flux ?? 0, Math.max(0, now - balanceTime) / 1000);
-  const waiting = Math.max(0, queue.length - 1);
+
   const unlockSeconds = unlock?.finishedAt ? Math.ceil((Date.parse(unlock.finishedAt) - now) / 1000) : null;
 
   return (
     <div className="orders">
       <div className="order-title">
         <h1 className="flex items-center gap-2">Buildings<WikiLink topic="buildings"/></h1>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <span>
-            {queue.length ? "1 active" : "Idle"}
-            {(maxQueue > 1 || waiting > 0) && (
-              <> · {waiting}{waiting < maxQueue && `/${maxQueue - 1}`} waiting</>
-            )}
+        <div className="build-slots">
+          <span title="Includes the active build and all waiting upgrades">
+            Queue <strong>{queue.length}/{maxQueue}</strong>
           </span>
-          {government && government.reduction > 0 && (
-            <Link className="text-sm text-chart-4 hover:underline" to="/wiki/government-building">
-              {government.level > availableBuildings.GOVERNMENT_BUILDING?.level ? "After queue · " : ""}
-              Government Lv. {government.level} · −{government.reduction}% build time
-            </Link>
-          )}
           {unlock && (
-            <Link
-              className="text-sm text-primary hover:underline"
-              to="/techtree"
-              state={{ reviewNodeId: unlock.id }}
-            >
+            <Link to="/techtree" state={{ reviewNodeId: unlock.id }}
+              title={unlock.name + " · " + unlock.costFlux + " Flux"}>
               {unlockSeconds !== null
-                ? unlockSeconds > 0
-                  ? `+1 slot in ${formatTime(unlockSeconds)}`
-                  : "Unlocking slot…"
-                : `${unlock.name} · ${unlock.costFlux} Flux`}
+                ? unlockSeconds > 0 ? "+1 slot in " + formatTime(unlockSeconds) : "Unlocking slot…"
+                : "Extend queue"} ↗
             </Link>
           )}
         </div>
@@ -186,25 +172,16 @@ export default function Buildings() {
             const finish = Date.parse(item.finishedAt);
             const left = Math.max(0, Math.ceil((finish - now) / 1000));
             return (
-              <li key={item.id}>
-                <strong>
-                  <Link className="hover:text-primary" to={"/wiki/" + buildingSlug(item.buildingType)}>{availableBuildings[item.buildingType]?.name || item.buildingType}</Link> · Lv.{" "}
-                  {item.targetLevel}
-                </strong>
-                <div className="flex justify-between gap-2 text-sm text-muted-foreground my-1">
-                  <span>{index ? "Waiting" : left ? formatTime(left) : "Finishing…"}</span>
-                  <span>Ends {getFinishTimeString(finish)}</span>
-                </div>
-                {!index && (
-                  <div className="bg-border h-1">
-                    <div
-                      className="bg-primary h-full"
-                      style={{
-                        width: Math.max(0, 100 - (left * 100) / Math.max(1, item.durationSec)) + "%",
-                      }}
-                    />
-                  </div>
-                )}
+              <li key={item.id} title={"Ends " + getFinishTimeString(finish)}>
+                <Link to={"/wiki/" + buildingSlug(item.buildingType)}>
+                  {availableBuildings[item.buildingType]?.name || item.buildingType} · Lv. {item.targetLevel}
+                </Link>
+                <time dateTime={item.finishedAt}>
+                  {index ? "Ends " + getFinishTimeString(finish) : left ? formatTime(left) : "Finishing…"}
+                </time>
+                {!index && <span style={{
+                  width: Math.max(0, Math.min(100, 100 - (finish - now) / (10 * Math.max(1, item.durationSec)))) + "%"
+                }} />}
               </li>
             );
           })}
@@ -263,8 +240,11 @@ export default function Buildings() {
                 <>
                   Level {level}
                   {queued > 0 && ` (+${queued})`}
-                  {type === "GOVERNMENT_BUILDING" && government && targetLevel <= maxLevel && (
-                    <span className="text-chart-4"> · Next −{government.nextReduction}% build time</span>
+                  {type === "GOVERNMENT_BUILDING" && government && (
+                    <span className="text-chart-4">
+                      {" · "}−{government.reduction}%
+                      {targetLevel <= maxLevel && " → −" + government.nextReduction + "%"} build time
+                    </span>
                   )}
                   {productionIncrease > 0 && targetLevel <= maxLevel && (
                     <span className="text-chart-4">

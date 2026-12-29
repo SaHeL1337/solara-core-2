@@ -1,3 +1,4 @@
+import { eligibleOwner } from "../bots/universe";
 import { rules } from "../../config/balance";
 import { asteroidSlots } from "../map/map.generator";
 import { prisma } from "../../lib/prisma";
@@ -18,7 +19,7 @@ export async function maintainFields(now = new Date()) {
         include: { object: true },
       });
       const worlds = await tx.planet.findMany({
-        where: { ownerId: { not: "SYSTEM" }, owner: { isSetupComplete: true, isNpc: false } },
+        where: { ownerId: { not: "SYSTEM" }, owner: eligibleOwner() },
         select: { ownerId: true, spaceObject: { select: { systemId: true, x: true, y: true } } },
       });
       if (!old.length && !worlds.length) return;

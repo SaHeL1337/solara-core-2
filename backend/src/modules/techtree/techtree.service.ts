@@ -1,3 +1,4 @@
+import { command, type CommandTx } from "../../lib/command";
 import { prisma } from "../../lib/prisma";
 import { tech as techtreeConfig } from "../../config/balance";
 
@@ -29,11 +30,11 @@ export class TechtreeService {
     };
   }
 
-  static async startResearch(userId: string, nodeId: string) {
+  static async startResearch(userId: string, nodeId: string, outer?: CommandTx) {
     const node = (techtreeConfig as any)[nodeId];
     if (!node) throw new Error("Invalid node ID");
 
-    return await prisma.$transaction(async (tx: any) => {
+    return command(outer, async (tx: any) => {
       await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId} FOR UPDATE`;
       const user = await tx.user.findUnique({
         where: { id: userId },

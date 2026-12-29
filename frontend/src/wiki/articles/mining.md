@@ -8,9 +8,9 @@ Metallic fields favor titanium, Crystalline fields favor silicate and Radioactiv
 
 At Galaxy zoom, only massive regional belts appear among mining targets. Zoom in to find individual asteroids, including Legendaries. Every replacement rolls its own rarity, so a Legendary can be replaced by a Common field.
 
-A settled system has room for one ordinary asteroid per distinct human player, up to six. Owning several planets around the same star does not create extra fields. In systems without human colonies each of five possible sites has a 10% chance of holding a field. About 41% of those systems have at least one site.
+A settled system has one ordinary field per distinct commander, including bots. About 30% of systems have one extra site. The limit is six fields. Owning several planets around the same star does not create extra fields. In uninhabited systems each of five possible sites has a 10% chance of holding a field. About 41% of those systems have at least one site.
 
-Common fields contain 1,200–2,999 ore before the debris reserve. Richer grades hold more. Once a field runs out, try another while you wait for a replacement. The grade of the depleted field determines the wait. An inbound recovery fleet can delay replacement.
+Common fields contain 2,400–5,999 ore before the debris reserve. Richer grades hold more. Once a field runs out, try another while you wait for a replacement. The grade of the depleted field determines the wait. An inbound recovery fleet can delay replacement.
 
 - Common (80%) takes 30–60 minutes.
 - Uncommon (12.5%) takes 1–2 hours.
@@ -34,7 +34,7 @@ The displayed ore excludes a 10% debris reserve. Fleets still travelling at depl
 
 ## Regional belts
 
-Massive belts appear near player-settled systems independently of wormholes. Follow the message to a shared deposit with 28,800–71,976 ore before the reserve. Belts disperse after 90 minutes or at depletion. Miners take their cargo home. The region then rests for 12 hours. A new belt can appear at different coordinates.
+Massive belts appear near player-settled systems independently of wormholes. Follow the message to a shared deposit with 57,600–143,976 ore before the reserve. Belts disperse after 90 minutes or at depletion. Miners take their cargo home. The region then rests for 12 hours. A new belt can appear at different coordinates.
 
 ## Discoveries
 

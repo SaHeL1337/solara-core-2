@@ -1,10 +1,11 @@
+import { protectionMs } from "../users/protection";
 import { it, expect } from "vitest";
 import { prisma } from "../../lib/prisma";
 import { fleetService } from "../fleet/fleet.service";
 import { jobService } from "../jobs/job.service";
 import { advanceRifts, spawnRifts, withdraw } from "./events";
 import { overview } from "./overview";
-import { hour, minute, life, shield, prizes, integrate, finishTime } from "./rules";
+import { hour, minute, life, prizes, integrate, finishTime } from "./rules";
 
 const now = new Date("2026-01-10T00:00:00Z");
 const at = (hours: number) => new Date(+now + hour * hours);
@@ -14,7 +15,7 @@ async function player(id: string, x: number, rookie = false) {
       id,
       displayName: id,
       isSetupComplete: true,
-      riftJoinedAt: rookie ? now : new Date(+now - shield),
+      riftJoinedAt: rookie ? now : new Date(+now - protectionMs),
       flux: 0,
     },
   });
@@ -202,4 +203,28 @@ it("credits the daily Flux total on closure and rejects a recall by a spectator"
   const { statisticsService } = await import("../statistics/statistics.service");
   const report = await statisticsService.getDailyStatistics("pilot", at(2));
   expect(report.days[29].flux).toMatchObject({ total: 25, rifts: 25, exchanges: 0 });
+});
+
+it("honors the same 48-hour cutoff for raid selection and rechecks protection at impact", async () => {
+  await open();
+  await player("rookie", 4, true);
+  await advanceRifts(at(24));
+  expect(await prisma.riftRaid.count()).toBe(0);
+  await advanceRifts(at(48));
+  const raid = await prisma.riftRaid.findFirstOrThrow();
+  expect(raid.ownerId).toBe("rookie");
+  await prisma.user.update({ where: { id: "rookie" }, data: { riftJoinedAt: at(48) } });
+  await advanceRifts(at(49));
+  expect((await prisma.riftRaid.findUniqueOrThrow({ where: { id: raid.id } })).result).toBe(
+    "CANCELLED",
+  );
+});
+it("includes commanders who surrendered their protection in the next wave", async () => {
+  await open();
+  await player("rookie", 4, true);
+  await prisma.provocation.create({ data: { id: "rookie", at: at(10) } });
+  await advanceRifts(at(24));
+  expect((await prisma.riftRaid.findFirstOrThrow()).ownerId).toBe("rookie");
+  await advanceRifts(at(25));
+  expect((await prisma.riftRaid.findFirstOrThrow()).result).toBe("RAIDED");
 });

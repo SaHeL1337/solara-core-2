@@ -1,3 +1,4 @@
+import {Commander} from "./Commander";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -20,7 +21,7 @@ import "./highscores.css";
 
 const empire = ["planets", "buildings", "units", "research", "all"] as const;
 const today = ["mining", "raids", "launches", "flux"] as const;
-const titles = {
+export const titles = {
   all: "All points",
   buildings: "Buildings",
   units: "Units",
@@ -31,12 +32,14 @@ const titles = {
   launches: "Launches",
   flux: "Flux earned",
 };
-type Category = keyof typeof titles;
+export type Category = keyof typeof titles;
 type Row = Record<Category, number> & {
   rank: number | null;
   previousRank: number | null;
+  key: string;
   name: string;
   mine: boolean;
+  npc?: boolean;
   gap: number | null;
 };
 type Board = {
@@ -52,7 +55,7 @@ type Board = {
   rows: Row[];
 };
 
-function Movement({ row }: { row: Row }) {
+export function Movement({ row }: { row: Pick<Row,"rank"|"previousRank"> }) {
   const { rank, previousRank } = row;
   if (!rank || !previousRank)
     return (
@@ -133,8 +136,8 @@ export default function Highscores() {
   const category: Category = Object.hasOwn(titles, raw) ? (raw as Category) : "all";
   const isDaily = today.some((key) => key === category);
   const columns: readonly Category[] = isDaily ? today : empire;
-  const [search, setSearch] = useState("");
-  const [query, setQuery] = useState("");
+  const [search, setSearch] = useState(params.get("q")??"");
+  const [query, setQuery] = useState(params.get("q")??"");
   const [page, setPage] = useState<number | "me">(1);
   const [reload, setReload] = useState(0);
   const [board, setBoard] = useState<Board>();
@@ -329,9 +332,9 @@ export default function Highscores() {
                 </tr>
               </thead>
               <tbody>
-                {result.rows.map((row, i) => (
+                {result.rows.map((row) => (
                   <tr
-                    key={i}
+                    key={row.key}
                     className={row.mine ? "me" : ""}
                     ref={row.mine ? mine : undefined}
                     tabIndex={row.mine ? -1 : undefined}
@@ -346,7 +349,7 @@ export default function Highscores() {
                       <Movement row={row} />
                     </td>
                     <th scope="row">
-                      {row.name}
+                      <Commander profile={row}/>
                       {row.mine && <small>You</small>}
                     </th>
                     {columns.map((k) => (

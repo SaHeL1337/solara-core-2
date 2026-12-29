@@ -506,3 +506,45 @@
 }
 .stat-highscores svg:last-child { margin-left: auto; }
 .stat-highscores:hover { background:var(--secondary); }
+
+.mission {grid-template-columns:minmax(0,1fr) auto auto}
+.mission strong {overflow-wrap:anywhere}
+.mission strong svg {flex:none}
+.mine-transit > div {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  gap:4px;
+  width:100%;
+}
+.flight-progress {
+  display:block;
+  grid-column:1/-1;
+  background:var(--border);
+  height:3px;
+  margin:4px 3px;
+  color:#ffb479;
+  border-radius:3px;
+}
+.flight-progress[data-return=true] {color:#6de3ca}
+.flight-progress > span {
+  position:relative;
+  display:block;
+  height:100%;
+  border-radius:inherit;
+  background:currentColor;
+}
+.flight-progress > span::after {
+  content:"";
+  position:absolute;
+  right:0;
+  top:50%;
+  width:8px;
+  height:8px;
+  border-radius:50%;
+  background:var(--foreground);
+  border:2px solid currentColor;
+  transform:translate(50%,-50%);
+}
+@media (prefers-reduced-motion:no-preference) {
+  .flight-progress > span { transition:width 1s linear }
+}

@@ -7,6 +7,13 @@ export const minute = 60000;
 export const recoveryMs = 20000;
 export const tiers = ["Common", "Uncommon", "Rare", "Epic", "Legendary", "Regional"];
 export const compositions = ["Metallic", "Crystalline", "Radioactive", "Mixed", "Ancient"];
+export function settledSlots(random: () => number, average: number, owners = 1) {
+  // One stable chance of an extra field per system. Integer presets consume
+  // no random numbers, preserving previous simulations exactly.
+  const fraction = average % 1;
+  const bonus = fraction > 0 && random() < fraction ? 1 : 0;
+  return Math.min(6, Math.floor(average) + bonus + owners - 1);
+}
 // Five independent opportunities per wild system. The live map uses a stable
 // star seed so restarting or polling more often cannot create more deposits.
 export function wildSlots(random: () => number, chance: number) {

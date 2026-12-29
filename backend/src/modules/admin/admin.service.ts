@@ -38,6 +38,7 @@ export const deleteUser = async (userId: string) => {
 
   // Check user exists
   const user = await prisma.user.findUnique({ where: { id: userId } });
+  if(user?.isNpc) throw new Error("Bot accounts cannot be deleted here.");
   if (!user) {
     throw new Error("User not found");
   }

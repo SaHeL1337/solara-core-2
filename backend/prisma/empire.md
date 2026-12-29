@@ -28,7 +28,7 @@ Apply this additive migration once after the freight schema and before starting 
 docker compose exec -T db psql -U user -d db -v ON_ERROR_STOP=1 --single-transaction < backend/prisma/market.sql
 ```
 
-A fresh Prisma schema already includes these fields. The worker maintains NPC offers automatically. Open offers debit spendable inventory and reserve space through `Planet.marketRoom`. Use `storageLimit` for every stock writer. Reservations and booked cargo survive restarts. On conquest call `losePort` before changing owners. On reset call `loseMarket` before recycling planets. When rolling back, first settle active market trips and withdraw open offers with the market-aware services. Older builds cannot release these commitments.
+A fresh Prisma schema already includes these fields. In a commander-enabled game only ordinary player and bot decisions create offers. Legacy deployments without the commander worker can use the starter supplier. Open offers debit spendable inventory and reserve space through `Planet.marketRoom`. Use `storageLimit` for every stock writer. Reservations and booked cargo survive restarts. On conquest call `losePort` before changing owners. On reset call `loseMarket` before recycling planets. When rolling back, first settle active market trips and withdraw open offers with the market-aware services. Older builds cannot release these commitments.
 
 ## Changing the rules
 

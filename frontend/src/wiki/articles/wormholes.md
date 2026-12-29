@@ -24,7 +24,7 @@ If two qualifying commanders seal 75% and 25% of a 200 Flux rift, they earn 140 
 
 ## Raids
 
-New commanders get seven days of protection against rift raids. Joining an operation keeps that protection. It does not cover attacks from other players.
+The first 48 hours of [attack protection](map.md#attack-protection) cover rift raids, players and bots. Joining a rift operation keeps protection. Launching an attack, conquest or offensive reinforcement against another commander ends it early.
 
 Hostile, Invasion and Cataclysm can launch raids every 6, 4 and 2 hours respectively. A commander gets at least six hours between launches against them. Travel takes 30 minutes plus one minute per light year, rounded to the nearest minute.
 

@@ -1,3 +1,4 @@
+import { botsEnabled } from "../bots/universe";
 import { rules } from "../../config/balance";
 import { deposit, idleExpiry } from "../mining/rules";
 import { randomInt, randomUUID } from "node:crypto";
@@ -17,6 +18,7 @@ export async function createSector(tx: Prisma.TransactionClient, userId: string)
     existing,
     userId,
     new Set(stars.map((s) => s.name)),
+    botsEnabled(),
   );
   const primaries = systems.map((s) => ({ id: randomUUID(), ...s.star }));
   await tx.spaceObject.createMany({ data: primaries });

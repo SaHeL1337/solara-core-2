@@ -46,6 +46,7 @@ it("seeds once, skips human holdings, missions and settlements, and uses player 
   });
   expect(await seedNpcs()).toHaveLength(5);
   expect(await seedNpcs()).toEqual([]);
+  await prisma.user.updateMany({where:{isNpc:true},data:{riftJoinedAt:new Date(0)}});
   const worlds = await getObjectsInBounds(0, 10, 0, 10, "human");
   expect(worlds.filter((w) => w.planet?.owner.isNpc)).toHaveLength(5);
   for (const id of ["0", "1", "2"])

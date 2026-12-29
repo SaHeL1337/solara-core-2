@@ -1,3 +1,5 @@
+import { flightLeg } from "@/lib/flightLeg";
+import { Rename } from "./Names";
 import { TradeActivity } from "./freight/Activity";
 import { useQueueFinish } from "./useQueueFinish";
 import { DefenseAlerts, useDefense } from "@/components/game/DefenseAlerts";
@@ -54,6 +56,7 @@ type FleetMovement = {
   startTime: string;
   arrivalTime: string;
   returnArrivalTime?: string;
+  departedAt?: string;
   origin?: { id: string; name: string; x: number; y: number } | null;
   target?: { type?: string; id: string; name: string; x: number; y: number } | null;
   ships: { type: string; count: number }[];
@@ -237,7 +240,10 @@ export default function Dashboard() {
         {user?.displayName || user?.username} · {user?.planets.length}{" "}
         {user?.planets.length === 1 ? "planet" : "planets"}
       </span>
-      <h1>{planet?.name || "Overview"}</h1>
+      <div className="planet-heading">
+        <h1>{planet?.name || "Overview"}</h1>
+        {planet && <Rename name={planet.name} planetId={planet.id} />}
+      </div>
       <Link to={"/map" + coords}>
         <Crosshair size={16} /> {planet && `[${planet.x}, ${planet.y}]`} View map{" "}
         <ArrowRight size={16} />
@@ -351,6 +357,7 @@ export default function Dashboard() {
                       <FleetCard
                         key={`m-${op.data.id}`}
                         fleet={op.data}
+                        now={now}
                         isExpanded={expandedId === op.data.id}
                         toggleExpand={() => setExpandedId(expandedId === op.data.id ? null : op.data.id)}
                       />
@@ -587,7 +594,24 @@ function ActivityRow({
   );
 }
 
-// ─── Fleet Card Component ─────────────────────────────────────
+function FlightProgress({ fleet, now }: { fleet: FleetMovement; now: number }) {
+  const leg = flightLeg(fleet, now);
+  if (!leg) return null;
+  const percent = leg.progress * 100;
+  const label = leg.returning ? "Return flight" : "Outbound flight";
+  return (
+    <span className="flight-progress" data-return={leg.returning}
+      role="progressbar" aria-label={label} aria-valuenow={Math.floor(percent)}
+      title={label + " · " + Math.floor(percent) + "%"}>
+      <span style={{ width: percent + "%" }} />
+    </span>
+  );
+}
+
+function earliest(fleets: FleetMovement[], field: "arrivalTime" | "returnArrivalTime") {
+  return fleets.reduce<FleetMovement | undefined>((next, f) =>
+    !next || Date.parse(f[field]!) < Date.parse(next[field]!) ? f : next, undefined);
+}
 
 function MiningRow({ fleets, now }: { fleets: FleetMovement[]; now: number }) {
   const first = fleets[0];
@@ -598,6 +622,8 @@ function MiningRow({ fleets, now }: { fleets: FleetMovement[]; now: number }) {
   const returning = fleets.filter((f) => f.status === "RETURNING");
   const outbound = fleets.filter((f) => f.status === "EN_ROUTE");
   const recovering = fleets.filter((f) => f.status === "OPERATING" && f.recovery);
+  const outboundLeg = earliest(outbound, "arrivalTime");
+  const returningLeg = earliest(returning, "returnArrivalTime");
   const cargo = (group: FleetMovement[]) =>
     group.reduce((sum, f) => sum + f.resources.reduce((n, r) => n + r.amount, 0), 0);
   const loaded = cargo(working);
@@ -644,11 +670,12 @@ function MiningRow({ fleets, now }: { fleets: FleetMovement[]; now: number }) {
         )}
         {outbound.length + recovering.length + returning.length > 0 && (
           <div className="mine-transit">
-            {!!outbound.length && (
-              <span>
-                {outbound.length} outbound · {outbound.length > 1 ? "next " : ""}arrival{" "}
-                {countdown(Math.min(...outbound.map((f) => Date.parse(f.arrivalTime))))}
-              </span>
+            {outboundLeg && (
+              <div>
+                <span>{outbound.length > 1 ? outbound.length + " outbound · next" : "Outbound"}</span>
+                <span>{countdown(Date.parse(outboundLeg.arrivalTime))}</span>
+                <FlightProgress key={outboundLeg.id} fleet={outboundLeg} now={now} />
+              </div>
             )}
             {!!recovering.length && (
               <span>
@@ -656,11 +683,12 @@ function MiningRow({ fleets, now }: { fleets: FleetMovement[]; now: number }) {
                 {countdown(Math.min(...recovering.map((f) => Date.parse(f.arrivalTime) + 20000)))}
               </span>
             )}
-            {!!returning.length && (
-              <span>
-                {formatNumber(cargo(returning))} ore returning · {returning.length > 1 ? "next " : ""}
-                delivery {countdown(Math.min(...returning.map((f) => Date.parse(f.returnArrivalTime!))))}
-              </span>
+            {returningLeg && (
+              <div>
+                <span>{formatNumber(cargo(returning))} ore returning</span>
+                <span>{returning.length > 1 ? "Next " : ""}{countdown(Date.parse(returningLeg.returnArrivalTime!))}</span>
+                <FlightProgress key={returningLeg.id} fleet={returningLeg} now={now} />
+              </div>
             )}
           </div>
         )}
@@ -672,35 +700,25 @@ function MiningRow({ fleets, now }: { fleets: FleetMovement[]; now: number }) {
 
 function FleetCard({
   fleet,
+  now,
   isExpanded,
   toggleExpand,
 }: {
   fleet: FleetMovement;
+  now: number;
   isExpanded: boolean;
   toggleExpand: () => void;
 }) {
-  const [timeLeft, setTimeLeft] = useState<number>(0);
-
-  useEffect(() => {
-    const updateTime = () => {
-      let targetTime = 0;
-      if (["EN_ROUTE", "OPERATING"].includes(fleet.status)) {
-        targetTime = new Date(fleet.arrivalTime).getTime();
-      } else if (fleet.status === "HOLDING" && fleet.guardUntil) {
-        targetTime = Date.parse(fleet.guardUntil);
-      } else if (fleet.returnArrivalTime) {
-        targetTime = new Date(fleet.returnArrivalTime).getTime();
-      }
-      if (targetTime === 0) {
-        setTimeLeft(0);
-        return;
-      }
-      setTimeLeft(Math.max(0, Math.floor((targetTime - Date.now()) / 1000)));
-    };
-    updateTime();
-    const id = setInterval(updateTime, 1000);
-    return () => clearInterval(id);
-  }, [fleet]);
+  const returning = fleet.status === "RETURNING";
+  const leg = flightLeg(fleet, now);
+  const scanning = fleet.scanMode && !returning &&
+    (fleet.status === "OPERATING" || (leg && now >= leg.end));
+  const deadline = fleet.status === "HOLDING" ? fleet.guardUntil : returning
+    ? fleet.returnArrivalTime : fleet.arrivalTime;
+  const end = scanning ? Date.parse(fleet.arrivalTime) : leg?.end ?? Date.parse(deadline ?? "");
+  const timeLeft = Math.max(0, Math.ceil((end - now) / 1000));
+  const origin = fleet.origin?.name || "Unknown";
+  const target = fleet.target?.name || "Destroyed";
 
   const missionIcon = {
     SCAN: <Crosshair size={16} />,
@@ -736,21 +754,18 @@ function FleetCard({
                     : fleet.missionType.toLowerCase()}
         </strong>
         <span className="text-muted-foreground">
-          {fleet.scanMode &&
-          ["EN_ROUTE", "OPERATING"].includes(fleet.status) &&
-          timeLeft <= (fleet.scanSeconds ?? 0)
-            ? "Scanning · "
-            : ""}
-          {fleet.status === "HOLDING" && !fleet.guardUntil ? "Holding" : formatTime(timeLeft)}
+          {scanning ? "Scanning · " : returning ? "Returning · " : ""}
+          {Number.isFinite(end) ? formatTime(timeLeft) : "Holding"}
         </span>
         {isExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
         <span className="col-span-full flex items-center gap-2 text-sm">
           {fleet.status === "RETURNING" ? <RotateCcw size={15} /> : <ArrowRight size={15} />}
           <span className="truncate">
-            {fleet.origin?.name || "Unknown"} → {fleet.target?.name || "Destroyed"}
+            {returning ? target : origin} → {returning ? origin : target}
           </span>
-          <span className="ml-auto shrink-0">{formatNumber(totalShips)} ships</span>
+          <span className="ml-auto shrink-0">{formatNumber(totalShips)} {totalShips===1?"ship":"ships"}</span>
         </span>
+        {!scanning && <FlightProgress key={fleet.status} fleet={fleet} now={now} />}
       </button>
 
       {isExpanded && (

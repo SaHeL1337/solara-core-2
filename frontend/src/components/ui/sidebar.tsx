@@ -96,6 +96,12 @@ export function Sidebar() {
         )}
       </nav>
       <div className="account-tools">
+        <NavLink to="/profile" title="My profile" aria-label="My profile" onClick={()=>menu.current?.close()}>
+          <span>
+            {player?.displayName || player?.username || "Commander"}
+            <small>{copied ? "ID copied" : "My profile"}</small>
+          </span>
+        </NavLink>
         <button
           title={copied ? "Copied" : "Copy user ID"}
           aria-label="Copy user ID"
@@ -106,10 +112,6 @@ export function Sidebar() {
             setTimeout(() => setCopied(false), 2000);
           }}
         >
-          <span>
-            {player?.displayName || player?.username || "Commander"}
-            <small>{copied ? "ID copied" : player?.playerClass}</small>
-          </span>
           {copied ? <Check size={16} /> : <Copy size={16} />}
         </button>
         <SignOutButton signOutCallback={() => window.location.replace("/")}>

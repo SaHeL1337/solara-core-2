@@ -11,7 +11,8 @@ import { buildingReference } from "./reference";
 
 it("keeps levels 1–10 and all prices, output, research and ships unchanged", () => {
   const prior = validate(require("../../../balance/first-light-v10.json"));
-  expect(current.values).toEqual({ ...prior.values, finalBuildHours: 50, governmentPercent: 1.5 });
+  const v11 = validate(require("../../../balance/first-light-v11.json"));
+  expect(v11.values).toEqual({ ...prior.values, finalBuildHours: 50, governmentPercent: 1.5 });
   const old = materialize(prior);
   const a = curves(old),
     b = curves(live);

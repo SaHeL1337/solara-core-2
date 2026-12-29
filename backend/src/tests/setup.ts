@@ -4,6 +4,11 @@ import { beforeAll, beforeEach } from "vitest";
 // Clear all tables to ensure test isolation
 const resetDb = async () => {
   const transactions = [
+    prisma.botEntry.deleteMany(),
+    prisma.botPilot.deleteMany(),
+    prisma.botChange.deleteMany(),
+    prisma.botSetting.deleteMany(),
+    prisma.provocation.deleteMany(),
     prisma.balanceRevision.deleteMany(),
     prisma.marketOffer.deleteMany(),
     prisma.freight.deleteMany(),

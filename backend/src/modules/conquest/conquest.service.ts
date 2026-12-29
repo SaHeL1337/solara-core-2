@@ -1,3 +1,4 @@
+import { command, type CommandTx } from "../../lib/command";
 import { closeSiege, sendHome, history } from "./siege";
 import { conquestForecast, holdingPopulation, siegeDamage } from "../conquest/progress";
 import { prisma } from "../../lib/prisma";
@@ -144,8 +145,8 @@ export class ConquestService {
     };
   }
 
-  async withdraw(userId: string, spaceObjectId: string, siegeId: string) {
-    return prisma.$transaction(async (tx) => {
+  async withdraw(userId: string, spaceObjectId: string, siegeId: string, outer?: CommandTx) {
+    return command(outer, async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Planet" WHERE id=${spaceObjectId} FOR UPDATE`;
       const c = await tx.conquest.findFirst({ where: { spaceObjectId, isActive: true } });
       if (!c || c.id !== siegeId) throw new Error("Siege has changed.");

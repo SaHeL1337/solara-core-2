@@ -1,0 +1,219 @@
+.setup {
+  min-height: 100dvh;
+  background: var(--background);
+  color: var(--foreground);
+  display: grid;
+  place-items: center;
+  padding: clamp(16px, 4vw, 60px);
+}
+.setup-panel {
+  width: min(975px, 100%);
+  display: grid;
+  grid-template-columns: 42% 1fr;
+  min-height: min(640px, 86vh);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  overflow: hidden;
+  background: var(--panel);
+}
+.setup-panel aside {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 32px;
+  background:
+    linear-gradient(180deg, #031318b5, transparent 35%, transparent 62%, #020d12ed),
+    url("/scenes/colony-view.webp") 76% center / cover;
+}
+.setup-brand,
+.setup-home small,
+.setup-step,
+.setup-classes strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.setup-brand {
+  font-size: 21px;
+  font-weight: 650;
+  letter-spacing: -0.04em;
+}
+.setup-home small {
+  font-size: 15px;
+}
+.setup-home strong {
+  font-size: 34px;
+  letter-spacing: -0.04em;
+}
+.setup-panel form {
+  margin: auto 0;
+  padding: clamp(26px, 4vw, 56px);
+  min-width: 0;
+}
+.setup-step {
+  color: var(--primary);
+  font-size: 14px;
+  font-weight: 600;
+  gap: 5px;
+}
+.setup-step span {
+  margin-right: 8px;
+}
+.setup-step i {
+  height: 3px;
+  width: 32px;
+  border-radius: 4px;
+  background: currentColor;
+}
+.setup-step i[data-active="false"] {
+  background: var(--border);
+}
+.setup-panel h1 {
+  font-size: clamp(27px, 3vw, 37px);
+  letter-spacing: -0.045em;
+  line-height: 1.15;
+  font-weight: 650;
+  margin: 14px 0 10px;
+}
+.setup-panel p {
+  color: var(--muted-foreground);
+  font-size: 16px;
+  margin-bottom: 26px;
+  line-height: 1.45;
+}
+.setup-actions button {
+  min-height: 48px;
+}
+.setup-actions button.name-primary {
+  flex: 1;
+}
+.setup-actions button:not(.name-primary) {
+  padding-inline: 0;
+  color: var(--muted-foreground);
+}
+.setup-actions button:not(.name-primary):hover {
+  color: var(--foreground);
+}
+.setup-classes {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.setup-classes label {
+  display: grid;
+  grid-template-columns: 78px 1fr auto;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px 8px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  cursor: pointer;
+}
+.setup-classes label:hover {
+  border-color: var(--input);
+}
+.setup-classes label[data-selected="true"] {
+  border-color: var(--primary);
+  background: #ff914a0c;
+}
+.setup-classes label:focus-within {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+.setup-classes img {
+  height: 76px;
+  width: 100%;
+  object-fit: cover;
+  border-radius: 4px;
+}
+.setup-classes strong {
+  font-size: 17px;
+  font-weight: 650;
+  flex-wrap: wrap;
+  gap: 2px 9px;
+  margin-bottom: 3px;
+}
+.setup-classes small {
+  font-size: 12px;
+  color: var(--chart-4);
+}
+.setup-classes span span {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  line-height: 1.35;
+}
+.setup-classes i {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--input);
+  border-radius: 50%;
+}
+.setup-classes label[data-selected="true"] i {
+  background: var(--primary);
+  color: var(--background);
+  border-color: var(--primary);
+}
+@media (max-width: 900px) {
+  .setup-panel {
+    grid-template-columns: 34% 1fr;
+  }
+}
+@media (max-width: 735px) {
+  .setup {
+    padding: 0;
+    place-items: start center;
+    background: var(--panel);
+  }
+  .setup-panel {
+    display: block;
+    min-height: 0;
+    border: 0;
+    border-radius: 0;
+  }
+  .setup-panel aside {
+    height: clamp(98px, 20dvh, 175px);
+    padding: 18px 22px;
+    background-position: 75% 48%;
+  }
+  .setup-home {
+    display: none;
+  }
+  .setup-panel form {
+    padding: 24px clamp(16px, 5vw, 36px) 32px;
+    max-width: 520px;
+    margin: auto;
+  }
+  .setup-panel p {
+    margin-bottom: 20px;
+    font-size: 15px;
+  }
+  .setup-classes label {
+    grid-template-columns: 58px 1fr auto;
+    gap: 10px;
+    padding: 9px;
+  }
+  .setup-classes img {
+    height: 64px;
+  }
+  .setup-classes span span {
+    font-size: 13px;
+  }
+  .setup-classes strong {
+    font-size: 16px;
+  }
+}
+@media (max-height: 700px) and (max-width: 735px) {
+  .setup-panel aside {
+    height: 80px;
+  }
+  .setup-panel form {
+    padding-block: 18px;
+  }
+  .setup-actions {
+    margin-top: 16px;
+  }
+}

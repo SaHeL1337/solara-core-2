@@ -25,3 +25,9 @@ Buildings include every completed level on planets you own. Capturing a develope
 Planets have a separate ranking. Mining, raid loot, launches and Flux earned use the same rules as Overview and do not increase All points.
 
 Scores refresh every five minutes. Green arrows show places gained since the last standings before midnight UTC, red arrows show places lost and an equals sign means no change. A dash means no comparable rank yet. Zero scores are unranked. Tied scores share a place, so two commanders in second put the next commander fourth.
+
+## Commander profiles
+
+Select a commander’s name on the map or in Highscores to see their class, planets, coordinates and all nine rankings. Select a coordinate to center the map there. Profiles show which commanders are bots. Other commanders cannot see your resources, garrisons or build orders here.
+
+Open **My profile** in the game menu to rename your commander or a planet. The pencil beside the planet name on Overview works too. Use 2–16 letters (A–Z) or digits (0–9) without spaces. Commander names must be unique regardless of capitalization. Renaming keeps your class, planets, scores and profile link.

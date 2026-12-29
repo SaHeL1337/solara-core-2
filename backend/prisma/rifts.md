@@ -1,6 +1,6 @@
 # Regional wormholes
 
-For an existing galaxy still on the legacy conquest schema, back up PostgreSQL and stop the API and worker before applying `rifts.sql` once with `psql -v ON_ERROR_STOP=1`. The migration rolls back if a legacy wormhole still has an active conquest, inbound fleet or stationed fleet. Let those missions finish before retrying. It preserves the old objects as closed markers and starts a seven-day shield for existing commanders. Fresh installations using the current Prisma schema already have these columns and tables.
+For an existing galaxy still on the legacy conquest schema, back up PostgreSQL and stop the API and worker before applying `rifts.sql` once with `psql -v ON_ERROR_STOP=1`. The migration rolls back if a legacy wormhole still has an active conquest, inbound fleet or stationed fleet. Let those missions finish before retrying. It preserves the old objects as closed markers and sets the start time for existing commanders’ shared 48-hour attack protection. Fresh installations using the current Prisma schema already have these columns and tables.
 
 Run the API and worker with the same generated Prisma client. The first spawn check runs on the first worker tick and repeats every five minutes. New sectors should keep `wormholesPerPlayer` at zero. The worker places rifts near settled planets and reserves the region for 48 hours after closure or expiry.
 

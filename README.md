@@ -46,13 +46,17 @@ CLERK_SECRET_KEY=your_secret_key_here
 VITE_CLERK_PUBLISHABLE_KEY=your_publishable_key_here
 ```
 
-The API also reads `backend/.env` for the Clerk webhook secret. Keep both files private. The worker receives only its database and simulation settings.
+The API also reads `backend/.env` for the Clerk webhook secret. Keep both files private. The game and commander workers receive only their database and simulation settings.
 
 ### 2. Deploy with Docker Compose
 
 The HTTPS proxy expects certificates for the configured domain in `data/certbot/conf`. On a configured server, start the stack from the repository root.
 
 ```bash
+docker compose up -d --wait db
+docker compose --profile tools build tools
+# On an empty rivals_data volume only
+docker compose --profile tools run --rm --no-deps tools ./node_modules/.bin/prisma db push
 docker compose up -d --build
 ```
 
@@ -68,20 +72,26 @@ curl -fsS -o /dev/null https://solara-core.de/
 curl -fsS https://solara-core.de/api/health
 ```
 
-The backend and worker run compiled JavaScript. After changing game logic, rebuild both services. The worker and PostgreSQL use an internal Docker network. The production images omit the TypeScript compiler and Prisma CLI.
+The API, game worker and bot worker run compiled JavaScript. Rebuild all three after changing game logic. Both workers and PostgreSQL use an internal Docker network. The production images omit the TypeScript compiler and Prisma CLI.
 
 ```bash
-docker compose up -d --build --no-deps --wait backend worker
+docker compose up -d --build --no-deps --wait backend worker bots
 ```
 
 For schema work, use the separate maintenance image. Read [the database workflow](.agents/workflows/update-database.md) before applying changes. See [server operations](ops/README.md) for the firewall rules, backups, alerts and image updates.
+
+### Autonomous commanders
+
+The current Compose configuration uses the new `rivals_data` game volume. Clerk identities and the admin allowlist are external to this world. The old `postgres_data` volume stays offline. Do not copy its test colonies or activate the legacy seed and market jobs. A restart of this stack keeps all progress.
+
+After the first human completes setup, the bot worker registers the [initial roster](backend/src/modules/bots/rules.ts) once using normal home allocation. First visits start within about five minutes. Open **Admin → Bot commanders** to inspect visits, tune or pause an activity, rescore recorded choices, and review or revert changes. The wiki explains the grace period. See the [implementation notes](backend/src/modules/bots/README.md) for controller boundaries and retained history.
 
 ### 3. Local development
 
 On a development machine, set `VITE_CLERK_PUBLISHABLE_KEY` in `frontend/.env.local` or export it in your shell. Keep the secret key on the backend. Run the following from the repository root with Node.js 22 installed.
 
 ```bash
-docker compose up -d db backend worker
+docker compose up -d db backend worker bots
 cd frontend
 npm ci
 npm run dev

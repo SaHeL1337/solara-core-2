@@ -5,6 +5,7 @@ import game from "../../config/game.json";
 import { gameConfig, rules } from "../../config/balance";
 import { prisma } from "../../lib/prisma";
 import * as sector from "../map/sector.service";
+import { asteroidSlots } from "../map/map.generator";
 import { completePlayerSetup, createUser, playerState } from "../users/users.service";
 import { resetPlayer } from "./reset";
 
@@ -197,7 +198,7 @@ it("gates resets, preserves the login and returns a progressed admin to the actu
     await prisma.asteroid.count({
       where: { object: { systemId: fresh.spaceObject.systemId }, depletedAt: null },
     }),
-  ).toBe(gameConfig.asteroidsPerPlayer);
+  ).toBe(asteroidSlots({ x: fresh.spaceObject.x - 6, y: fresh.spaceObject.y }, 1));
   expect(
     await Promise.all([
       prisma.fleetMovement.count(),
@@ -218,7 +219,7 @@ it("gates resets, preserves the login and returns a progressed admin to the actu
     ]),
   ).toEqual(Array(15).fill(0));
   const setup = Date.now();
-  await completePlayerSetup(userId, "Second run", "Commander");
+  await completePlayerSetup(userId, "SecondRun", "Commander");
   expect(Date.parse(await stamp())).toBeGreaterThanOrEqual(setup);
   const started = await stamp();
   const results = await Promise.allSettled([

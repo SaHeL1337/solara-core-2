@@ -4,6 +4,8 @@ Each planet constructs one building at a time. With no waiting slots, finish the
 
 ## Queued levels
 
+The counter includes the active builder. **Queue 1/2** means one upgrade is running and there is room for one more. Choose **Extend queue** to open the next research project.
+
 [Construction Queue I, II and III](research.md#construction-queues) each add one waiting slot on every planet.
 
 Costs come from the selected planet and any required Flux comes from your shared balance. A queued upgrade reserves its cost immediately. Its new production, capacity or unlock takes effect on completion. Switching planets leaves the queue running.
@@ -40,4 +42,4 @@ Mines and collectors raise hourly income. Storage raises the [cap for each mater
 
 Planetary Defense fires automatically every five minutes during a [conquest](conquest.md#defending) and adds automatic defense against [wormhole raids](wormholes.md#raids).
 
-Basic Production research unlocks the Shield Generator. The turquoise lights on its base show the completed generator level out of 25. The generator currently has no combat effect and does not extend wormhole raid protection.
+Basic Production research unlocks the Shield Generator. The turquoise lights on its base show the completed generator level out of 25. The generator currently has no combat effect and does not extend attack protection.

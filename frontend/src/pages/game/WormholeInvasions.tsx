@@ -11,15 +11,13 @@ import { MissionDialog } from "./MissionDialog";
 import { RaidWarning, useRifts, remaining, type Rift, type Profile } from "./RiftStatus";
 
 export default function WormholeInvasions() {
-  const { state, now, failed, reload } = useRifts();
+  const { state, now, failed, reload, shield } = useRifts();
   const { selectedPlanet } = useGame();
   const [params] = useSearchParams();
   const focus = params.get("event");
   const [filter, setFilter] = useState("All");
   const [sort, setSort] = useState("distance");
   const [joining, setJoining] = useState<string>();
-  const shield =
-    state?.protectedUntil && Date.parse(state.protectedUntil) > now ? state.protectedUntil : null;
   const events = state?.data ?? [];
   const mission = events.find((w) => w.id === joining);
   const danger = (w: Rift) => !shield && w.colonies.length > 0;
@@ -44,7 +42,7 @@ export default function WormholeInvasions() {
         </h1>
         {shield && (
           <span className="rift-shield">
-            <ShieldCheck /> Wormhole raid protection · {remaining(shield, now)}
+            <ShieldCheck /> Attack protection · {remaining(shield, now)}
           </span>
         )}
       </header>
@@ -67,8 +65,9 @@ export default function WormholeInvasions() {
           safe.
         </p>
         <p>
-          For your first seven days, wormholes cannot raid your planets, even if you join an operation.
-          Other players can still attack and conquer them.
+          New commanders get 48 hours of protection from wormhole raids, players and bots.
+          Joining a rift operation keeps it. Launching an attack, conquest or offensive reinforcement
+          against another commander ends it.
         </p>
       </details>
       {failed && (

@@ -1,4 +1,5 @@
 import {settleMarket} from "./modules/market/settlement";
+import {botsEnabled} from "./modules/bots/universe";
 import {maintainNpcOffers} from "./modules/npcs/market";
 import { settleFreight } from "./modules/freight/freight";
 import { balanceDue } from "./modules/freight/balance";
@@ -37,7 +38,7 @@ async function startWorker() {
       }
       try {
         await settleMarket();
-        if (Date.now() >= nextMarketCheck) {
+        if (!botsEnabled() && Date.now() >= nextMarketCheck) {
           nextMarketCheck = Date.now()+600000;
           await maintainNpcOffers();
         }

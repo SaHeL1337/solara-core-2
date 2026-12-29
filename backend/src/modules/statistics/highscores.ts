@@ -135,6 +135,7 @@ export function isCategory(value: unknown): value is Category {
 }
 export const pageSize = 25;
 type Standing = Record<Category, number> & {
+  key: string;
   name: string;
   mine: boolean;
   rank: number | null;
@@ -167,7 +168,7 @@ export async function getHighscores(
         CASE WHEN ${score} > 0 THEN rank() OVER (PARTITION BY day ORDER BY ${score} DESC) END AS place
       FROM "Highscore" h CROSS JOIN latest WHERE day >= d - 1
     ), standings AS (
-      SELECT s.*, coalesce(nullif(btrim(u."displayName"), ''), 'Commander') AS name,
+      SELECT s.*, u."isNpc" AS npc, coalesce(nullif(btrim(u."displayName"), ''), 'Commander') AS name,
         s."userId"=${userId} AS mine, y.place AS previous,
         min(s.value) OVER (ORDER BY s.value DESC GROUPS BETWEEN 1 PRECEDING AND 1 PRECEDING) - s.value + 1 AS gap
       FROM scored s JOIN latest ON s.day=latest.d
@@ -175,7 +176,8 @@ export async function getHighscores(
       LEFT JOIN scored y ON y."userId"=s."userId" AND y.day=s.day-1
     ), entries AS (
       SELECT "updatedAt", mine, value, name, "userId",
-        jsonb_build_object('name',name,'mine',mine,'rank',place,'previousRank',previous,'gap',gap,
+        jsonb_build_object('key',left(encode(sha256(convert_to("userId",'UTF8')), 'hex'),32),
+          'name',name,'npc',npc,'mine',mine,'rank',place,'previousRank',previous,'gap',gap,
           'all',total,'buildings',buildings,'units',units,'research',research,'planets',planets,
           'mining',mining,'raids',raids,'launches',launches,'flux',flux) AS entry
       FROM standings
@@ -197,4 +199,32 @@ export async function getHighscores(
     FROM paging
   `;
   return { ...board, pageSize, category, refreshMs };
+}
+
+// One pass over both snapshots. Rank before filtering so ties and unranked
+// categories follow the leaderboard even for a brand new commander.
+export async function profileScores(id: string) {
+  const values = Prisma.join(
+    Object.entries(columns).map(([key, score]) => Prisma.sql`(${key}::text, ${score})`),
+  );
+  return prisma.$queryRaw<{
+    category: Category;
+    score: number;
+    rank: number | null;
+    previousRank: number | null;
+    updatedAt: Date;
+  }[]>`
+    WITH latest AS (SELECT max(day) d FROM "Highscore"),
+    ranked AS (
+      SELECT day, "userId", "updatedAt", category, score,
+        CASE WHEN score > 0 THEN rank() OVER (PARTITION BY day, category ORDER BY score DESC) END AS place
+      FROM "Highscore" CROSS JOIN latest
+      CROSS JOIN LATERAL (VALUES ${values}) v(category,score)
+      WHERE day >= d - 1
+    )
+    SELECT t.category, t.score::float8 AS score, t.place::int AS rank, y.place::int AS "previousRank", t."updatedAt"
+    FROM ranked t JOIN latest ON t.day=latest.d
+    LEFT JOIN ranked y ON y.day=t.day-1 AND y."userId"=t."userId" AND y.category=t.category
+    WHERE t."userId"=${id}
+  `;
 }

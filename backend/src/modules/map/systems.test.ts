@@ -64,7 +64,7 @@ describe("solar systems", () => {
       owned: true,
       inhabited: 1,
       planets: 6,
-      asteroids: 1,
+      asteroids: 2,
     });
     const result = await request(app).get(url);
     expect(result.body.data.find((o: any) => o.id === planet.id).system.id).toBe(star.id);

@@ -206,7 +206,16 @@ export async function settle(
     }
     await tx.spaceObject.update({ where: { id }, data: depleted ? empty() : stock });
   }
+  // Measure competition on this particular field, before respawn can remove it.
+  // Late debris recovery is not extraction. A rival that filled its holds before
+  // launch does not count even when the worker settles both trips in one tick.
+  const extracted = rigs.filter(r=>!r.recovery && total(r.load)>total(loadOre(r.resources)));
   for (const r of rigs) {
+    const contested = !r.miningContested && extracted.some(other =>
+      other.userId!==r.userId &&
+      +other.arrivalTime < +r.arrivalTime + r.cargoLimit * minute / r.miningRate &&
+      +other.arrivalTime + total(other.load) * minute / other.miningRate > +r.startTime
+    );
     const stored = loadOre(r.resources);
     for (const k of materials) {
       if (r.load[k] === stored[k]) continue;
@@ -223,11 +232,12 @@ export async function settle(
       ? +at >= +r.arrivalTime + recoveryMs
       : !!depleted || total(r.load) >= r.cargoLimit || selected?.id === r.id;
     const status = !arrived ? "EN_ROUTE" : done ? "RETURNING" : "OPERATING";
-    if (status !== r.status || r.recovery !== r.originalRecovery) {
+    if (contested || status !== r.status || r.recovery !== r.originalRecovery) {
       await tx.fleetMovement.update({
         where: { id: r.id },
         data: {
           status,
+          miningContested: contested || r.miningContested,
           recovery: r.recovery,
           miningRate: r.miningRate,
           cargoLimit: r.cargoLimit,
@@ -321,7 +331,7 @@ export async function deliver(
     where: { id: fleet.userId },
     data: { discoveryProgress: points, flux: { increment: flux } },
   });
-  await tx.fleetMovement.update({ where: { id: fleet.id }, data: { minedFlux: flux } });
+  await tx.fleetMovement.update({ where: { id: fleet.id }, data: { minedFlux: flux, deliveredOre: total(addition) } });
   await tx.message.create({
     data: {
       recipientId: fleet.userId,

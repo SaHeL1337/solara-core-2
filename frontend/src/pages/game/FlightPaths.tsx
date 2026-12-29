@@ -1,3 +1,4 @@
+import { flightLeg } from "@/lib/flightLeg";
 import { useEffect, useState } from "react";
 import { CircleMarker, Polyline } from "react-leaflet";
 
@@ -27,14 +28,9 @@ export type Movement = {
 function route(m: Movement, now: number) {
   const a = m.origin;
   const b = m.target ?? (m.targetX != null && m.targetY != null ? { x: m.targetX, y: m.targetY } : null);
-  if (!a || !b || m.status === "HOLDING" || m.status === "OPERATING") return null;
-  const returning = m.status === "RETURNING";
-  const start = Date.parse(returning ? (m.departedAt ?? m.arrivalTime) : m.startTime);
-  const end = returning
-    ? Date.parse(m.returnArrivalTime ?? "")
-    : Date.parse(m.arrivalTime) - (m.scanSeconds ?? 0) * 1000;
-  if (!(end > start)) return null;
-  const progress = Math.max(0, Math.min(1, (now - start) / (end - start)));
+  const leg = flightLeg(m, now);
+  if (!a || !b || !leg) return null;
+  const { returning, progress } = leg;
   return (
     <FlightPath
       key={m.id}

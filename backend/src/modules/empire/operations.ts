@@ -1,5 +1,6 @@
+import { checkProtection } from "../users/protection";
+import { command, type CommandTx } from "../../lib/command";
 import { randomUUID } from "node:crypto";
-import { prisma } from "../../lib/prisma";
 import { spec } from "../rifts/rules";
 import { lockHoldings, type Counts } from "./holdings";
 
@@ -25,7 +26,7 @@ export function flight(
 
 // One explicit manifest, atomic launch. Independent fleets retain normal combat,
 // casualties and housing at their home planets. Sync slows faster wings.
-export async function launch(userId: string, input: Campaign) {
+export async function launch(userId: string, input: Campaign, outer?: CommandTx) {
   const { targetId, mission, waves, sync, expectedSiege, owner } = input;
   if (
     typeof targetId !== "string" ||
@@ -35,9 +36,13 @@ export async function launch(userId: string, input: Campaign) {
   )
     throw new Error("Choose a military mission and origins.");
   const ids = waves.map((w) => w.originId);
-  if (new Set(ids).size !== ids.length || ids.some((id) => typeof id !== "string" || id === targetId))
+  if (
+    new Set(ids).size !== ids.length ||
+    ids.some((id) => typeof id !== "string" || id === targetId)
+  )
     throw new Error("Choose distinct launch planets.");
-  return prisma.$transaction(
+  return command(
+    outer,
     async (tx) => {
       await lockHoldings(tx, userId, ids);
       const target = await tx.spaceObject.findUniqueOrThrow({
@@ -45,7 +50,11 @@ export async function launch(userId: string, input: Campaign) {
         include: { planet: true, conquest: { where: { isActive: true } } },
       });
       const siege = target.conquest;
-      if (!target.planet || target.planet.ownerId !== owner || (siege?.id ?? null) !== expectedSiege)
+      if (
+        !target.planet ||
+        target.planet.ownerId !== owner ||
+        (siege?.id ?? null) !== expectedSiege
+      )
         throw new Error("Target changed. Review the mission.");
       if (mission === "SUPPORT") {
         if (!siege && owner !== userId) throw new Error("Only your own planets can be guarded.");
@@ -57,6 +66,7 @@ export async function launch(userId: string, input: Campaign) {
           throw new Error("You are fighting for the attacker.");
       } else if (owner === userId || !!siege !== (mission === "HOLD"))
         throw new Error("Choose the correct side of the battle.");
+      await checkProtection(tx, userId, targetId, owner, mission);
       if (sync && !(await tx.researchedNode.count({ where: { userId, nodeId: "LOGISTICS" } })))
         throw new Error("Research Advanced Logistics first.");
       const origins = await tx.planet.findMany({
@@ -67,7 +77,8 @@ export async function launch(userId: string, input: Campaign) {
       const units: { origin: string; type: string; count: number; fleetMovementId: string }[] = [];
       const flights = waves.map((w) => {
         const id = randomUUID();
-        if (!w.ships || !Object.keys(w.ships).length) throw new Error("Choose ships for each fleet.");
+        if (!w.ships || !Object.keys(w.ships).length)
+          throw new Error("Choose ships for each fleet.");
         for (const [type, count] of Object.entries(w.ships)) {
           if (!(spec(type)?.offense > 0) || !Number.isSafeInteger(count) || count <= 0)
             throw new Error("Choose positive warship counts.");

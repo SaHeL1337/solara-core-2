@@ -1,3 +1,4 @@
+import { manage } from "./manage";
 import { Router, Request } from "express";
 import { requireAuth } from "../../middleware/auth";
 import { prisma } from "../../lib/prisma";
@@ -5,7 +6,7 @@ import { getTemplates } from "../templates/templates.service";
 import { materials } from "../mining/rules";
 import { spec } from "../rifts/rules";
 import { licenses, buyLicense } from "./licenses";
-import { holdings, lockHoldings } from "./holdings";
+import { holdings } from "./holdings";
 import { assignment, constructionStatus, order } from "./orders";
 import { launch, flight } from "./operations";
 import { ships as shipTypes, trading, buildings as structures } from "../../config/balance";
@@ -195,60 +196,5 @@ route("post", "/quote", async (id, { body: b }) => {
   };
 });
 route("post", "/exchange", (id, r) => exchangeFlux(id, r.body.orders));
-route("post", "/manage", async (id, { body: b }) => {
-  const ids = selection(b.ids);
-  return prisma.$transaction(
-    async (tx) => {
-      await lockHoldings(tx, id, ids);
-      const where = { ownerId: id, id: { in: ids } };
-      if (b.kind === "tag" || b.kind === "untag") {
-        if (typeof b.tag !== "string" || !(await tx.tag.count({ where: { userId: id, id: b.tag } })))
-          throw new Error("Choose a tag.");
-        if (b.kind === "tag")
-          await tx.$executeRaw`INSERT INTO "_PlanetTags" ("A","B") SELECT unnest(${ids}::text[]),${b.tag} ON CONFLICT DO NOTHING`;
-        else
-          await tx.$executeRaw`DELETE FROM "_PlanetTags" WHERE "A"=ANY(${ids}::text[]) AND "B"=${b.tag}`;
-      } else if (b.kind === "assign") {
-        if (b.plan !== null && !(await getTemplates(id, tx)).some((t) => t.id === b.plan))
-          throw new Error("Choose a template.");
-        await tx.planet.updateMany({
-          where,
-          data: { planId: b.plan, autoBuild: false, autoShips: false, nextAutomation: null },
-        });
-      } else if (b.kind === "automation") {
-        const { rows, owner } = await holdings(id, tx, ids);
-        const tech = new Set(owner.researchedNodes.map((n) => n.nodeId));
-        const autoBuild = b.build === true,
-          autoShips = b.ships === true;
-        if ((autoBuild && !tech.has("AUTO_BUILD")) || (autoShips && !tech.has("AUTO_SHIPS")))
-          throw new Error("Complete the required research first.");
-        if ((autoBuild || autoShips) && ids.length > 1 && !tech.has("REGIONAL"))
-          throw new Error("Research Regional Management for group automation.");
-        const plans = await getTemplates(id, tx);
-        // Pin the chosen plan. Retagging must never start a different spending policy.
-        const groups = new Map<string, string[]>();
-        for (const p of rows) {
-          const plan = assignment(p, plans);
-          if ((autoBuild || autoShips) && !plan)
-            throw new Error("Assign one template to " + p.name + " first.");
-          const key = autoBuild || autoShips ? plan!.id : "";
-          if (!groups.has(key)) groups.set(key, []);
-          groups.get(key)!.push(p.id);
-        }
-        for (const [planId, group] of groups)
-          await tx.planet.updateMany({
-            where: { ownerId: id, id: { in: group } },
-            data: {
-              autoBuild,
-              autoShips,
-              ...(planId ? { planId } : {}),
-              nextAutomation: planId ? new Date() : null,
-            },
-          });
-      } else throw new Error("Unknown action.");
-      return { count: ids.length };
-    },
-    { timeout: 20000 },
-  );
-});
+route("post", "/manage", (id, {body})=>manage(id,selection(body.ids),body));
 export default router;

@@ -1,3 +1,4 @@
+import { asteroidSlots } from "../map/map.generator";
 import { loseMarket } from "../market/settlement";
 import { gameConfig, mines, rules } from "../../config/balance";
 import type { Prisma } from "../../generated/prisma";
@@ -42,7 +43,7 @@ async function starterSite(tx: Tx, userId: string, ids: string[]) {
     select: { id: true, x: true, y: true },
     orderBy: { id: "asc" },
   });
-  if (fields.length !== gameConfig.asteroidsPerPlayer) return;
+  if (fields.length !== asteroidSlots(system.star, 1)) return;
   for (const field of fields) await lockField(tx, field.id);
   const objects = [home.id, ...fields.map((f) => f.id)];
   if (

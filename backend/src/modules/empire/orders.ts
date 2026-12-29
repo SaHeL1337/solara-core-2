@@ -1,3 +1,4 @@
+import { command, type CommandTx } from "../../lib/command";
 import { isBasicOutpost, outpostPrerequisite } from "../templates/basicOutpost";
 import { Prisma } from "../../generated/prisma";
 import { prisma } from "../../lib/prisma";
@@ -55,7 +56,8 @@ function shortfall(p: World, cost: Price, n: number) {
 function buildingOrder(p: World, type: string, tech: Set<string>, auto: boolean) {
   const current = p.buildings[type] || 0;
   const level = current + 1 + p.construction.filter((b) => b.type === type).length;
-  const government = (p.buildings.GOVERNMENT_BUILDING ?? 0) +
+  const government =
+    (p.buildings.GOVERNMENT_BUILDING ?? 0) +
     p.construction.filter((b) => b.type === "GOVERNMENT_BUILDING").length;
   const config = constructionQuote(type, current, level, government);
   let reason: string | undefined;
@@ -103,8 +105,10 @@ export async function order(
   action: Action,
   preview = false,
   expected?: Record<string, { queued: string[]; ships: Record<string, number> }>,
+  outer?: CommandTx,
 ) {
-  return prisma.$transaction(
+  return command(
+    outer,
     async (tx) => {
       if (!preview) await lockHoldings(tx, userId, ids);
       const now = new Date();

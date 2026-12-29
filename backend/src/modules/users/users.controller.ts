@@ -1,3 +1,6 @@
+import { prisma } from "../../lib/prisma";
+import { availableName, NameError, rename as saveName, validName } from "./names";
+import { commanderProfile } from "./profile";
 import { Request, Response } from "express";
 import { Webhook } from "svix";
 import * as usersService from "./users.service";
@@ -91,7 +94,52 @@ export const completeSetup = async (req: Request, res: Response) => {
     const result = await usersService.completePlayerSetup(userId, displayName, playerClass);
     res.status(200).json(result);
   } catch (error: any) {
-    console.error("[Users] Setup failed:", error);
-    res.status(400).json({ error: error.message });
+    userError(res, error);
   }
 };
+
+function userError(res: Response, error: unknown) {
+  if (error instanceof NameError) {
+    res.status(400).json({ error: error.message });
+    return;
+  }
+  console.error("[Users] Account operation failed", error);
+  res.status(500).json({ error: "Could not update your account. Try again." });
+}
+
+export async function checkName(req: Request, res: Response) {
+  try {
+    const { name } = req.query;
+    validName(name);
+    res.json({
+      available: await availableName(prisma, (req as AuthenticatedRequest).auth.userId, name),
+    });
+  } catch (error) {
+    userError(res, error);
+  }
+}
+
+export async function rename(req: Request, res: Response) {
+  try {
+    await saveName((req as AuthenticatedRequest).auth.userId, req.body?.name, req.body?.planetId);
+    res.json({ success: true });
+  } catch (error) {
+    userError(res, error);
+  }
+}
+
+export async function profile(req: Request, res: Response) {
+  try {
+    const data = await commanderProfile(
+      (req as AuthenticatedRequest).auth.userId,
+      req.params.key as string | undefined,
+    );
+    if (!data) {
+      res.status(404).json({ error: "Commander unavailable." });
+      return;
+    }
+    res.json(data);
+  } catch (error) {
+    userError(res, error);
+  }
+}

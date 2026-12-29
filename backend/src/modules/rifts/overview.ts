@@ -1,10 +1,10 @@
+import { protectionUntil } from "../users/protection";
 import { prisma } from "../../lib/prisma";
 import {
   distance,
   eligible,
   finishTime,
   life,
-  shield,
   stageLength,
   strength,
   tiers,
@@ -14,11 +14,10 @@ import {
 const position = { id: true, x: true, y: true, name: true };
 export async function overview(userId: string, planetId?: string) {
   const now = new Date();
-  const [user, origin, holes, history, defenses] = await Promise.all([
+  const [user, origin, holes, history, defenses, protectedUntil] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
       select: {
-        riftJoinedAt: true,
         planets: {
           select: {
             spaceObject: { select: position },
@@ -38,6 +37,7 @@ export async function overview(userId: string, planetId?: string) {
       select: { reward: true, tier: true, solo: true, work: true },
     }),
     prisma.riftRaid.count({ where: { ownerId: userId, result: "REPELLED" } }),
+    protectionUntil(userId, prisma, now),
   ]);
   const ids = holes.map((w) => w.id);
   const [entries, fleets, raids] = await Promise.all([
@@ -62,7 +62,6 @@ export async function overview(userId: string, planetId?: string) {
     where: { id: { in: raids.map((r) => r.targetId) } },
     select: position,
   });
-  const protectedUntil = user ? new Date(+user.riftJoinedAt + shield) : null;
   const data = holes
     .map((w) => {
       const level = w.threatLevel;

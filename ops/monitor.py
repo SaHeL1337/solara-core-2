@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path("/root/solara-core")
 STATE = Path("/var/lib/solara-monitor")
-SERVICES = ("frontend", "nginx", "backend", "worker", "db", "certbot", "pgadmin")
+SERVICES = ("frontend", "nginx", "backend", "worker", "bots", "db", "certbot", "pgadmin")
 
 
 def run(*args, timeout=8):

@@ -1,3 +1,4 @@
+import botRoutes from "../bots/admin";
 import balanceRoutes from "../balance/routes";
 import { Router } from "express";
 import * as adminController from "./admin.controller";
@@ -6,6 +7,7 @@ import { requireAdmin } from "../../middleware/admin";
 
 const router = Router();
 
+router.use("/bots", requireAuth, requireAdmin, botRoutes);
 router.use("/balance", requireAuth, requireAdmin, balanceRoutes);
 router.get("/users", requireAuth, requireAdmin, adminController.listUsers);
 router.post("/users/:userId/reset", requireAuth, requireAdmin, adminController.resetUser);

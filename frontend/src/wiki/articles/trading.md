@@ -18,7 +18,7 @@ Trading calculates each planet separately. A multi-planet exchange adds the proc
 
 ## Market
 
-Open **Trading → Market** on the planet you want to trade from. Both planets need a Trading Hub. The list includes NPC offers and player offers. Filter by what you want to **receive**, what you can **give**, and how long you can wait. The clock shows delivery time. The truck shows time until your cargo space returns.
+Open **Trading → Market** on the planet you want to trade from. Both planets need a Trading Hub. Offers come from real inventories, including those of [bot commanders](map.md). Filter by what you want to **receive**, what you can **give**, and how long you can wait. The clock shows delivery time. The truck shows time until your cargo space returns.
 
 **Give** accepts the whole offer immediately. If you give 900 silicate for 1,000 titanium, both convoys leave together. The slower convoy sets the delivery time. Both sides receive their goods together, then each convoy returns at its own speed. Accepted trades cannot be recalled.
 

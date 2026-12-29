@@ -1,3 +1,4 @@
+import { Rename } from "../Names";
 import { useState, useMemo, memo, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -383,7 +384,10 @@ export default function Colony(props: Props) {
         <span aria-live="polite">
           {caption(compact ? actual : type)} {compact || type === actual ? "world" : "preview"}
         </span>
-        <h1 title={planet.name}>{planet.name}</h1>
+        <div className="planet-heading">
+          <h1 title={planet.name}>{planet.name}</h1>
+          <Rename name={planet.name} planetId={planet.id} />
+        </div>
         <Link to={"/map?x=" + planet.x + "&y=" + planet.y}>
           <Crosshair size={15} /> [{planet.x}, {planet.y}] View map
         </Link>

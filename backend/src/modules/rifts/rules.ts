@@ -4,8 +4,7 @@ export const minute = 60000,
   hour = 60 * minute,
   stageLength = rules.riftStageHours * hour,
   life = rules.riftLifeHours * hour,
-  peace = rules.riftPeaceHours * hour,
-  shield = rules.riftProtectionHours * hour;
+  peace = rules.riftPeaceHours * hour;
 export const tiers = rules.riftTiers;
 export const stage = (opened: number, at: number) =>
   Math.min(5, Math.max(1, 1 + Math.floor((at - opened) / stageLength)));
@@ -14,7 +13,6 @@ export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 export const spec = (type: string) => ships[type as keyof typeof ships];
 export const strength = (fleet: { type: string; count: number }[]) =>
   fleet.reduce((n, s) => n + Math.max(0, s.count) * (spec(s.type)?.offense ?? 0), 0);
-export const shielded = (joined: Date, now: Date) => joined.getTime() + shield > now.getTime();
 // Ten minutes at full strength leaves time for allies to arrive.
 export const rate = (power: number, tier: number) => Math.min(0.1, power / tiers[tier - 1].cost);
 export function finishTime(opened: number, now: number, progress: number, power: number) {

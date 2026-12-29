@@ -73,6 +73,7 @@ export interface UserState {
   licenses: { total: number; owned: number; reserved: number; free: number; next: number };
   researchedNodes: { nodeId: string }[];
   isSetupComplete: boolean;
+  graceUntil?: string | null;
   isDefeated: boolean;
   displayName: string | null;
   playerClass: string | null;

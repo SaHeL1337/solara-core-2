@@ -51,9 +51,12 @@ const source = {
   rules: { ...v6Source.rules, independentQueue: 0 },
 };
 type Technology = (typeof sourceTech)[keyof typeof sourceTech] | (typeof queueTech)[string];
-export type Rules = Omit<typeof source, "tech"> & {
+export type Rules = Omit<typeof source, "tech" | "rules"> & {
   tech: Record<string, Technology>;
-  rules: typeof source.rules & { governmentPercent: number };
+  rules: Omit<typeof source.rules, "riftProtectionHours"> & {
+    attackProtectionHours: number;
+    governmentPercent: number;
+  };
 };
 export type Values = Record<string, number>;
 export type Snapshot = { schema: number; base: string; name: string; values: Values };
@@ -242,10 +245,11 @@ for (const [k, s] of Object.entries(sourceShips))
 add(
   "Asteroid supply",
   "settledFields",
-  "Fields per settled system (one owner)",
+  "Average fields per settled system (one owner)",
   game.asteroidsPerPlayer,
   1,
   6,
+  0.1,
 );
 add(
   "Asteroid supply",
@@ -414,7 +418,12 @@ export function validate(data: unknown): Snapshot {
 export function materialize(input: Snapshot): Rules {
   const v = validate(input).values;
   const copy = structuredClone(source);
-  const r: Rules = { ...copy, rules: { ...copy.rules, governmentPercent: v.governmentPercent } };
+  // The retired rift-only duration remains in the source fingerprint for saved presets.
+  const { riftProtectionHours: _obsolete, ...settings } = copy.rules;
+  const r: Rules = {
+    ...copy,
+    rules: { ...settings, attackProtectionHours: 48, governmentPercent: v.governmentPercent },
+  };
   if (fields.every((f) => v[f.key] === f.value)) return r;
   r.game.asteroidsPerPlayer = v.settledFields;
   for (const key of Object.keys(fieldRules) as (keyof typeof fieldRules)[]) r.rules[key] = v[key];

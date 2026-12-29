@@ -1,3 +1,4 @@
+import { command, type CommandTx } from "../../lib/command";
 import { activeOffers, receipt } from "./receipts";
 import type { MarketOffer } from "../../generated/prisma";
 import { prisma } from "../../lib/prisma";
@@ -85,13 +86,14 @@ export async function postOffer(
   userId: string,
   input: Terms & { planetId: string; requestId: string },
   npc = false,
+  outer?: CommandTx,
 ) {
   const sourceId = identifier(input.planetId),
     requestId = identifier(input.requestId);
   const { give, want, giveAmount, wantAmount, maxSeconds } = input;
   const terms = { give, want, giveAmount, wantAmount, maxSeconds };
   validateTerms(terms);
-  return prisma.$transaction(async (tx) => {
+  return command(outer, async (tx) => {
     await lockHoldings(tx, userId, [sourceId]);
     await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId} FOR UPDATE`;
     const old = await tx.marketOffer.findUnique({
@@ -130,9 +132,9 @@ export async function postOffer(
   });
 }
 
-export async function cancelOffer(userId: string, id: string) {
+export async function cancelOffer(userId: string, id: string, outer?: CommandTx) {
   identifier(id);
-  return prisma.$transaction(async (tx) => {
+  return command(outer, async (tx) => {
     const f = await tx.marketOffer.findFirst({ where: { id, makerId: userId, phase: "OPEN" } });
     if (!f) throw new Error("Offer already closed.");
     await lockHoldings(tx, userId, [f.sourceId]);
@@ -151,10 +153,11 @@ function timing(give: string, want: string, a: Point, b: Point) {
 export async function acceptOffer(
   userId: string,
   input: { planetId: string; id: string; seconds: number },
+  outer?: CommandTx,
 ) {
   const targetId = identifier(input.planetId),
     id = identifier(input.id);
-  return prisma.$transaction(async (tx) => {
+  return command(outer, async (tx) => {
     const f = await tx.marketOffer.findUnique({ where: { id } });
     if (!f || f.phase !== "OPEN") throw new Error("This offer has already closed.");
     if (f.makerId === userId) throw new Error("You cannot accept your own offer.");
@@ -249,8 +252,9 @@ export async function marketState(userId: string, planetId: string) {
           },
         ];
   });
-  const mine = [...active, ...recent.filter((f) => !active.some((a) => a.id === f.id))]
-    .map(f => receipt(f, userId));
+  const mine = [...active, ...recent.filter((f) => !active.some((a) => a.id === f.id))].map((f) =>
+    receipt(f, userId),
+  );
   return {
     now,
     planetId,

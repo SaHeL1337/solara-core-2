@@ -1,6 +1,6 @@
 # 10 · Autonomous commanders
 
-**Design complete for the first playtest. Ready for implementation.** This story covers rule-based bots in an isolated universe. Behaviour settings, population size and protection duration are playtest defaults. The active game rules remain authoritative.
+**First playtest.** The current game starts over in a fresh universe with rule-based commanders. See the [implementation notes](../backend/src/modules/bots/README.md) for the current scope and remaining experiments. Behaviour settings, population size and protection duration are playtest defaults. The active game rules remain authoritative.
 
 **As a commander playing in a quiet universe, I want neighbours I can learn from, compete with and eventually outgrow.** I want to recognise the miner who usually beats me to a belt, sell them isotope, discover they left home exposed, and decide whether the loot is worth losing a good customer. By the time more people join, I should have real experience scouting, fighting and taking planets.
 
@@ -35,21 +35,21 @@ Run the same starting neighbourhood with and without active neighbours in separa
 | Agreed direction | Implementation for the first trial |
 | --- | --- |
 | Rule-based decisions only | Score legal options with explicit rules, personality weights and seeded randomness. Past outcomes update bounded memories using fixed rules. Exclude machine learning, model training and inference from this scope. |
-| Fresh playtest universe with normal registration | Use a separate, empty game database, isolated workers and the same active preset as the human tester. Register humans and bots through the shared game setup. Leave the existing universe intact. Run neither legacy population seeding nor starter market supply here. |
+| Fresh playtest universe with normal registration | Reset the main game onto an empty database with the existing balance preset. Keep authentication, administrator access and a rollback backup. Register humans and bots through the shared game setup. Disable legacy population seeding and starter market supply. |
 | Nearby homes 24–48 ly apart from the first test | Use one shared placement policy for everyone. Start neighbours in different systems. Preserve normal registration, starter inventory and travel times. |
-| Short grace period against bot aggression, followed by full conquest | Apply restraint to bot decisions against every fresh commander, human or bot. Once eligible, even the last planet can fall. No permanent safety net. |
-| Launching a raid forfeits grace against every bot | Commit the loss of protection when a raid on another commander is accepted, even if it later fails. No global announcement. |
+| Shared attack protection for 48 hours, followed by full conquest | Protect every fresh commander from players, bots and wormhole raids. Once eligible, even the last planet can fall. No permanent safety net. |
+| Launching a raid forfeits all attack protection | Commit the loss of protection when a raid on another commander is accepted, even if it later fails. No global announcement. |
 | Disclose bots on commander profiles and in the wiki | Provide a compact public commander profile reachable from names on the map and in rankings. Label autonomous accounts there and explain their rules in the wiki. Remove the special NPC suffix from routine map labels for this population. Use the same public name and planet information for both kinds of commander. Keep explicit classifications in admin tools. |
 
 ### First hours
 
-Try **48 real hours** from successful initial setup. This duration is a tuning proposal. Cover probes, raids, conquest and reinforcing an attack against the protected owner. Apply the same check to every origin in a campaign. Allow trade, shared mining, rift participation and defending against a current siege. Evaluate eligibility at dispatch against the actual owner, including a neutral target that changed hands during planning. Ordinary arrival checks still apply.
+Count **48 real hours** from successful initial setup. Show one countdown on the dashboard for player, bot and wormhole attacks. Cover probes, raids, conquest and reinforcing an attack against the protected owner. Apply the same check to every origin in a campaign. Allow trade, shared mining, rift participation and defending against a current siege. Evaluate eligibility at dispatch against the actual owner, including a neutral target that changed hands during planning. Recheck at arrival, including for probes and wormhole raids.
 
-The restraint can only veto an order. It never gives a bot more information for target selection. Do not expose private registration dates, schedule an attack for the expiry instant, or treat a blocked attempt as a reason to return. A bot can buy from, defend or compete economically with a newcomer. Keep human-versus-human rules unchanged. Explain that this is separate from seven-day wormhole raid protection.
+The restraint can only veto an order. It never gives a bot more information for target selection. Do not expose private registration dates, schedule an attack for the expiry instant, or treat a blocked attempt as a reason to return. A bot can buy from, defend or compete economically with a newcomer.
 
-**Launching a raid against another commander ends the attacker's remaining grace against all bots immediately.** Commit the forfeiture with the first accepted launch, including a multi-origin raid. A failed validation, preview or duplicate request cannot consume it. A defeat, stale target on arrival or return flight cannot restore it. Warn the player before confirming. Other bots receive no alert or target list. Each must discover the aggressor normally.
+**Launching a raid against another commander immediately ends the attacker's protection on every planet.** Commit the forfeiture with the first accepted launch, including a multi-origin raid. A failed validation, preview or duplicate request cannot consume it. A defeat, stale target on arrival or return flight cannot restore it. Warn the player before confirming. Other bots receive no alert or target list. Each must discover the aggressor normally.
 
-For the first test, default to the same forfeiture for starting or reinforcing an offensive siege against another commander. Keep grace for fighting SYSTEM defenders, neutral colonisation, defensive relief, wormholes and scanning. Log probe harassment so we can decide whether aggressive spying needs a consequence too.
+Apply the same forfeiture for starting or reinforcing an offensive siege against another commander. Keep grace for fighting SYSTEM defenders, neutral colonisation, defensive relief, wormholes and scanning. Log probe harassment so we can decide whether aggressive spying needs a consequence too.
 
 ## What success feels like
 
@@ -231,7 +231,7 @@ These safeguards govern choices. Avoid special settlement rules for people who i
 
 ## Implementation boundaries
 
-Keep the controller under [the NPC module](../backend/src/modules/npcs/). Separate the scheduler, player observations, decision modules, action execution and private diagnostics. The planner is a pure function of observed state, personality, remembered facts, time and a reproducible decision seed. It has no database, network, admin access or access to the game's random generator.
+Keep the controller under [the bot module](../backend/src/modules/bots/). Separate the scheduler, player observations, decision modules, action execution and private diagnostics. The planner is a pure function of observed state, personality, remembered facts, time and a reproducible decision seed. It has no database, network, admin access or access to the game's random generator.
 
 ### One small interface for new activities
 
@@ -320,7 +320,7 @@ Use the existing server-side admin permissions. Validate settings and record eve
 
 ## Rollout and acceptance
 
-**Suggested first group.** One human and 12 new bots in the isolated playtest universe. Begin with six casual, five regular and one dedicated commander across several nearby systems. Mix classes and preferences independently. Include several miners with different routines and two regulars with different attitudes to risk. Stagger setup within the opening playtest window. No pre-aged empires. Keep a second reproducible all-bot trial for comparison.
+**Suggested first group.** One human and 12 new bots in the fresh main universe. Begin with six casual, five regular and one dedicated commander across several nearby systems. Mix classes and preferences independently. Include several miners with different routines and two regulars with different attitudes to risk. Stagger setup within the opening playtest window. No pre-aged empires. Keep a second reproducible all-bot trial for comparison.
 
 | Stage | Playable result | Gate before expanding |
 | --- | --- | --- |
@@ -341,7 +341,7 @@ The first version is complete when all five stages work in the isolated universe
 1. **Information leak.** Duplicate a scenario and change a hidden garrison, stockpile, next asteroid roll, private order or human login time. Hold observations and decision seed constant. The same choice must result until new evidence appears. Change one bot's report and verify a second bot learns nothing.
 2. **Different rules.** Submit identical actions from equivalent human and bot states, including invalid class, full housing, queued license, locked technology and exhausted cargo. Compare acceptance, cost, available stock, scheduled time, warnings, reports and points. Repeat with a changed balance preset.
 3. **Impossible reaction.** Launch an attack just after logout. No new manual order or observation until the next visit. Existing planetary defense, stationed ships and legitimate automation still function. Repeat during an outage and at a session boundary.
-4. **Grace bypass.** Attempt each hostile action against a fresh owner at both sides of the cutoff. Check neutral ownership changes, offensive reinforcement, multi-origin attacks and defense. A rejected raid preserves grace. A committed raid removes it against every bot without broadcasting the attacker. Rift protection remains unchanged.
+4. **Grace bypass.** Attempt each hostile action against a fresh owner at both sides of the cutoff. Check neutral ownership changes, offensive reinforcement, multi-origin attacks and defense. A rejected raid preserves grace. A committed raid ends protection against players, bots and wormholes without broadcasting the attacker.
 5. **Duplicated command.** Run two workers, expire a lease, race for one offer and restart between order acceptance and acknowledgement. Exactly one charge, reservation, queue entry or launch per accepted intent. Returned or destroyed ships cannot be dispatched twice.
 6. **Ghost empire.** Capture a bot's last planet while it has a pending order, a listed trade and ships abroad. Verify ordinary settlement, lost fleets, stopped decisions and no resurrection after a restart. Another bot cannot inherit its intel.
 7. **World bias.** Swap which accounts have controllers in an otherwise equivalent region. Regional eligibility, spawn limits, attack risk, scoring and progression must follow game conditions. A bot-only region must still be able to host shared events and suffer raids.

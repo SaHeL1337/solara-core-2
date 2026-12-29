@@ -11,6 +11,7 @@ import { planetProduction } from "../resources/production";
 import {
   delay,
   nearlyEmpty,
+  settledSlots,
   wildSlots,
   deposit,
   discovery,
@@ -129,7 +130,7 @@ function run(
       ready: 0,
       field: undefined as ReturnType<typeof deposit> | undefined,
     }));
-  const sites = slotsForMining(r.game.asteroidsPerPlayer, true);
+  const sites = slotsForMining(settledSlots(layout, r.game.asteroidsPerPlayer), true);
   for (let i = 0; i < 6; i++)
     sites.push(...slotsForMining(wildSlots(layout, r.rules.wildChance), false));
   sites.sort((a, b) => a.distance - b.distance);

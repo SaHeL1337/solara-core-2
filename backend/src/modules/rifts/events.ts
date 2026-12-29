@@ -1,3 +1,6 @@
+import { protectedOwners, protectionUntil } from "../users/protection";
+import { eligibleOwner } from "../bots/universe";
+import { command, type CommandTx } from "../../lib/command";
 import {interruptOffers} from "../market/settlement";
 import {release} from "../conquest/siege";
 import { randomInt } from "node:crypto";
@@ -12,7 +15,6 @@ import {
   minute,
   life,
   peace,
-  shielded,
   spec,
   stage,
   stageLength,
@@ -50,7 +52,7 @@ export async function spawnRifts(now: Date) {
         include: { spaceObject: true },
       });
       const worlds = await tx.planet.findMany({
-        where: { ownerId: { not: "SYSTEM" }, owner: { isSetupComplete: true, isNpc: false } },
+        where: { ownerId: { not: "SYSTEM" }, owner: eligibleOwner() },
         include: { spaceObject: true },
       });
       // One opening per inhabited region. A quiet period follows both closure and natural collapse.
@@ -129,10 +131,10 @@ async function impact(tx: Tx, raid: RiftRaid, name: string, now: Date) {
   await tx.$queryRaw`SELECT id FROM "PlanetShip" WHERE "planetId"=${raid.targetId} ORDER BY id FOR UPDATE`;
   const p = await tx.planet.findUnique({
     where: { id: raid.targetId },
-    include: { owner: true, ships: true, buildings: true, spaceObject: true },
+    include: { ships: true, buildings: true, spaceObject: true },
   });
   let result = "CANCELLED";
-  if (p && p.ownerId === raid.ownerId && !shielded(p.owner.riftJoinedAt, now)) {
+  if (p && p.ownerId === raid.ownerId && !(await protectionUntil(p.ownerId, tx, now))) {
     const defense = p.buildings.find((b) => b.type === "PLANETARY_DEFENSE")?.level ?? 0;
     const military = p.ships.filter((s) => s.count > 0 && spec(s.type)?.offense > 0);
     const power = defensePower(military, defense);
@@ -248,13 +250,12 @@ async function tick(tx: Tx, id: string, now: Date, recall?: string) {
   let nextWaveAt = r.nextWaveAt ?? new Date(opened + 2 * stageLength);
   if (level !== r.threatLevel || (rules.wave && +nextWaveAt <= until)) {
     const worlds = await tx.planet.findMany({
-      where: { ownerId: { not: "SYSTEM" }, owner: { isSetupComplete: true, isNpc: false } },
-      include: { spaceObject: true, owner: true },
+      where: { ownerId: { not: "SYSTEM" }, owner: eligibleOwner() },
+      include: { spaceObject: true },
     });
-    const near = worlds.filter(
-      (p) =>
-        distance(p.spaceObject, r.spaceObject) <= rules.radius && !shielded(p.owner.riftJoinedAt, now),
-    );
+    const nearby = worlds.filter(p => distance(p.spaceObject, r.spaceObject) <= rules.radius);
+    const protectedIds = await protectedOwners(tx, nearby.map(p => p.ownerId), now);
+    const near = nearby.filter(p => !protectedIds.has(p.ownerId));
     if (level !== r.threatLevel)
       for (const owner of new Set(near.map((p) => p.ownerId))) {
         await tell(
@@ -335,6 +336,6 @@ export async function advanceRifts(now = new Date()) {
   }
   if (failures.length) throw failures[0];
 }
-export async function withdraw(id: string, userId: string) {
-  return prisma.$transaction((tx) => tick(tx, id, new Date(), userId), { timeout: 30000 });
+export async function withdraw(id: string, userId: string, outer?: CommandTx) {
+  return command(outer, (tx) => tick(tx, id, new Date(), userId), { timeout: 30000 });
 }

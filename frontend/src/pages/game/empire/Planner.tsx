@@ -1,3 +1,5 @@
+import {confirmHostility} from "../Commander";
+import {useGame} from "@/context/GameContext";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Rocket } from "lucide-react";
@@ -27,6 +29,7 @@ export function Planner(props: Props) {
   );
 }
 function Expedition({ target, mission, label, onSent, close }: Props & { close: () => void }) {
+  const {user,refreshUser}=useGame();
   const view = useSheet(target.id),
     d = view.data;
   const [chosen, setChosen] = useState<Record<string, Wave>>({}),
@@ -82,6 +85,7 @@ function Expedition({ target, mission, label, onSent, close }: Props & { close: 
     setChosen({ ...chosen, [p.id]: { planet: p, ships } });
   }
   async function send() {
+    if (!confirmHostility(user?.graceUntil, mission, target.owner)) return;
     wait(true);
     error("");
     try {
@@ -93,6 +97,7 @@ function Expedition({ target, mission, label, onSent, close }: Props & { close: 
         expectedSiege: target.conquest?.id ?? null,
         waves: waves.map((w) => ({ originId: w.planet.id, ships: w.ships })),
       });
+      void refreshUser();
       toast.success(waves.length + " fleets dispatched");
       close();
       onSent();

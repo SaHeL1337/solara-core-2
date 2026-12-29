@@ -1,7 +1,8 @@
+import { botsEnabled } from "../bots/universe";
 import { losePort } from "../freight/freight";
 import { ResourceService } from "../resources/resourc.service";
 import { spec } from "../rifts/rules";
-import type { Prisma } from "../../generated/prisma";
+import { Prisma } from "../../generated/prisma";
 type Tx = Prisma.TransactionClient;
 export async function release(tx: Tx, origin: string | null, type: string, count: number) {
   const amount = (spec(type)?.cost.population ?? 0) * count;
@@ -111,6 +112,7 @@ export async function closeSiege(tx: Tx, c: any, reason: string, victory = false
       }
     }
     if (p.ownerId !== "SYSTEM" && !(await tx.planet.count({ where: { ownerId: p.ownerId } }))) {
+      if (botsEnabled()) await tx.botPilot.updateMany({where:{id:p.ownerId},data:{due:null,until:null,pending:Prisma.DbNull}});
       await tx.user.update({
         where: { id: p.ownerId },
         data: { isDefeated: true, isSetupComplete: false },

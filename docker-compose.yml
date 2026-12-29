@@ -24,11 +24,12 @@ x-runtime: &runtime
       condition: service_healthy
 
 services:
-  worker:
+  worker: &worker
     <<: *runtime
     command: ["node", "dist/worker.js"]
     environment:
       - WORKER_HEARTBEAT=/tmp/last-tick
+      - SOLARA_BOTS=1
       - DATABASE_URL=postgres://user:password@db:5432/db
     networks: [database]
     healthcheck:
@@ -38,6 +39,12 @@ services:
       start_period: 90s
       retries: 2
 
+  bots:
+    <<: *worker
+    command: ["node", "dist/bot.js"]
+    cpus: 1.0
+    mem_limit: 512m
+
   backend:
     <<: *runtime
     ports:
@@ -45,6 +52,7 @@ services:
     env_file:
       - ./backend/.env
     environment:
+      - SOLARA_BOTS=1
       - DATABASE_URL=postgres://user:password@db:5432/db
       - CLERK_SECRET_KEY=${CLERK_SECRET_KEY}
     networks: [api, database]
@@ -63,6 +71,7 @@ services:
       context: ./backend
       target: tools
     environment:
+      - SOLARA_BOTS=1
       - DATABASE_URL=postgres://user:password@db:5432/db
     networks: [database]
     depends_on:
@@ -99,7 +108,7 @@ services:
       - POSTGRES_PASSWORD=password
       - POSTGRES_DB=db
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - rivals_data:/var/lib/postgresql/data
     restart: unless-stopped
     networks: [database]
     healthcheck:
@@ -153,7 +162,7 @@ services:
       - pgadmin_data:/var/lib/pgadmin
 
 volumes:
-  postgres_data:
+  rivals_data:
   pgadmin_data:
 
 networks:

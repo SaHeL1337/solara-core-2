@@ -1,4 +1,5 @@
 import { fieldFleets, fieldInfo, visibleStock } from "../mining/mining.service";
+import { protectedOwners } from "../users/protection";
 import { prisma } from "../../lib/prisma";
 import { SpaceObjectType } from "../../generated/prisma";
 const commander = { select: { isNpc: true, displayName: true, _count: { select: { planets: true } } } };
@@ -60,7 +61,15 @@ export const getObjectsInBounds = async (
     },
   });
 
-  return spaceObjects;
+  // Give the map and bot planners the same public status, without disclosing expiry.
+  const protectedIds = await protectedOwners(
+    prisma,
+    spaceObjects.flatMap((o) => (o.planet ? [o.planet.ownerId] : [])),
+  );
+  return spaceObjects.map((o) => ({
+    ...o,
+    protected: o.planet ? protectedIds.has(o.planet.ownerId) : undefined,
+  }));
 };
 
 export const getTargetInfo = async (targetX: number, targetY: number, originPlanetId: string) => {

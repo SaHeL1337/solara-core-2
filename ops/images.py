@@ -8,7 +8,7 @@ import subprocess
 DIRECTORY = Path("/var/lib/solara-monitor")
 IMAGES = {
     "node:22-bookworm": [],
-    "node:22-bookworm-slim": ["backend", "worker"],
+    "node:22-bookworm-slim": ["backend", "worker", "bots"],
     "nginx:latest": ["frontend", "nginx"],
     "postgres:15": ["db"],
     "certbot/certbot:latest": ["certbot"],

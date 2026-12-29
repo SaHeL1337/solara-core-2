@@ -119,7 +119,7 @@ async function tick(id: string) {
   await jobService.processConquestTicks();
 }
 async function setup(owner = "b") {
-  await prisma.user.createMany({ data: ["a", "b", "SYSTEM", "friend"].map((id) => ({ id, colonyLicenses: 3 })) });
+  await prisma.user.createMany({ data: ["a", "b", "SYSTEM", "friend"].map((id) => ({ id, colonyLicenses: 3, isSetupComplete: true, riftJoinedAt: new Date(0) })) });
   for (const [id, ownerId] of [
     ["home", "a"],
     ["world", owner],

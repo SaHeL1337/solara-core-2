@@ -1,3 +1,4 @@
+import { protectionUntil } from "../users/protection";
 import {interruptOffers} from "../market/settlement";
 import { storageLimit } from "../resources/storage";
 import { returnEmptyFleets } from "./returns";
@@ -219,6 +220,7 @@ export class JobService {
     const own = p.ownerId === userId;
     if (
       (fleet.targetOwner && fleet.targetOwner !== p.ownerId) ||
+      (missionType !== "SUPPORT" && await protectionUntil(p.ownerId, tx)) ||
       fleet.siegeId !== (c?.id ?? null) ||
       (own && missionType !== "SUPPORT") ||
       (!own && !c && missionType === "SUPPORT") ||

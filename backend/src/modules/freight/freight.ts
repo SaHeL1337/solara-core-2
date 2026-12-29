@@ -1,3 +1,4 @@
+import { command, type CommandTx } from "../../lib/command";
 import { loseMarket } from "../market/settlement";
 import { accountForMarket } from "../market/bookings";
 import { storageLimit } from "../resources/storage";
@@ -179,8 +180,7 @@ export function dispatch(
 
 export async function send(
   userId: string,
-  input: { from: string; to: string; requestId: string; cargo: Ore },
-) {
+  input: { from: string; to: string; requestId: string; cargo: Ore }, outer?: CommandTx) {
   const { from, to, requestId, cargo } = input;
   if (
     ![from, to, requestId].every((v) => typeof v === "string" && v.length && v.length <= 100) ||
@@ -193,7 +193,7 @@ export async function send(
     !total(cargo)
   )
     throw new Error("Choose positive cargo using whole units.");
-  return prisma.$transaction(async (tx) => {
+  return command(outer, async (tx) => {
     const ids = [from, to];
     await lockHoldings(tx, userId, ids);
     const previous = await tx.freight.findUnique({

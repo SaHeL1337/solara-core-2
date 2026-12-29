@@ -1,3 +1,4 @@
+import { command, type CommandTx } from "../../lib/command";
 import { Prisma } from "../../generated/prisma";
 import { prisma } from "../../lib/prisma";
 import { licensePrices } from "../../config/balance";
@@ -7,7 +8,8 @@ export function price(slot: number) {
   for (let i = 1; i < licensePrices.length; i++) {
     const [end, cost] = licensePrices[i];
     const [start, previous] = licensePrices[i - 1];
-    if (slot <= end) return Math.round(previous + ((cost - previous) * (slot - start)) / (end - start));
+    if (slot <= end)
+      return Math.round(previous + ((cost - previous) * (slot - start)) / (end - start));
   }
   const [last, base] = licensePrices[licensePrices.length - 1];
   return Math.round(base * (slot / last) ** 1.5);
@@ -23,11 +25,15 @@ export async function licenses(userId: string, tx: Prisma.TransactionClient = pr
       (SELECT count(*)::int FROM "Conquest" WHERE "initiatorId"=u.id AND "isActive") AS reserved
     FROM "User" u WHERE u.id=${userId}`;
   if (!row) throw new Error("Commander unavailable.");
-  return { ...row, free: Math.max(0, row.total - row.owned - row.reserved), next: price(row.total + 1) };
+  return {
+    ...row,
+    free: Math.max(0, row.total - row.owned - row.reserved),
+    next: price(row.total + 1),
+  };
 }
 
-export async function buyLicense(userId: string, expected: number) {
-  return prisma.$transaction(async (tx) => {
+export async function buyLicense(userId: string, expected: number, outer?: CommandTx) {
+  return command(outer, async (tx) => {
     await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId} FOR UPDATE`;
     const current = await licenses(userId, tx);
     if (expected !== current.total + 1)

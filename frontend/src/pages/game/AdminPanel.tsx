@@ -98,6 +98,7 @@ export default function AdminPanel() {
           </small>
         </div>
         <nav>
+          <Link to="/admin/bots">Bot commanders <ArrowRight /></Link>
           <Link to="/admin/balance">
             Balance Lab <ArrowRight />
           </Link>
@@ -148,7 +149,7 @@ export default function AdminPanel() {
                     <RotateCcw className="text-primary" /> Reset
                   </button>
                 )}
-                <button
+                {!player.isNpc && <button
                   type="button"
                   className="control hover:text-red-400"
                   disabled={busy || loading}
@@ -157,7 +158,7 @@ export default function AdminPanel() {
                   onClick={() => ask({ player, kind: "delete" })}
                 >
                   <Trash2 />
-                </button>
+                </button>}
               </div>
             </div>
           </div>

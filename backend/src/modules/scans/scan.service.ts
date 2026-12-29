@@ -1,3 +1,4 @@
+import { protectionUntil } from "../users/protection";
 import {release} from "../conquest/siege";
 import { Prisma } from "../../generated/prisma";
 import { ResourceService } from "../resources/resourc.service";
@@ -65,7 +66,7 @@ export async function resolveScan(tx: Tx, id: string) {
       })
     : null;
   const probes = fleet.ships.find((s) => s.type === "SCANNER");
-  if (!planet || planet.ownerId === userId || !probes?.count) {
+  if (!planet || planet.ownerId === userId || !probes?.count || await protectionUntil(planet.ownerId, tx)) {
     await send(userId, "Scan cancelled", {
       type: "SCAN_CANCELLED",
       reason: "The target is no longer available for scanning.",

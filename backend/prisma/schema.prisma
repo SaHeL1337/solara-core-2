@@ -238,6 +238,8 @@ model FleetMovement {
   miningGrade Int @default(0)
   discoveryWeight Int @default(1)
   minedFlux Int @default(0)
+  miningContested Boolean @default(false)
+  deliveredOre Int?
   @@index([missionType,status,targetId])
   scanMode          String?
   scanSeconds       Int @default(0)
@@ -530,4 +532,55 @@ model BalanceRevision {
   createdAt DateTime @default(now())
 
   @@unique([name, revision])
+}
+
+// Installed only in the commander-enabled universe. No game balances live here.
+model BotPilot {
+  id String @id
+  routine String
+  style String
+  due DateTime?
+  until DateTime?
+  day Int @default(0)
+  minutes Int @default(0)
+  visits Int @default(0)
+  turn Int @default(0)
+  failures Int @default(0)
+  pending Json?
+  memory Json @default("{}")
+  @@index([due])
+}
+
+model BotEntry {
+  id String @id
+  pilot String
+  at DateTime @default(now())
+  kind String
+  subject String?
+  message String
+  details Json
+  @@index([pilot, at])
+  @@index([subject, at])
+  @@index([at])
+}
+
+model BotSetting {
+  scope String @id
+  version Int @default(0)
+  value Json
+}
+
+model BotChange {
+  id String @id @default(uuid())
+  at DateTime @default(now())
+  scope String
+  actor String
+  reason String
+  previous Json
+  value Json
+}
+
+model Provocation {
+  id String @id
+  at DateTime
 }

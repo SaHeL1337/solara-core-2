@@ -13,7 +13,7 @@ async function setup() {
     ["alice", 0],
     ["bob", 12],
   ] as const) {
-    await prisma.user.create({ data: { id, displayName: id } });
+    await prisma.user.create({ data: { id, displayName: id, isSetupComplete: true, riftJoinedAt: new Date(0) } });
     await prisma.spaceObject.create({
       data: {
         id,

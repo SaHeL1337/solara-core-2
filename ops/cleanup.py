@@ -8,7 +8,7 @@ import json
 import shutil
 import subprocess
 
-REPOS = {"solara-core-" + s for s in ("frontend", "nginx", "backend", "worker", "api")}
+REPOS = {"solara-core-" + s for s in ("frontend", "nginx", "backend", "worker", "bots", "api")}
 # Historical feature builds made before the dev- naming convention.
 LEGACY = set("""static verify candidate refresh empire zoom asteroids bonuses rates battery
 alerts npcs conquest launches progression settlement landscapes colony fields overview

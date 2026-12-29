@@ -1,5 +1,5 @@
 import { SpaceObjectType, StellarClass } from "../../generated/prisma";
-import { wildSlots } from "../mining/rules";
+import { settledSlots, wildSlots } from "../mining/rules";
 import { gameConfig, ships, rules } from "../../config/balance";
 
 export type Point = { x: number; y: number };
@@ -38,8 +38,10 @@ function stream(seed: string) {
   };
 }
 export function asteroidSlots(center: Point, owners: number) {
-  if (owners > 0) return Math.min(6, gameConfig.asteroidsPerPlayer + owners - 1);
-  return wildSlots(stream("asteroids/" + center.x + "/" + center.y), rules.wildChance);
+  const random = stream("asteroids/" + center.x + "/" + center.y);
+  return owners > 0
+    ? settledSlots(random, gameConfig.asteroidsPerPlayer, owners)
+    : wildSlots(random, rules.wildChance);
 }
 export function primary(center: Point, names: Set<string>) {
   const random = stream("star/" + center.x + "/" + center.y);
@@ -69,7 +71,7 @@ export function primary(center: Point, names: Set<string>) {
 }
 
 // Allocate whole sectors in expanding rings. Leave a margin for the outermost orbit.
-function sector(existing: Point[]) {
+function sector(existing: Point[], compact: boolean) {
   for (let r = 0; ; r++) {
     for (let i = -r; i <= r; i++) {
       const sites =
@@ -86,6 +88,14 @@ function sector(existing: Point[]) {
                 : []),
             ];
       for (const [x, y] of sites) {
+        // One system per registration in the trial. A 32-ly cell leaves a
+        // four-unit gutter even for neighbouring outer orbits.
+        if (compact) {
+          const center = { x: 166 + x * 32, y: 255 + y * 32 };
+          if (!existing.some((p) => Math.abs(p.x - center.x) < 16 && Math.abs(p.y - center.y) < 16))
+            return center;
+          continue;
+        }
         const center = { x: 166 + x * 166, y: 255 + y * 142 };
         if (!existing.some((p) => Math.abs(p.x - center.x) < 83 && Math.abs(p.y - center.y) < 70))
           return center;
@@ -108,8 +118,13 @@ export function starterHome({ x, y }: Point): Body {
   };
 }
 
-export function generateSector(existing: Point[], ownerId: string, names = new Set<string>()) {
-  const origin = sector(existing);
+export function generateSector(
+  existing: Point[],
+  ownerId: string,
+  names = new Set<string>(),
+  compact = false,
+) {
+  const origin = sector(existing, compact);
   const random = stream(ownerId + "/" + origin.x + "/" + origin.y);
   const int = (n: number) => Math.floor(random() * n);
   const systems: SystemPlan[] = [];
@@ -119,10 +134,11 @@ export function generateSector(existing: Point[], ownerId: string, names = new S
     used.every((q) => Math.max(Math.abs(p.x - q.x), Math.abs(p.y - q.y)) >= 4);
   const home = starterHome({ x: origin.x + 6, y: origin.y });
   const sites = [[0, 0]];
-  for (let row = -2; row <= 2; row++)
-    for (let col = -2; col <= 2; col++) {
-      if (Math.abs(row) + Math.abs(col) <= 2 && (row || col)) sites.push([col, row]);
-    }
+  if (!compact)
+    for (let row = -2; row <= 2; row++)
+      for (let col = -2; col <= 2; col++) {
+        if (Math.abs(row) + Math.abs(col) <= 2 && (row || col)) sites.push([col, row]);
+      }
   for (const [col, row] of sites) {
     const first = !row && !col;
     const center = first
@@ -194,6 +210,16 @@ export function generateSector(existing: Point[], ownerId: string, names = new S
       .forEach((p, i) => {
         if (p !== home) p.name = system.star.name + " " + roman[i];
       });
+  }
+  if (compact) {
+    // Natural rifts open via the ordinary regional event worker. Scatter a few
+    // black holes in the gaps, keeping the neighbouring starter cells free.
+    if (gameConfig.blackHolesPerPlayer && int(4) === 0) {
+      const point = { x: origin.x + 14, y: origin.y + 14 };
+      if (clear(point))
+        deepSpace.push({ ...point, ...zero, type: "BLACK_HOLE", name: "Black Hole" });
+    }
+    return { home, systems, deepSpace };
   }
   const holes = gameConfig.blackHolesPerPlayer;
   for (let i = 0; i < holes + gameConfig.wormholesPerPlayer; i++) {

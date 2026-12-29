@@ -23,7 +23,7 @@ The host already filters inbound and forwarded public traffic on `eth0` with `in
 
 Docker and containerd start at boot. Leave the game running for a planned reboot. Docker restarts existing services using their [restart policies](https://docs.docker.com/engine/containers/start-containers-automatically/). A manual stop persists across reboots for services using `unless-stopped`. The pgAdmin container uses `always`. Removing containers with `docker compose down` requires a subsequent `docker compose up`.
 
-The worker and API wait for a successful PostgreSQL query on startup. They retry after 1, 2, 4 and 8 seconds, then every 15 seconds. Docker restarts crashed processes. The monitor flags unhealthy services for investigation. It does not reboot the host or interrupt a slow database job.
+The game worker, bot worker and API wait for a successful PostgreSQL query on startup. They retry after 1, 2, 4 and 8 seconds, then every 15 seconds. Docker restarts crashed processes. The monitor flags unhealthy services for investigation. It does not reboot the host or interrupt a slow database job.
 
 For a planned OS restart, take a fresh backup first. After reconnecting, check the services and the website. If the stack was intentionally stopped or removed, bring it back with `docker compose up -d --wait --no-build --pull never` from the project directory using the existing local images. No recurring reboot is scheduled.
 
@@ -36,7 +36,7 @@ cat /var/lib/solara-monitor/notice
 
 ## Disk space during development
 
-The daily image cleanup runs at 04:00 UTC. New development tags should use `solara-core-frontend:dev-NAME` or the corresponding backend, worker, api or nginx repository. To protect a build, add a separate tag such as `keep-NAME`. Use the default Compose build for normal deployment. Avoid accumulating named feature tags outside this convention.
+The daily image cleanup runs at 04:00 UTC. New development tags should use `solara-core-frontend:dev-NAME` or the corresponding backend, worker, bots, api or nginx repository. To protect a build, add a separate tag such as `keep-NAME`. Use the default Compose build for normal deployment. Avoid accumulating named feature tags outside this convention.
 
 The cleanup keeps images referenced by running or stopped containers, unknown and protected tags including `latest`, and the two newest previous development images in each managed repository. It also keeps the two newest untagged builds per Solara component. Older eligible builds must be at least one day old. Unclassified dangling images retain the 30-day policy. The cleanup does not prune volumes, containers, backups or incident archives. Actual space reclaimed depends on shared layers.
 
@@ -53,7 +53,7 @@ python3 -B ops/test_cleanup.py
 
 ## Health and alerts
 
-The monitor runs every minute. It checks the public website and health endpoint, container status and restarts, recent gateway errors, worker heartbeat, disk, CPU, memory, firewall, backups and maintenance timers. It logs changes to the system journal. Active alerts appear on interactive SSH login. Restart notices last 24 hours. An absent or stale monitor notice triggers a warning at login. Local notices cannot report an outage while the whole server is offline.
+The monitor runs every minute. It checks the public website and health endpoint, container status and restarts, recent gateway errors, both worker heartbeats, disk, CPU, memory, firewall, backups and maintenance timers. It logs changes to the system journal. Active alerts appear on interactive SSH login. Restart notices last 24 hours. An absent or stale monitor notice triggers a warning at login. Local notices cannot report an outage while the whole server is offline.
 
 - CPU at least 35% for ten minutes, based on host CPU samples.
 - Available memory below 10% for five minutes.

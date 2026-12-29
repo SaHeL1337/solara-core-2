@@ -1,3 +1,4 @@
+import { command, type CommandTx } from "../../lib/command";
 import { storageLimit } from "../resources/storage";
 import { quote } from "./quote";
 import { holdings, saveStocks } from "../empire/holdings";
@@ -86,7 +87,7 @@ export async function getTradingState(userId: string, planetId: string) {
 }
 
 // A batch is an explicit list of player-approved amounts, never a new maximum calculated on submit.
-export async function exchangeFlux(userId: string, orders: Order[]) {
+export async function exchangeFlux(userId: string, orders: Order[], outer?: CommandTx) {
   if (
     !Array.isArray(orders) ||
     !orders.length ||
@@ -102,7 +103,7 @@ export async function exchangeFlux(userId: string, orders: Order[]) {
   }
   const ids = orders.map((o) => o.planetId);
   if (new Set(ids).size !== ids.length) throw new Error("Choose each planet only once.");
-  return prisma.$transaction(async (tx) => {
+  return command(outer, async (tx) => {
     // Serialize overlapping exchanges before reading cooldowns or synchronizing resources.
     const locked = await tx.$queryRaw<{ id: string }[]>`
       SELECT p.id FROM "Planet" p JOIN "SpaceObject" s ON s.id=p.id

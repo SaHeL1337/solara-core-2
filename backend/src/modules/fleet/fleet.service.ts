@@ -1,3 +1,5 @@
+import { checkProtection } from "../users/protection";
+import { command, type CommandTx } from "../../lib/command";
 import { licenses } from "../empire/licenses";
 import { holdingPopulation, minimum } from "../conquest/progress";
 import { miningOrder } from "../mining/mining.service";
@@ -18,8 +20,9 @@ export class FleetService {
     ships: Record<string, number>,
     scanMode: unknown = "STANDARD",
     expectedSiege?: string | null,
+    outer?: CommandTx,
   ) {
-    return await (prisma as any).$transaction(async (tx: any) => {
+    return command(outer, async (tx: any) => {
       await tx.$queryRaw`SELECT id FROM "Planet" WHERE id=${originId} FOR UPDATE`;
       // 1. Validate origin (must be a planet owned by user)
       const originPlanet = await tx.planet.findFirst({
@@ -52,7 +55,9 @@ export class FleetService {
       if ((missionType === "MINE") !== (targetObject.type === "ASTEROID"))
         throw new Error("Mining missions require an asteroid.");
       const { expiresAt, ...mining } =
-        missionType === "MINE" ? await miningOrder(tx, targetId, userId, ships) : { expiresAt: null };
+        missionType === "MINE"
+          ? await miningOrder(tx, targetId, userId, ships)
+          : { expiresAt: null };
       let scanSeconds = 0;
       if (missionType === "SCAN") {
         if (!targetObject.planet || targetObject.planet.ownerId === userId)
@@ -69,7 +74,12 @@ export class FleetService {
         await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId} FOR UPDATE`;
         if (
           await tx.fleetMovement.findFirst({
-            where: { userId, targetId, missionType: "SCAN", status: { in: ["EN_ROUTE", "OPERATING"] } },
+            where: {
+              userId,
+              targetId,
+              missionType: "SCAN",
+              status: { in: ["EN_ROUTE", "OPERATING"] },
+            },
           })
         )
           throw new Error("A scan of this planet is already in progress.");
@@ -82,7 +92,8 @@ export class FleetService {
         if (
           !entries.some(([, n]) => n > 0) ||
           entries.some(
-            ([type, n]) => !Number.isSafeInteger(n) || n < 0 || (n > 0 && !(spec(type)?.offense > 0)),
+            ([type, n]) =>
+              !Number.isSafeInteger(n) || n < 0 || (n > 0 && !(spec(type)?.offense > 0)),
           )
         )
           throw new Error("Send military ships with attack strength.");
@@ -95,7 +106,10 @@ export class FleetService {
         .map(([type, count]) => ({ type, count }));
       if (Object.values(ships).some((n) => !Number.isSafeInteger(n) || n < 0))
         throw new Error("Invalid ship quantity.");
-      if (["ATTACK", "CONQUER", "HOLD", "SUPPORT"].includes(missionType) && !targetObject.wormhole) {
+      if (
+        ["ATTACK", "CONQUER", "HOLD", "SUPPORT"].includes(missionType) &&
+        !targetObject.wormhole
+      ) {
         if (!owner) throw new Error("Choose a planet.");
         if (expectedSiege !== undefined && expectedSiege !== (siege?.id ?? null))
           throw new Error("Siege changed. Refresh your orders.");
@@ -116,7 +130,8 @@ export class FleetService {
           missionType !== "ATTACK" &&
           units.some(
             (s) =>
-              !(spec(s.type)?.offense > 0) && !(missionType === "CONQUER" && s.type === "COLONY_SHIP"),
+              !(spec(s.type)?.offense > 0) &&
+              !(missionType === "CONQUER" && s.type === "COLONY_SHIP"),
           )
         )
           throw new Error("Choose military ships only.");
@@ -132,6 +147,7 @@ export class FleetService {
         }
       }
 
+      await checkProtection(tx, userId, targetId, owner, missionType);
       // 3. Deduct ships and calculate fleet speed
       let totalCapacity = 0;
       let minSpeed = Infinity;
@@ -247,8 +263,11 @@ export class FleetService {
       if (!target) return [];
       const { conquest, ...planet } = target;
       // Stale combat orders turn back on arrival. Probes can operate during a siege.
-      if (f.missionType !== "SCAN" && siegeId !== (conquest?.isActive ? conquest.id : null)) return [];
-      return [{ ...f, target: planet, commander: f.missionType === "SCAN" ? null : user.displayName }];
+      if (f.missionType !== "SCAN" && siegeId !== (conquest?.isActive ? conquest.id : null))
+        return [];
+      return [
+        { ...f, target: planet, commander: f.missionType === "SCAN" ? null : user.displayName },
+      ];
     });
   }
   async getMovementsForUser(userId: string) {

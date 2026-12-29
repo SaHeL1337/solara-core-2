@@ -1,0 +1,22 @@
+# Autonomous commanders in First Light
+
+The first human to complete setup starts the trial. The private bot worker runs separately from event settlement and waits for that registration. The first roster contains six casual, five regular and one dedicated account. Setup and the starting grant run through the user service, under the same galaxy lock as human signup. One 32 ly grid cell contains one home system. Natural rifts and field maintenance use the same eligibility for all active commanders.
+
+Keep `SOLARA_BOTS=1` consistent across the services. Pause decisions through the admin panel or stop just the bots service. Switching the environment flag off would also affect registration, raid eligibility and the legacy market job. Never delete pilot rows to restart a season. A pilot whose last planet falls is permanently retired.
+
+All commanders have the same [48-hour attack protection](../users/protection.ts) regardless of the bot setting. A raid, conquest or offensive reinforcement against another commander ends it for every planet, including protection from wormhole raids.
+
+## Extending decisions
+
+1. Add a player-visible projection to `observe.ts`. Restrict it to this commander, including owner and timestamps on personal reports. Never pass raw foreign planet rows to scoring code.
+2. Add the action to the intent union and introduce a pure proposer in the registry in `planner.ts`. Read the current player catalogues. Scores express relative preference. A proposer cannot debit a balance, roll a game result, poll another commander's decisions or start a session. A failure drops its proposals for the turn.
+3. Map each intent to its player service in `execute.ts` with the worker's existing transaction. Validate ownership, target identity, costs, queue limits, mission requirements and cooldowns there. Bump `controllerVersion` when changing the meaning of pending intents. Old intents expire before spending.
+4. Exercise failure, replay and normal settlement with disposable fixtures. The Vitest setup clears database tables. Use an isolated test database.
+
+## What the journal measures
+
+The admin panel shows **Online** during an active play session. Visits use a stable local day, a seven-hour sleep interval, a per-empire attention budget and staggered check times. Minutes are reserved at check-in. A missed session is skipped. Planning stores a short-lived proposal. Execution locks the pilot, checks policy and commits the game action, receipt and next check together. A rejection rolls back before recording a cooldown. A pause never recalls an accepted order or stops ordinary researched automation.
+
+The admin journal retains about 200 entries per commander. Target inspection searches that retained evidence, including observed fields. Missing evidence is inconclusive. Preview reranks saved candidates using the original seed and proposed priorities. It cannot simulate new candidates from a wider search, hypothetical combat, different funds or a different schedule. Settings apply at the next check and invalidate older pending decisions. Group pauses and activity exclusions take precedence. Temporary focus expires independently. The 24-hour mining comparison covers completed ordinary trips and counts competition once per fleet. It separates cargo delivered from excess cargo lost to storage limits.
+
+The first version uses a fixed admission roster, local scan and battle history and short cooldowns. It has no model, player messaging, automatic replacements or population editor. Long-term diplomacy, cross-season analysis, automatic skill tuning and delayed operator diagnostics are outside this playtest. Review live tactical access before opening a competitive server. The larger [design and measurement plan](../../../../userstories/10-bots.md) lists further trials.

@@ -1,3 +1,4 @@
+import {Commander} from "./Commander";
 import { MiningPanel, type Field } from "./Mining";
 import { Intelligence, ScanDialog, ScanCountdown, type Intel } from "./Scanning";
 import WikiLink from "@/wiki/WikiLink";
@@ -38,8 +39,9 @@ export type SpaceObject = {
   y: number;
   size: number;
   owner?: string;
+  protected?: boolean;
   housing?: { free: number; capacity: number };
-  npc?: { name: string; planets: number };
+  commander?: { key:string; npc: boolean; name: string; planets: number };
   planetType?: PlanetType;
   titanium?: number;
   silicate?: number;
@@ -245,11 +247,7 @@ function ObjectPanel({
         {isPlanet && (
           <div className="intel-row">
             <span>
-              {object.npc
-                ? object.npc.name +
-                  " · NPC · " +
-                  (object.npc.planets === 1 ? "Last planet" : object.npc.planets + " planets")
-                : ownershipLabels[control]}
+              {object.commander && !isSelf ? <Commander profile={object.commander}/> : ownershipLabels[control]}
             </span>
             {!isSelf && <span>{pending ? <ScanCountdown fleet={pending} /> : intel}</span>}
           </div>
@@ -362,6 +360,15 @@ function ObjectPanel({
                 </button>
               )}
             </>
+          ) : object.protected ? (
+            <>
+              <button onClick={() => navigate("/wiki/map#attack-protection")}>
+                <Shield size={16} /> Attack protection active
+              </button>
+              {object.conquest?.isActive && object.conquest.initiatorId !== user?.id && (
+                <button onClick={() => setMission("SUPPORT")}>Support defender</button>
+              )}
+            </>
           ) : object.type === "anomaly" ? (
             <button className="main-action" onClick={() => setMission("EXPLORE")}>
               <Compass size={16} /> Explore
@@ -412,7 +419,7 @@ function ObjectPanel({
           )}
         </footer>
       )}
-      {scanning && selectedPlanet && !isSelf && !!scannersAvailable && !pending && (
+      {scanning && !object.protected && selectedPlanet && !isSelf && !!scannersAvailable && !pending && (
         <ScanDialog
           origin={selectedPlanet}
           target={object}

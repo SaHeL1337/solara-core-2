@@ -50,7 +50,7 @@ export type Profile = {
 };
 type State = { data: Rift[]; serverTime: string; protectedUntil: string | null; profile: Profile };
 export function useRifts() {
-  const { selectedPlanet } = useGame();
+  const { selectedPlanet, user } = useGame();
   const [state, setState] = useState<State>();
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -91,7 +91,10 @@ export function useRifts() {
       document.removeEventListener("visibilitychange", load);
     };
   }, [id, revision]);
-  return { state, failed, now: clock, reload: () => setRevision((r) => r + 1) };
+  // Account state refreshes on launch, even between rift polls.
+  const expiry = user?.graceUntil === undefined ? state?.protectedUntil : user.graceUntil;
+  const shield = expiry && Date.parse(expiry) > clock ? expiry : null;
+  return { state, failed, now: clock, shield, reload: () => setRevision((r) => r + 1) };
 }
 
 export function remaining(iso: string, now: number) {
@@ -126,30 +129,30 @@ export function RaidWarning({ raid, now }: { raid: Raid; now: number }) {
 }
 
 export function RiftAlerts() {
-  const {raids}=useDefense();
-  const { state, now } = useRifts();
-  if (!state) return null;
-  const protectedNow =
-    state.protectedUntil && Date.parse(state.protectedUntil) > now ? state.protectedUntil : null;
+  const { raids } = useDefense();
+  const { state, now, shield } = useRifts();
   return (
     <>
-      {protectedNow && (
-        <Link className="rift-alert-link raid-shield" to="/wiki/wormholes#raids">
+      {shield && (
+        <Link className="rift-alert-link raid-shield" to="/wiki/map#attack-protection">
           <ShieldCheck size={22} />
           <div>
-            <strong>Wormhole raid protection</strong>{" "}
-            <time dateTime={protectedNow} title={new Date(protectedNow).toLocaleString()}>
-              {remaining(protectedNow, now)} left
+            <strong>Attack protection</strong>{" "}
+            <time dateTime={shield} title={new Date(shield).toLocaleString()}>
+              {remaining(shield, now)} left
             </time>
-            <small>Other players can still attack and conquer your planets.</small>
+            <small>
+              Blocks probes, player and bot attacks, and wormhole raids. Attacking another commander
+              or reinforcing an offensive siege ends protection.
+            </small>
           </div>
           <ArrowRight size={17} />
         </Link>
       )}
-      {state.data.map((w) => {
+      {state?.data.map((w) => {
         const raid = w.raids.find((a) => a.mine);
         if(raid&&raids.some(r=>r.id===raid.id))return null;
-        const danger = !protectedNow && w.colonies.length > 0;
+        const danger = !shield && w.colonies.length > 0;
         if (!raid && !w.joined && !danger) return null;
         return (
           <Link key={w.id} className="rift-alert-link" to={"/wormholes?event=" + w.id}>
