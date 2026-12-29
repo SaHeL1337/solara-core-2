@@ -1,3 +1,3 @@
 export function shipArt(type: string) {
-  return type === "EXCAVATOR" ? "/ships/excavator.svg" : "/ships/" + type.toLowerCase() + ".webp";
+  return "/ships/" + type.toLowerCase() + ".webp";
 }

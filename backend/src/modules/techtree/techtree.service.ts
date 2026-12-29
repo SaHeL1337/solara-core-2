@@ -2,6 +2,15 @@ import { command, type CommandTx } from "../../lib/command";
 import { prisma } from "../../lib/prisma";
 import { tech as techtreeConfig } from "../../config/balance";
 
+function validNode(nodeId: unknown): nodeId is string {
+  return typeof nodeId === "string" && Object.prototype.hasOwnProperty.call(techtreeConfig, nodeId);
+}
+
+function classAllows(nodeId: string, playerClass: string | null) {
+  const classes: string[] = techtreeConfig[nodeId].classes;
+  return !classes.length || classes.includes(playerClass ?? "");
+}
+
 export class TechtreeService {
   static async getTechtree(userId: string) {
     const user = await prisma.user.findUnique({
@@ -13,12 +22,17 @@ export class TechtreeService {
     });
     if (!user) throw new Error("User not found");
 
-    const playerClass = user.playerClass || "Commander";
+    const researched = user.researchedNodes.map((r) => r.nodeId);
+    const goal = user.researchGoalId;
 
     return {
       nodes: techtreeConfig,
-      researched: user.researchedNodes.map((r: any) => r.nodeId),
-      queue: user.researchQueue.map((q: any) => ({
+      researched,
+      researchGoalId:
+        validNode(goal) && classAllows(goal, user.playerClass) && !researched.includes(goal)
+          ? goal
+          : null,
+      queue: user.researchQueue.map((q) => ({
         id: q.id,
         nodeId: q.nodeId,
         status: q.status,
@@ -26,15 +40,38 @@ export class TechtreeService {
         startedAt: q.startedAt,
         finishedAt: q.finishedAt,
       })),
-      playerClass,
+      playerClass: user.playerClass || "Commander",
     };
   }
 
-  static async startResearch(userId: string, nodeId: string, outer?: CommandTx) {
-    const node = (techtreeConfig as any)[nodeId];
-    if (!node) throw new Error("Invalid node ID");
+  // A goal is a bookmark. Even a locked technology can be selected, regardless
+  // of Flux, prerequisites and lab availability. Only startResearch pays for work.
+  static async setResearchGoal(userId: string, nodeId: unknown) {
+    if (nodeId !== null && !validNode(nodeId)) throw new Error("Invalid node ID");
+    return prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId} FOR UPDATE`;
+      const user = await tx.user.findUnique({
+        where: { id: userId },
+        select: { playerClass: true, researchedNodes: { select: { nodeId: true } } },
+      });
+      if (!user) throw new Error("User not found");
+      if (nodeId !== null) {
+        if (!classAllows(nodeId, user.playerClass)) throw new Error("Class requirement not met");
+        if (user.researchedNodes.some((r) => r.nodeId === nodeId)) throw new Error("Already researched");
+      }
+      return tx.user.update({
+        where: { id: userId },
+        data: { researchGoalId: nodeId },
+        select: { researchGoalId: true },
+      });
+    });
+  }
 
-    return command(outer, async (tx: any) => {
+  static async startResearch(userId: string, nodeId: string, outer?: CommandTx) {
+    if (!validNode(nodeId)) throw new Error("Invalid node ID");
+    const node = techtreeConfig[nodeId];
+
+    return command(outer, async (tx) => {
       await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId} FOR UPDATE`;
       const user = await tx.user.findUnique({
         where: { id: userId },
@@ -42,19 +79,15 @@ export class TechtreeService {
       });
       if (!user) throw new Error("User not found");
 
-      if (node.classes && node.classes.length > 0) {
-        if (!user.playerClass || !node.classes.includes(user.playerClass)) {
-          throw new Error("Class requirement not met");
-        }
-      }
+      if (!classAllows(nodeId, user.playerClass)) throw new Error("Class requirement not met");
 
-      for (const req of node.requirements || []) {
-        if (!user.researchedNodes.find((r: any) => r.nodeId === req)) {
+      for (const req of node.requirements) {
+        if (!user.researchedNodes.some((r) => r.nodeId === req)) {
           throw new Error(`Requirement not met: ${req}`);
         }
       }
 
-      if (user.researchedNodes.find((r: any) => r.nodeId === nodeId)) {
+      if (user.researchedNodes.some((r) => r.nodeId === nodeId)) {
         throw new Error("Already researched");
       }
       if (user.researchQueue.length > 0) {

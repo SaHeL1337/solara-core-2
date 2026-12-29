@@ -68,6 +68,12 @@ export class JobService {
             },
           });
 
+          // A commander can change the goal while the lab is busy.
+          await tx.user.updateMany({
+            where: { id: item.userId, researchGoalId: item.nodeId },
+            data: { researchGoalId: null },
+          });
+
           if (item.user.isNpc || item.userId === "SYSTEM") return;
           const node = tech[item.nodeId as keyof typeof tech];
           const name = node?.name ?? item.nodeId;
@@ -565,7 +571,7 @@ export class JobService {
         }
         if (fleet.missionType === "MINE") await deliver(tx, fleet, addition, planet.spaceObject);
         console.log(
-          `  Returned resources to ${planet.name}: titanium:${addition.titanium}, silicate:${addition.silicate}, isotope:${addition.isotope}`,
+          `  Returned resources to ${planet.spaceObject.name}: titanium:${addition.titanium}, silicate:${addition.silicate}, isotope:${addition.isotope}`,
         );
 
         await tx.spaceObject.update({

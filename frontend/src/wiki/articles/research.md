@@ -2,6 +2,14 @@
 
 Research is shared by all your planets. You can run one project at a time, even if you own several colonies.
 
+## Research goals
+
+Select a technology, even a locked one, and choose **Set research goal**. The lab shows your next step, the Flux still to pay and the research time left on that path. Shared prerequisites count once. An active project on the path contributes its remaining time and has already been paid for. Time spent collecting Flux or finishing an unrelated project is extra.
+
+Open the next step and choose **Start research** when you're ready to pay. Your goal follows you across devices. Changing or clearing it leaves the current project running. Finishing the goal clears it automatically.
+
+On desktop, follow the lines from left to right. Drag the background to see later tiers on smaller screens. On a phone, expand a branch and tap a prerequisite to see how to unlock it.
+
 ## Prerequisites
 
 Starting a project deducts its [Flux](trading.md) cost. A prerequisite counts once it finishes. Your starting 1 Flux covers either **Basic Production** for a permanent 1% increase to all resource output or **Construction Queue I** for a waiting slot. Each takes 30 seconds and runs alongside construction.
@@ -20,7 +28,7 @@ With all three complete, each planet can have one active build and three [waitin
 
 ## Class branches
 
-Commander Offense and Bastion Shielding each require Basic Production and cost 18 Flux. Harvester Specialization follows Advanced Production and costs 18 Flux. These branches depend on your commander class.
+Commander Offense and Bastion Shielding each require Basic Production and cost 18 Flux. Neither currently grants a combat bonus or a new hull. Harvester Specialization follows Advanced Production and costs 18 Flux for another 6% production. Your completion count includes only projects available to your class.
 
 ## Ship access
 

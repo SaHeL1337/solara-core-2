@@ -1,0 +1,537 @@
+.game-space > .command.science {
+  max-width: 1540px;
+  min-width: 0;
+  gap: 14px;
+}
+.science .page-title nav {
+  font-size: 15px;
+  color: var(--muted-foreground);
+}
+.science .page-title nav a,
+.science .cost svg:first-child {
+  color: var(--chart-5);
+}
+.science
+  :is(
+    .lab-status,
+    .lab-goal,
+    .lab-class summary,
+    .lab-class strong,
+    .lab-active,
+    .lab-goal button,
+    .lab-idle,
+    .lab-tip,
+    .tech-facts,
+    .tech-facts span,
+    .mobile-research summary,
+    .research-dialog header,
+    .research-dialog button,
+    .research-dialog a,
+    .tech-total,
+    .tree-pan
+  ) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lab-status {
+  position: relative;
+  z-index: 2;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  min-height: 54px;
+}
+.science .lab-status.well {
+  background: linear-gradient(100deg, #152b31, var(--card));
+}
+.lab-class summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.lab-class summary svg:first-child,
+.lab-goal svg,
+.goal-next,
+.lab-active strong,
+.lab-tip svg {
+  color: var(--primary);
+}
+.lab-class summary svg:last-child {
+  color: var(--subtle);
+}
+.lab-class[open] summary svg:last-child,
+.mobile-research details[open] summary svg {
+  transform: rotate(180deg);
+}
+.lab-class > div {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  width: min(340px, 100%);
+  border: 1px solid var(--input);
+  background: var(--card);
+  border-radius: 8px;
+  padding: 0 16px;
+  box-shadow: 0 10px 28px #0009;
+}
+.lab-class section {
+  padding: 14px 0;
+}
+.lab-class section + section {
+  border-top: 1px solid var(--border);
+}
+.lab-class strong {
+  margin-bottom: 5px;
+}
+.lab-status .lab-idle,
+.lab-status .lab-active {
+  padding-left: 16px;
+  margin-left: 8px;
+  border-left: 1px solid var(--input);
+}
+.lab-idle {
+  color: var(--muted-foreground);
+}
+.lab-active progress {
+  width: clamp(54px, 8vw, 130px);
+}
+.lab-tip,
+.lab-goal {
+  margin-left: auto;
+}
+.science .lab-goal {
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.lab-goal button:hover,
+.lab-active:hover {
+  color: var(--primary);
+}
+.lab-goal button[aria-label] {
+  padding: 5px;
+}
+.lab-goal button[aria-label] svg {
+  color: var(--muted-foreground);
+}
+.lab-goal button[aria-label]:hover svg {
+  color: var(--primary);
+}
+.research-board {
+  background:
+    linear-gradient(120deg, #0b171cf0, #09161b8c 65%, #0a1a208c),
+    url(/assets/map/stars.svg),
+    url(/assets/map/nebula.svg) center/cover,
+    var(--inset);
+  position: relative;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+}
+.tree-viewport {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  border-radius: inherit;
+  user-select: none;
+}
+.tree-pan {
+  position: absolute;
+  right: 5px;
+  top: -2px;
+  z-index: 1;
+}
+.tree-pan button {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  padding: 6px;
+}
+.tree-pan button:hover {
+  color: var(--primary);
+}
+.research-board:has(.tree-pan) .tree-viewport {
+  cursor: grab;
+}
+.research-board:has(.tree-pan) .tree-viewport:active {
+  cursor: grabbing;
+}
+.tech-tree {
+  display: grid;
+  min-width: 100%;
+  width: min-content;
+  gap: 14px 30px;
+  position: relative;
+  padding: 0 16px 18px;
+  background-image: radial-gradient(#91c2d01a 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+.tech-tree:before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 42px;
+  background: #0d1e24;
+  border-bottom: 1px solid var(--border);
+}
+.science .tech-tree h2 {
+  position: relative;
+  padding: 0;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  height: 42px;
+  line-height: 42px;
+  text-align: center;
+}
+.science svg.tree-links {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  fill: none;
+  stroke-width: 2;
+  stroke: #506973;
+}
+.tree-links [data-ready="true"] {
+  stroke: var(--chart-4);
+}
+.tree-links [data-onpath="true"] {
+  stroke: var(--primary);
+  stroke-width: 2.5;
+}
+.science button.technology {
+  display: grid;
+  grid-template-columns: clamp(62px, 5.1vw, 80px) 1fr;
+  grid-template-rows: 1fr auto;
+  gap: 0 10px;
+  position: relative;
+  align-items: center;
+  background: var(--card);
+  border: 1px solid #3b5059;
+  border-radius: 7px;
+  overflow: hidden;
+  text-align: left;
+  min-width: 0;
+  padding: 0;
+  transition:
+    border-color 0.15s,
+    filter 0.15s,
+    background 0.15s;
+}
+.technology img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  min-height: 74px;
+}
+.technology .tech-copy {
+  display: grid;
+  gap: 4px;
+  padding: 8px 6px 8px 0;
+  line-height: 1.15;
+}
+.science .technology strong {
+  font-size: 15px;
+}
+.science .technology small {
+  font-size: 13px;
+  font-weight: 475;
+  line-height: 1.25;
+}
+.science .tech-facts {
+  grid-column: 1/-1;
+  background: #09141880;
+  border-top: 1px solid #a2b9cb24;
+  font-size: 13px;
+  font-weight: 550;
+  padding: 5px 9px;
+  line-height: 18px;
+  color: var(--muted-foreground);
+}
+.science .tech-facts span {
+  gap: 4px;
+  white-space: nowrap;
+}
+.science .tech-facts svg {
+  width: 14px;
+  height: 14px;
+}
+.tech-facts span:nth-last-child(2):not(:first-child) {
+  margin-left: auto;
+}
+.tech-facts span:nth-last-child(2):not(:first-child) svg {
+  color: var(--chart-5);
+}
+.tech-facts > svg {
+  color: var(--primary);
+}
+.technology[data-state="Locked"] img {
+  filter: saturate(0.72);
+  opacity: 0.8;
+}
+.technology[data-state="Complete"] .tech-facts span:first-child {
+  color: var(--chart-4);
+}
+.science .technology[data-state="Complete"] {
+  border-color: #467864;
+}
+.science .technology:is([data-state="Available"], [data-state="Researching"]) {
+  border-color: #e48a48;
+  background: #222725;
+}
+.technology:is([data-state="Available"], [data-state="Researching"], [data-state="Need Flux"])
+  .tech-facts
+  span:first-child {
+  color: var(--primary);
+}
+.science .technology[data-onpath="true"],
+.science .technology[data-goal="true"],
+.science .technology:hover {
+  border-color: var(--primary);
+  box-shadow: 0 0 14px #ff914a1a;
+}
+.science .technology:is([data-onpath="true"], :hover) img {
+  filter: none;
+  opacity: 1;
+}
+.tech-tree[data-highlight="true"] .technology[data-onpath="false"] {
+  filter: saturate(0.55) brightness(0.76);
+}
+.technology progress {
+  position: absolute;
+  inset: auto 0 0;
+}
+.game-shell dialog.research-dialog {
+  width: min(480px, 94vw);
+  max-height: 90dvh;
+  overscroll-behavior: contain;
+}
+.research-dialog article {
+  display: grid;
+  gap: 15px;
+  padding: 20px;
+}
+.science .research-dialog header {
+  gap: 16px;
+}
+.research-dialog header div {
+  display: grid;
+  gap: 5px;
+}
+.research-dialog header button {
+  margin-left: auto;
+  align-self: start;
+  padding: 5px;
+}
+.science .research-dialog header img {
+  width: 96px;
+  aspect-ratio: 1;
+  border-radius: 6px;
+}
+.science .research-dialog h2 {
+  font-size: 21px;
+}
+.research-dialog h3 {
+  color: var(--muted-foreground);
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.research-dialog .tech-building,
+.research-dialog .tech-step:enabled:hover,
+.research-dialog header button:hover {
+  color: var(--primary);
+}
+.research-dialog .tech-step {
+  width: 100%;
+  min-height: 36px;
+  font-size: 14px;
+  text-align: left;
+  padding-block: 4px;
+}
+.research-dialog .tech-step > :last-child {
+  margin-left: auto;
+}
+.research-dialog .tech-step small {
+  white-space: nowrap;
+}
+.science .research-dialog button.tech-step:disabled {
+  opacity: 1;
+  cursor: default;
+  color: var(--primary);
+}
+.tech-total {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.tech-total strong {
+  margin-left: auto;
+  color: var(--chart-5);
+}
+.research-dialog footer {
+  display: grid;
+  gap: 8px;
+}
+.research-dialog .control {
+  width: 100%;
+}
+@media (min-width: 821px) and (max-width: 1499px) {
+  .tech-tree {
+    column-gap: 24px;
+    padding-inline: 12px;
+  }
+  .science button.technology {
+    grid-template-columns: 58px 1fr;
+    column-gap: 8px;
+  }
+  .science .technology strong {
+    font-size: 14px;
+  }
+  .technology .tech-copy {
+    padding-right: 4px;
+  }
+  .science .tech-facts {
+    gap: 6px;
+    padding-inline: 7px;
+  }
+  .science .tech-facts span {
+    gap: 3px;
+  }
+  .science .tech-facts > svg {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    padding: 2px;
+    background: var(--inset);
+    width: 19px;
+    height: 19px;
+    border-radius: 50%;
+  }
+}
+.mobile-research {
+  display: grid;
+  gap: 10px;
+}
+.mobile-research summary {
+  cursor: pointer;
+  padding: 14px;
+  font-weight: 600;
+}
+.mobile-research summary small {
+  margin-left: auto;
+}
+.mobile-research details > div {
+  padding: 0 12px 12px 24px;
+  position: relative;
+}
+.mobile-step {
+  position: relative;
+}
+.mobile-step + .mobile-step {
+  margin-top: 12px;
+}
+.mobile-step:before,
+.mobile-step:after {
+  content: "";
+  position: absolute;
+  left: -12px;
+  border-left: 2px solid var(--input);
+  width: 12px;
+}
+.mobile-step:before {
+  bottom: 48px;
+  top: -12px;
+  border-bottom: 2px solid var(--input);
+  border-radius: 0 0 0 6px;
+}
+.mobile-step:not(:last-child):after {
+  bottom: -12px;
+  top: calc(100% - 54px);
+}
+.science .mobile-step > small {
+  line-height: 1.5;
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+.mobile-step small button {
+  color: var(--primary);
+}
+.mobile-step .technology {
+  width: 100%;
+}
+@media (max-width: 820px) {
+  .lab-status {
+    padding: 6px 12px;
+  }
+  .science .lab-tip {
+    display: none;
+  }
+  .lab-class summary {
+    min-height: 40px;
+  }
+  .lab-status .lab-active,
+  .lab-goal {
+    width: 100%;
+    border: none;
+    margin: 0;
+    padding: 8px 0;
+    border-top: 1px solid var(--border);
+  }
+  .lab-active {
+    flex-wrap: wrap;
+  }
+  .lab-active strong {
+    margin-left: auto;
+  }
+  .lab-active progress {
+    order: 4;
+    width: 100%;
+    flex-basis: 100%;
+  }
+  .science .lab-goal {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0;
+  }
+  .lab-goal small {
+    grid-column: 1;
+  }
+  .lab-goal button[aria-label] {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .goal-next {
+    font-size: 14px;
+    grid-column: 1/-1;
+  }
+  .science .technology {
+    grid-template-columns: 76px 1fr;
+  }
+  .science .technology img {
+    min-height: 72px;
+  }
+  .science .page-title nav {
+    font-size: 14px;
+  }
+  .research-dialog article {
+    padding: 14px;
+    gap: 12px;
+  }
+  .science .research-dialog header {
+    gap: 10px;
+  }
+  .science .research-dialog header img {
+    width: 65px;
+  }
+  .science .research-dialog h2 {
+    font-size: 18px;
+  }
+  .science .research-dialog .cost {
+    gap: 4px;
+    font-size: 13px;
+  }
+  .science .research-dialog .cost svg {
+    width: 14px;
+  }
+  .research-dialog .tech-step {
+    font-size: 13px;
+  }
+}

@@ -99,6 +99,16 @@ npm run dev
 
 Open the loopback address that Vite prints. It proxies `/api` to the local backend on port 3000. No local TLS proxy is needed.
 
+## Automated playtests
+
+Follow the [one-time setup](backend/src/tests/README.md) with Node.js 22 and local Docker. Run the full suite from the repository root.
+
+```bash
+npm --prefix backend run test:all
+```
+
+This type-checks both projects, runs the backend and frontend tests and plays through the game in Chromium at desktop and phone widths. Each Vitest run provisions a disposable PostgreSQL instance. You can leave the game offline and the Clerk keys unset. [GitHub Actions](.github/workflows/playtest.yml) runs the same checks on pushes and pull requests.
+
 ## Project Structure
 
 The [gameplay backlog](userstories/README.md) contains proposed features and acceptance checks. The in-game wiki covers current mechanics.

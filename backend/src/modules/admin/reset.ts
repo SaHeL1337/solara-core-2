@@ -204,6 +204,7 @@ export function resetPlayer(userId: string, expectedStart: string) {
           discoveryProgress: 0,
           freightPaused: false,
           freightCheck: null,
+          researchGoalId: null,
           lastUpdate: now,
           riftJoinedAt: now,
         },

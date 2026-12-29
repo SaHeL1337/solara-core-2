@@ -95,6 +95,7 @@ model User {
   templates       PlanetTemplate[]
   researchedNodes ResearchedNode[]
   researchQueue   ResearchQueue[]
+  researchGoalId  String?
   conquests       Conquest[]
 }
 

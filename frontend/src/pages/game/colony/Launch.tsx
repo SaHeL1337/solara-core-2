@@ -8,32 +8,22 @@ import { models } from "@/lib/shipModels";
 
 function Hull({ type, shadow = false }: { type: string; shadow?: boolean }) {
   const model = models[type];
-  const excavator = type === "EXCAVATOR";
-  const size = model.width / (excavator ? 320 : 250);
+  const size = model.width / 250;
   return (
-    <g transform={`scale(${size}) translate(${excavator ? "-160 -120" : "-125 -125"})`}>
+    <g transform={`scale(${size}) translate(-125 -125)`}>
       {shadow ? (
         <path d={model.outline} fill="#100f1a" fillRule="evenodd" />
       ) : (
         <>
           <g className="launch-jets">
             {model.engines.map(([x, y]) => (
-              <g key={x + "-" + y} transform={`translate(${x} ${y}) rotate(${excavator ? 180 : -34})`}>
+              <g key={x + "-" + y} transform={`translate(${x} ${y}) rotate(-34)`}>
                 <path d="M-5 -12Q48 -8 112 0Q48 8 -5 12Z" fill="url(#jet-tail)" />
                 <path d="M0 -7L58 0 0 7Z" fill="url(#jet-core)" />
               </g>
             ))}
           </g>
-          <g clipPath={`url(#hull-${type})`}>
-            {/* The excavator portrait is already banked in its SVG. Align its
-          hull to the engine coordinates before the common flight turn. */}
-            <image
-              href={shipArt(type)}
-              width={excavator ? 320 : 250}
-              height={excavator ? 240 : 250}
-              transform={excavator ? "rotate(23 160 120)" : undefined}
-            />
-          </g>
+          <image href={shipArt(type)} width="250" height="250" clipPath={`url(#hull-${type})`} />
         </>
       )}
     </g>
@@ -72,9 +62,7 @@ export function Launches({ yard, departures }: { yard: Plot; departures: Departu
       {flying.map(({ id, type, delay }) => (
         <g key={id} data-launch={type} style={{ animationDelay: delay + "s" }}>
           <g className="launch-shadow">
-            <g transform={type === "EXCAVATOR" ? "scale(-1 1) rotate(34)" : undefined}>
-              <Hull type={type} shadow />
-            </g>
+            <Hull type={type} shadow />
           </g>
           <g
             className="launch-ascent"
@@ -82,9 +70,7 @@ export function Launches({ yard, departures }: { yard: Plot; departures: Departu
               if (e.currentTarget === e.target) setFlying((list) => list.filter((f) => f.id !== id));
             }}
           >
-            <g transform={type === "EXCAVATOR" ? "scale(-1 1) rotate(34)" : undefined}>
-              <Hull type={type} />
-            </g>
+            <Hull type={type} />
           </g>
         </g>
       ))}

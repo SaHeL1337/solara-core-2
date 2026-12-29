@@ -5,6 +5,7 @@ import { shipArt } from "@/lib/shipArt";
 import { formatNumber as fmt } from "@/lib/utils";
 import { useGame } from "@/context/GameContext";
 import { Intelligence, type Intel } from "../Scanning";
+import { projectEffect } from "../research";
 import { PersonLink, Place, ReportText, type Person, type Point } from "./Links";
 
 const resources = {
@@ -379,7 +380,7 @@ function description(d: Data) {
         " Players, bots and wormholes can now attack your planets."
       );
     case "RESEARCH_COMPLETE":
-      return d.benefits || "Research is now active across your empire.";
+      return d.benefits ? projectEffect(d.benefits) : "Research is now active across your empire.";
     case "CONQUEST_STARTED":
       return "Siege started. Capture requires " + d.pointsRequired + " points.";
     case "PLANET_UNDER_SIEGE":

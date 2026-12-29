@@ -494,9 +494,11 @@ function FleetForm({ order }: { order?: MapOrder }) {
                         handleShipQuantity(ship.type, String(Math.min(limit, +e.target.value)))
                       }
                       aria-label={cfg.name + " quantity"}
+                      disabled={!validMission || isDispatching}
                       className="w-full min-w-0 bg-card border border-border text-center text-sm text-foreground px-1 py-2 focus:outline-none focus:border-primary"
                     />
                     <button
+                      disabled={!validMission || isDispatching}
                       onClick={() => handleShipQuantity(ship.type, String(limit))}
                       className="px-2 bg-card text-muted-foreground border border-border hover:text-primary hover:border-primary text-[13px] font-bold tracking-normal transition-colors"
                     >

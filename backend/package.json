@@ -11,7 +11,11 @@
     "start:worker": "ts-node src/worker.ts",
     "test": "vitest",
     "test:watch": "vitest watch",
-    "test:run": "vitest run"
+    "test:run": "vitest run",
+    "test:browser": "vitest run --config vitest.browser.config.ts",
+    "test:all": "npm run typecheck && npm --prefix ../frontend run typecheck && npm run test:run && npm --prefix ../frontend test && npm run test:browser",
+    "test:prepare": "prisma generate",
+    "typecheck": "tsc --noEmit"
   },
   "keywords": [],
   "author": "",
@@ -30,6 +34,7 @@
     "@types/node": "^25.1.0",
     "@types/pg": "^8.16.0",
     "@types/supertest": "^6.0.3",
+    "playwright": "1.66.1",
     "prisma": "^7.3.0",
     "supertest": "^7.2.2",
     "ts-node": "^10.9.2",

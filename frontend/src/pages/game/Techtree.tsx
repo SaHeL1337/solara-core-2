@@ -1,425 +1,618 @@
-import { useQueueFinish } from "./useQueueFinish";
-import WikiLink from "@/wiki/WikiLink";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { useCallback, useLayoutEffect, useState, useEffect, useRef } from "react";
-import api from "@/lib/api";
-import { useGame } from "@/context/GameContext";
-import { formatTime, formatNumber } from "@/lib/utils";
-import { Lock, CheckCircle2, X, Clock, ChevronRight } from "lucide-react";
-import { FluxIcon } from "@/components/ui/icons";
+import {
+  ArrowRight,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  CircleCheck,
+  Clock,
+  FlaskConical,
+  Lock,
+  Target,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
+import { FluxIcon } from "@/components/ui/icons";
+import { useGame } from "@/context/GameContext";
+import api from "@/lib/api";
+import { formatNumber, formatTime } from "@/lib/utils";
+import WikiLink from "@/wiki/WikiLink";
 import { CLASSES } from "./PlayerSetup";
+import { useQueueFinish } from "./useQueueFinish";
+import {
+  benefit,
+  elapsedTime,
+  illustration,
+  layout,
+  plan,
+  projectEffect,
+  remaining,
+  routeTo,
+  type ResearchState,
+} from "./research";
+import "./research.css";
 
-type TechtreeNode = {
-  name: string;
-  description: string;
-  benefits: string;
-  costFlux: number;
-  buildTimeInSeconds: number;
-  requirements: string[];
-  classes: string[];
-  icon: string;
-};
-
-type QueueItem = {
-  id: string;
-  nodeId: string;
-  status: string;
-  durationSec: number;
-  startedAt: string;
-  finishedAt: string;
+const empty: ResearchState = {
+  nodes: {},
+  researched: [],
+  playerClass: "",
+  queue: [],
+  researchGoalId: null,
 };
 
 export default function Techtree() {
   const { user, refreshUser } = useGame();
-  const [nodes, setNodes] = useState<Record<string, TechtreeNode>>({});
-  const [researched, setResearched] = useState<string[]>([]);
-  const [queue, setQueue] = useState<QueueItem[]>([]);
-  const [playerClass, setPlayerClass] = useState<string>("");
-  const location = useLocation();
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(
-    location.state?.reviewNodeId ?? null,
-  );
-
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [pending, setPending] = useState(false);
+  const [state, setState] = useState(empty);
   const [loading, setLoading] = useState(true);
+  const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState("");
-  useEffect(() => {
-    if (selectedNodeId && nodes[selectedNodeId]) dialog.current?.showModal();
-    else dialog.current?.close();
-  }, [selectedNodeId, nodes]);
+  const [now, setNow] = useState(Date.now);
+  const location = useLocation();
+  const [selected, setSelected] = useState<string | null>(location.state?.reviewNodeId ?? null);
+  const [hover, setHover] = useState<string | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const { nodes, researched, queue, playerClass, researchGoalId: goal } = state;
+  const active = queue[0];
+  const flux = user?.flux ?? 0;
+  const tree = useMemo(() => layout(nodes, playerClass), [nodes, playerClass]);
+  const complete = tree.visible.filter((id) => researched.includes(id)).length;
+  const id = selected && tree.positions.has(selected) ? selected : null;
+  const target = id ?? hover ?? goal;
+  const path = useMemo(() => (target ? routeTo(nodes, target) : []), [target, nodes]);
+  const goalPath = useMemo(() => (goal ? routeTo(nodes, goal) : []), [goal, nodes]);
+  const goalPlan = plan(state, goalPath, now);
+  const activeClass = CLASSES.find((c) => c.id === playerClass);
+  const [mobile, setMobile] = useState(() => matchMedia("(max-width:820px)").matches);
 
-  const [now, setNow] = useState(Date.now());
-
-  const fetchTechtree = useCallback(async () => {
+  const reload = useCallback(async () => {
     try {
-      const { data } = await api.get("/techtree");
-      setNodes(data.nodes);
-      setResearched(data.researched);
-      setQueue(data.queue);
-      setPlayerClass(data.playerClass);
-    } catch (err) {
-      console.error("Failed to fetch techtree", err);
+      const { data } = await api.get<ResearchState>("/techtree");
+      setState(data);
+      setNow(Date.now());
+    } catch {
       toast.error("Couldn’t load research.");
     } finally {
       setLoading(false);
     }
   }, []);
-
   useEffect(() => {
-    fetchTechtree();
-  }, [fetchTechtree]);
-
+    void reload();
+  }, [reload]);
+  useQueueFinish(reload, active?.finishedAt);
   useEffect(() => {
-    const interval = setInterval(() => {
-      setNow(Date.now());
-    }, 1000);
-    return () => clearInterval(interval);
+    if (!active) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [active]);
+  useEffect(() => {
+    const query = matchMedia("(max-width:820px)");
+    const change = () => {
+      setMobile(query.matches);
+      setHover(null);
+    };
+    query.addEventListener("change", change);
+    return () => query.removeEventListener("change", change);
   }, []);
+  useEffect(() => {
+    const el = dialog.current;
+    if (!el) return;
+    if (id) {
+      if (!el.open) el.showModal();
+      el.scrollTop = 0;
+    } else el.close();
+  }, [id]);
 
-  useQueueFinish(fetchTechtree, queue[0]?.finishedAt);
-
-  const handleResearch = async (nodeId: string) => {
+  function inspect(value: string | null) {
+    setFailure("");
+    setHover(null);
+    setSelected(value);
+  }
+  async function act(action: "research" | "goal", nodeId: string | null) {
     if (pending) return;
     setPending(true);
     try {
-      await api.post("/techtree/research", { nodeId });
-      setSelectedNodeId(null);
-      await fetchTechtree();
-      await refreshUser();
-    } catch (err: any) {
-      setFailure(err.response?.data?.error || "Couldn’t start research.");
+      const { data } = await api.post("/techtree/" + action, { nodeId });
+      if (action === "goal") {
+        setState((previous) => ({ ...previous, researchGoalId: data.researchGoalId }));
+      } else {
+        await Promise.all([reload(), refreshUser()]);
+      }
+      inspect(null);
+    } catch (error: any) {
+      setFailure(error.response?.data?.error || "Couldn’t save research.");
     } finally {
       setPending(false);
     }
-  };
+  }
 
-  const getFinishTimeString = (finishTimeMs: number) => {
-    const finishDate = new Date(finishTimeMs);
-    const nowObj = new Date();
-    const isSameDay =
-      finishDate.getDate() === nowObj.getDate() &&
-      finishDate.getMonth() === nowObj.getMonth() &&
-      finishDate.getFullYear() === nowObj.getFullYear();
-    const timeStr = finishDate.toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-    });
-    if (!isSameDay) {
-      const dateStr = finishDate.toLocaleDateString([], { month: "short", day: "numeric" });
-      return `${dateStr} ${timeStr}`;
-    }
-    return timeStr;
-  };
+  function status(key: string) {
+    if (researched.includes(key)) return "Complete";
+    if (active?.nodeId === key) return "Researching";
+    if (!nodes[key].requirements.every((req) => researched.includes(req))) return "Locked";
+    if (active) return "Lab busy";
+    return flux < nodes[key].costFlux ? "Need Flux" : "Available";
+  }
 
-  const renderActiveResearch = () => {
-    if (queue.length === 0) return null;
-    const q = queue[0];
-    const nodeConfig = nodes[q.nodeId];
-    if (!nodeConfig) return null;
-
-    const start = new Date(q.startedAt).getTime();
-    const finishTimeMs = start + q.durationSec * 1000;
-    const elapsedSec = Math.floor((now - start) / 1000);
-    const progress = Math.min(100, Math.max(0, (elapsedSec / q.durationSec) * 100));
-    const remSec = Math.max(0, q.durationSec - elapsedSec);
-
+  function card(key: string) {
+    const node = nodes[key],
+      label = status(key),
+      position = tree.positions.get(key)!;
+    const working = label === "Researching";
+    const Icon = working
+      ? FlaskConical
+      : label === "Complete"
+        ? CircleCheck
+        : label === "Locked"
+          ? Lock
+          : null;
     return (
-      <section className="well experiment">
-        <img src="/buildings/research_lab.webp" alt="" />
-        <div>
-          <h2>{nodeConfig.name}</h2>
-          <small>Finishes {getFinishTimeString(finishTimeMs)}</small>
-        </div>
-        <strong>{formatTime(remSec)}</strong>
-        <progress aria-label="Research progress" max="100" value={progress} />
-      </section>
+      <button
+        key={key}
+        id={"node-" + key}
+        className="technology"
+        data-state={label}
+        data-onpath={path.includes(key)}
+        data-goal={key === goal}
+        style={mobile ? undefined : { gridColumn: position.tier, gridRow: position.row + 1 }}
+        onMouseEnter={() => !mobile && setHover(key)}
+        onMouseLeave={() => setHover(null)}
+        onFocus={(e) => {
+          if (!mobile && e.currentTarget.matches(":focus-visible")) setHover(key);
+        }}
+        onBlur={() => setHover(null)}
+        onClick={() => inspect(key)}
+      >
+        <img src={illustration(key)} alt="" />
+        <span className="tech-copy">
+          <strong>{node.name}</strong>
+          <small>{benefit(key, node)}</small>
+        </span>
+        <span className="tech-facts">
+          <span>
+            {Icon && <Icon />}
+            {working ? formatTime(remaining(active, now)) : label}
+          </span>
+          {key === goal && <Target aria-label="Research goal" />}
+          {!working && label !== "Complete" && (
+            <>
+              <span>
+                <FluxIcon />
+                {formatNumber(node.costFlux)}
+              </span>
+              <span>
+                <Clock />
+                {elapsedTime(node.buildTimeInSeconds)}
+              </span>
+            </>
+          )}
+        </span>
+        {working && (
+          <progress
+            aria-label="Research progress"
+            max={active.durationSec}
+            value={active.durationSec - remaining(active, now)}
+          />
+        )}
+      </button>
     );
-  };
-
-  // Group nodes into tiers for dependency arrows
-  const tiers: string[][] = [];
-  const placed = new Set<string>();
-
-  if (Object.keys(nodes).length > 0) {
-    let keepGoing = true;
-    while (keepGoing) {
-      const currentTier: string[] = [];
-      Object.entries(nodes).forEach(([id, node]) => {
-        if (!placed.has(id)) {
-          const reqsMet = node.requirements.every((req) => placed.has(req));
-          if (reqsMet) {
-            currentTier.push(id);
-          }
-        }
-      });
-      if (currentTier.length > 0) {
-        tiers.push(currentTier);
-        currentTier.forEach((id) => placed.add(id));
-      } else {
-        keepGoing = false;
-        // Dump the rest (unreachable/cycles)
-        const remainder = Object.keys(nodes).filter((id) => !placed.has(id));
-        if (remainder.length > 0) {
-          tiers.push(remainder);
-        }
-      }
-    }
   }
 
-  function status(id: string) {
-    const node = nodes[id];
-    if (researched.includes(id)) return "Complete";
-    if (queue.some((q) => q.nodeId === id)) return "Researching";
-    if (node.classes?.length && !node.classes.includes(playerClass))
-      return node.classes.join(" / ") + " only";
-    if (!node.requirements.every((req) => researched.includes(req))) return "Locked";
-    if (queue.length) return "Lab busy";
-    if (!user || user.flux < node.costFlux) return "Need Flux";
-    return "Available";
+  function details(key: string) {
+    const node = nodes[key];
+    const label = status(key);
+    const proposed = plan(state, path, now);
+    const unlocks = tree.visible.filter((other) => nodes[other].requirements.includes(key));
+    const unmet = label === "Locked";
+    const done = label === "Complete";
+    return (
+      <article>
+        <header>
+          <img src={illustration(key)} alt="" />
+          <div>
+            <small>
+              Tier {tree.positions.get(key)?.tier} · {label}
+            </small>
+            <h2>{node.name}</h2>
+            <span className="cost">
+              <FluxIcon />
+              {formatNumber(node.costFlux)} Flux <Clock />
+              {elapsedTime(node.buildTimeInSeconds)}
+            </span>
+          </div>
+          <button aria-label="Close technology details" onClick={() => inspect(null)}>
+            <X />
+          </button>
+        </header>
+        <p>{projectEffect(node.benefits)}</p>
+        {key === "PRODUCTION_1" && (
+          <Link className="tech-building" to="/wiki/shield-generator">
+            Unlocks the Shield Generator <ChevronRight />
+          </Link>
+        )}
+        {path.length > 1 && (
+          <section>
+            <h3>{unmet ? "Research path" : "Prerequisites"}</h3>
+            {path
+              .filter((step) => unmet || step !== key)
+              .map((step) => {
+                const isDone = researched.includes(step),
+                  working = active?.nodeId === step;
+                return (
+                  <button
+                    key={step}
+                    disabled={step === key}
+                    className="tech-step"
+                    onClick={() => inspect(step)}
+                  >
+                    {isDone ? (
+                      <Check />
+                    ) : working ? (
+                      <FlaskConical />
+                    ) : step === key ? (
+                      <Target />
+                    ) : step === proposed.next ? (
+                      <ArrowRight />
+                    ) : (
+                      <Lock />
+                    )}
+                    {nodes[step].name}
+                    <small>
+                      {isDone
+                        ? "Done"
+                        : working
+                          ? formatTime(remaining(active, now))
+                          : formatNumber(nodes[step].costFlux) + " Flux"}
+                    </small>
+                  </button>
+                );
+              })}
+            {unmet && (
+              <div className="tech-total">
+                <span>Remaining</span>
+                <strong>{formatNumber(proposed.cost)} Flux</strong>
+                <span>{elapsedTime(proposed.seconds)}</span>
+              </div>
+            )}
+          </section>
+        )}
+        {!!unlocks.length && (
+          <section>
+            <h3>Unlocks</h3>
+            {unlocks.map((step) => (
+              <button className="tech-step" key={step} onClick={() => inspect(step)}>
+                {nodes[step].name}
+                <ChevronRight />
+              </button>
+            ))}
+          </section>
+        )}
+        {failure && <p role="alert">{failure}</p>}
+        {label === "Need Flux" && (
+          <p>
+            {formatNumber(flux)} Flux available · {formatNumber(node.costFlux - flux)} more needed
+          </p>
+        )}
+        {!done && (
+          <footer>
+            {label === "Available" && (
+              <button
+                className="control primary"
+                disabled={pending}
+                onClick={() => act("research", key)}
+              >
+                Start research
+              </button>
+            )}
+            {label === "Need Flux" && (
+              <Link
+                className="control primary"
+                to="/trading"
+                state={{ research: { id: key, name: node.name, cost: node.costFlux } }}
+              >
+                Exchange resources
+              </Link>
+            )}
+            {unmet && proposed.next && (
+              <button className="control" onClick={() => inspect(proposed.next!)}>
+                Next · {nodes[proposed.next].name} <ChevronRight />
+              </button>
+            )}
+            <button
+              className={"control" + (unmet ? " primary" : "")}
+              disabled={pending}
+              onClick={() => act("goal", goal === key ? null : key)}
+            >
+              <Target />
+              {goal === key ? "Clear goal" : goal ? "Change research goal" : "Set research goal"}
+            </button>
+          </footer>
+        )}
+      </article>
+    );
   }
-  function inspect(id: string) {
-    setFailure("");
-    setSelectedNodeId(id);
-  }
-  const selected = selectedNodeId && nodes[selectedNodeId];
-  const art: Record<string, string> = {
-    QUEUE_1: "buildings/stages/government_building-1",
-    QUEUE_2: "buildings/stages/government_building-2",
-    QUEUE_3: "buildings/stages/government_building-3",
-    PLANNING: "buildings/government_building",
-    AUTO_BUILD: "buildings/storage",
-    AUTO_SHIPS: "buildings/shipyard",
-    REGIONAL: "buildings/trading_hub",
-    FAST_FREIGHT: "ships/miner",
-    AUTO_FREIGHT: "buildings/trading_hub",
-    LOGISTICS: "ships/battleship",
-    EXCAVATION: "ships/miner",
-    COMPRESSION: "buildings/storage",
-    ANALYSIS: "buildings/isotope_collector",
-    DEEP_MINING: "ships/miner",
-    PRODUCTION_1: "buildings/titanium_mine",
-    PRODUCTION_2: "buildings/isotope_collector",
-    HARVESTER_PROD: "ships/miner",
-    BASTION_SHIELD_1: "ships/bulwark",
-    COMMANDER_ATTACK_1: "ships/battleship",
-  };
-  const image = (id: string) => "/" + (art[id] ?? "buildings/research_lab") + ".webp";
+
   return (
     <div className="command science">
       <header className="page-title">
-        <h1>
-          Research
-          <WikiLink topic="research" />
+        <h1 className="flex items-center gap-2">
+          Research <WikiLink topic="research" />
         </h1>
-        <span>
-          {researched.length} / {Object.keys(nodes).length} complete
-        </span>
-      </header>
-      <details className="well specialties">
-        <summary>
-          <img src="/buildings/research_lab.webp" alt="" />
-          <div>
-            <strong>{playerClass}</strong>
-            <small>{CLASSES.find((c) => c.id === playerClass)?.benefits.join(" · ")}</small>
-          </div>
+        <nav>
           <span>
-            Class bonuses <ChevronRight />
+            {complete} / {tree.visible.length} complete
           </span>
-        </summary>
-        <div>
-          {CLASSES.map((c) => (
-            <div key={c.id}>
-              <strong>
-                <c.icon />
-                {c.name}
-              </strong>
-              {c.benefits.map((b) => (
-                <small key={b}>{b}</small>
-              ))}
-            </div>
-          ))}
-        </div>
-      </details>
-      {renderActiveResearch()}
+          <Link to="/trading">
+            <FluxIcon />
+            {formatNumber(flux)} Flux
+          </Link>
+        </nav>
+      </header>
       {loading ? (
         <p>Loading research…</p>
-      ) : !tiers.length ? (
-        <button className="control" onClick={fetchTechtree}>
+      ) : !tree.visible.length ? (
+        <button className="control" onClick={reload}>
           Reload research
         </button>
       ) : (
-        <div className="tech-tree">
-          <Dependencies nodes={nodes} researched={researched} />
-          {tiers.map((ids, i) => (
-            <section key={i}>
-              <h2>Tier {i + 1}</h2>
-              <div>
-                {ids.map((id) => {
-                  const node = nodes[id],
-                    state = status(id);
-                  const locked = state === "Locked" || state.endsWith("only");
-                  return (
-                    <button
-                      id={"node-" + id}
-                      key={id}
-                      className="well technology"
-                      data-locked={locked}
-                      data-state={state}
-                      onClick={() => inspect(id)}
-                    >
-                      <img src={image(id)} alt="" />
-                      <span>
-                        <strong>{node.name}</strong>
-                        <small>
-                          {locked ? <Lock /> : state === "Complete" ? <CheckCircle2 /> : null}
-                          {state}
-                        </small>
-                        <span className="cost">
-                          <FluxIcon /> {formatNumber(node.costFlux)} <Clock />{" "}
-                          {formatTime(node.buildTimeInSeconds)}
-                        </span>
-                      </span>
-                    </button>
-                  );
-                })}
+        <>
+          <div className="lab-status well">
+            {activeClass && (
+              <details className="lab-class">
+                <summary>
+                  <activeClass.icon />
+                  {activeClass.name}
+                  <ChevronDown />
+                </summary>
+                <div>
+                  {CLASSES.map((c) => (
+                    <section key={c.id}>
+                      <strong>
+                        <c.icon />
+                        {c.name}
+                      </strong>
+                      {c.benefits.map((b) => (
+                        <small key={b}>{b}</small>
+                      ))}
+                    </section>
+                  ))}
+                </div>
+              </details>
+            )}
+            {active && nodes[active.nodeId] ? (
+              <button className="lab-active" onClick={() => inspect(active.nodeId)}>
+                <FlaskConical />
+                {nodes[active.nodeId].name}
+                <progress
+                  aria-label="Lab progress"
+                  max={active.durationSec}
+                  value={active.durationSec - remaining(active, now)}
+                />
+                <strong>{formatTime(remaining(active, now))}</strong>
+              </button>
+            ) : (
+              <span className="lab-idle">
+                <FlaskConical />
+                {complete === tree.visible.length ? "All research complete" : "Lab idle"}
+              </span>
+            )}
+            {!goal && complete !== tree.visible.length && (
+              <small className="lab-tip">
+                <Target />
+                Select a technology to set a goal
+              </small>
+            )}
+            {goal && nodes[goal] && (
+              <div className="lab-goal">
+                <button onClick={() => inspect(goal)}>
+                  <Target />
+                  <strong>{nodes[goal].name}</strong>
+                </button>
+                <small>
+                  {formatNumber(goalPlan.cost)} Flux · {elapsedTime(goalPlan.seconds)} remaining
+                </small>
+                {goalPlan.next && (
+                  <button className="goal-next" onClick={() => inspect(goalPlan.next!)}>
+                    Next · {nodes[goalPlan.next].name}
+                    <ChevronRight />
+                  </button>
+                )}
+                <button
+                  aria-label="Clear goal"
+                  title="Clear goal"
+                  disabled={pending}
+                  onClick={() => act("goal", null)}
+                >
+                  <X />
+                </button>
               </div>
-            </section>
-          ))}
-        </div>
+            )}
+          </div>
+          {mobile ? (
+            <div className="mobile-research">
+              {Array.from(tree.groups, ([branch, keys]) => (
+                <details
+                  key={branch}
+                  className="well"
+                  open={
+                    keys.includes(goalPlan.next ?? "") ||
+                    keys.includes(active?.nodeId) ||
+                    (!goal && !active && branch === "Economy")
+                  }
+                >
+                  <summary>
+                    {branch}
+                    <small>
+                      {keys.filter((key) => researched.includes(key)).length} / {keys.length}
+                    </small>
+                    <ChevronDown />
+                  </summary>
+                  <div>
+                    {keys.map((key, index) => {
+                      const requirements = nodes[key].requirements;
+                      const links =
+                        requirements.length === 1 && requirements[0] === keys[index - 1]
+                          ? []
+                          : requirements;
+                      return (
+                        <div key={key} className="mobile-step">
+                          {!!links.length && (
+                            <small>
+                              Requires{" "}
+                              {links.map((req, i) => (
+                                <span key={req}>
+                                  {i > 0 ? " + " : ""}
+                                  <button onClick={() => inspect(req)}>{nodes[req]?.name}</button>
+                                </span>
+                              ))}
+                            </small>
+                          )}
+                          {card(key)}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </details>
+              ))}
+            </div>
+          ) : (
+            <Board tree={tree} state={state} path={path} card={card} />
+          )}
+        </>
       )}
       <dialog
         ref={dialog}
-        className="tech-info"
+        className="research-dialog"
         aria-label="Technology details"
-        onCancel={() => setSelectedNodeId(null)}
+        onCancel={() => inspect(null)}
         onClick={(e) => {
-          if (e.target === e.currentTarget) setSelectedNodeId(null);
+          if (e.target === e.currentTarget) inspect(null);
         }}
       >
-        {selected && selectedNodeId && (
-          <article>
-            <header>
-              <img src={image(selectedNodeId)} alt="" />
-              <div>
-                <h2>{selected.name}</h2>
-                <small>{status(selectedNodeId)}</small>
-              </div>
-              <button aria-label="Close technology details" onClick={() => setSelectedNodeId(null)}>
-                <X />
-              </button>
-            </header>
-            <p>{selected.description}</p>
-            <strong>{selected.benefits}</strong>
-            {!!selected.requirements.length && (
-              <div>
-                <small>Requires</small>
-                {selected.requirements.map((req) => (
-                  <button key={req} disabled={!nodes[req]} onClick={() => inspect(req)}>
-                    {researched.includes(req) ? <CheckCircle2 /> : <Lock />}
-                    {nodes[req]?.name ?? req}
-                    <ChevronRight />
-                  </button>
-                ))}
-              </div>
-            )}
-            {Object.keys(nodes).some((key) => nodes[key].requirements.includes(selectedNodeId)) && (
-              <div>
-                <small>Unlocks</small>
-                {Object.keys(nodes)
-                  .filter((key) => nodes[key].requirements.includes(selectedNodeId))
-                  .map((key) => (
-                    <button key={key} onClick={() => inspect(key)}>
-                      {nodes[key].name}
-                      <ChevronRight />
-                    </button>
-                  ))}
-              </div>
-            )}
-            <span className="cost">
-              <FluxIcon />
-              {formatNumber(selected.costFlux)} Flux <Clock />
-              {formatTime(selected.buildTimeInSeconds)}
-            </span>
-            {failure && <p role="alert">{failure}</p>}
-            {status(selectedNodeId) === "Need Flux" && user ? (
-              <>
-                <p>
-                  {formatNumber(user.flux)} Flux available ·{" "}
-                  {formatNumber(selected.costFlux - user.flux)} more needed
-                </p>
-                <Link
-                  className="control primary"
-                  to="/trading"
-                  state={{
-                    research: { id: selectedNodeId, name: selected.name, cost: selected.costFlux },
-                  }}
-                >
-                  Exchange resources
-                </Link>
-              </>
-            ) : (
-              <button
-                className="control primary"
-                disabled={pending || status(selectedNodeId) !== "Available"}
-                onClick={() => handleResearch(selectedNodeId)}
-              >
-                {pending
-                  ? "Starting…"
-                  : status(selectedNodeId) === "Available"
-                    ? "Start research"
-                    : status(selectedNodeId)}
-              </button>
-            )}
-          </article>
-        )}
+        {id && details(id)}
       </dialog>
     </div>
   );
 }
 
-// Measure the actual buttons so wrapped names and font scaling keep the links aligned.
-function Dependencies({
-  nodes,
-  researched,
-}: {
-  nodes: Record<string, TechtreeNode>;
-  researched: string[];
-}) {
-  const svg = useRef<SVGSVGElement>(null);
-  const [lines, setLines] = useState<{ path: string; from: string; to: string }[]>([]);
+type BoardProps = {
+  tree: ReturnType<typeof layout>;
+  state: ResearchState;
+  path: string[];
+  card: (id: string) => React.ReactNode;
+};
+
+function Board({ tree, state, path, card }: BoardProps) {
+  const root = useRef<HTMLDivElement>(null);
+  const port = useRef<HTMLDivElement>(null);
+  const [lines, setLines] = useState<{ from: string; to: string; d: string }[]>([]);
+  const [edges, setEdges] = useState({ left: false, right: false });
+  const drag = useRef<{ x: number; offset: number } | null>(null);
+  function checkEdges() {
+    const el = port.current!;
+    setEdges({
+      left: el.scrollLeft > 1,
+      right: el.scrollWidth - el.scrollLeft > el.clientWidth + 1,
+    });
+  }
   useLayoutEffect(() => {
-    const root = svg.current!.parentElement!;
+    const el = root.current!;
     const observer = new ResizeObserver(() => {
-      const origin = root.getBoundingClientRect();
-      const links = [];
-      for (const [to, node] of Object.entries(nodes)) {
-        const end = document.getElementById("node-" + to)?.getBoundingClientRect();
-        if (!end) continue;
-        for (const from of node.requirements) {
-          const start = document.getElementById("node-" + from)?.getBoundingClientRect();
-          if (!start || start.right >= end.left) continue;
-          const x = start.right - origin.left,
-            y = start.top - origin.top + start.height / 2;
-          const u = end.left - origin.left,
-            v = end.top - origin.top + end.height / 2;
+      checkEdges();
+      const bounds = el.getBoundingClientRect();
+      const box = (key: string) => document.getElementById("node-" + key)?.getBoundingClientRect();
+      const connections = [];
+      for (const to of tree.visible) {
+        const b = box(to);
+        if (!b) continue;
+        for (const from of state.nodes[to].requirements) {
+          const a = box(from);
+          if (!a) continue;
+          const x = a.right - bounds.left,
+            y = a.top + a.height / 2 - bounds.top;
+          const u = b.left - bounds.left,
+            v = b.top + b.height / 2 - bounds.top;
           const mid = (x + u) / 2;
-          links.push({ from, to, path: `M${x},${y} H${mid} V${v} H${u}` });
+          const r = Math.min(6, Math.abs(y - v) / 2),
+            turn = r * Math.sign(v - y);
+          const bend = r
+            ? `H${mid - r} q${r} 0 ${r} ${turn} V${v - turn} q0 ${turn} ${r} ${turn}`
+            : "";
+          connections.push({ from, to, d: `M${x} ${y} ${bend} H${u - 2} m-4 -4 l4 4 -4 4` });
         }
       }
-      setLines(links);
+      setLines(connections);
     });
-    observer.observe(root);
-    root.querySelectorAll("button").forEach((button) => observer.observe(button));
+    observer.observe(el);
+    observer.observe(port.current!);
+    el.querySelectorAll("button").forEach((button) => observer.observe(button));
     return () => observer.disconnect();
-  }, [nodes]);
+  }, [tree, state.nodes]);
   return (
-    <svg ref={svg} aria-hidden="true" className="dependencies">
-      {lines.map(({ path, from, to }) => (
-        <path d={path} key={from + to} data-ready={researched.includes(from)} />
-      ))}
-    </svg>
+    <section className="research-board" aria-label="Technology tree">
+      {(edges.left || edges.right) && (
+        <div className="tree-pan">
+          <button
+            aria-label="Earlier tiers"
+            disabled={!edges.left}
+            onClick={() => port.current?.scrollBy({ left: -260 })}
+          >
+            <ChevronLeft />
+          </button>
+          <button
+            aria-label="Later tiers"
+            disabled={!edges.right}
+            onClick={() => port.current?.scrollBy({ left: 260 })}
+          >
+            <ChevronRight />
+          </button>
+        </div>
+      )}
+      <div
+        ref={port}
+        className="tree-viewport"
+        onScroll={checkEdges}
+        onPointerDown={(e) => {
+          if (
+            e.pointerType !== "mouse" ||
+            e.button !== 0 ||
+            (e.target instanceof Element && e.target.closest("button"))
+          )
+            return;
+          drag.current = { x: e.clientX, offset: e.currentTarget.scrollLeft };
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={(e) => {
+          if (drag.current)
+            e.currentTarget.scrollLeft = drag.current.offset + drag.current.x - e.clientX;
+        }}
+        onLostPointerCapture={() => (drag.current = null)}
+      >
+        <div
+          className="tech-tree"
+          ref={root}
+          data-highlight={path.length > 0}
+          style={{ gridTemplateColumns: "repeat(" + tree.tiers + ",minmax(190px,1fr))" }}
+        >
+          {Array.from({ length: tree.tiers }, (_, i) => (
+            <h2 key={i}>Tier {i + 1}</h2>
+          ))}
+          <svg className="tree-links" aria-hidden="true">
+            {[...lines]
+              .sort((a, b) => Number(path.includes(a.to)) - Number(path.includes(b.to)))
+              .map(({ from, to, d }) => (
+                <path
+                  key={from + "-" + to}
+                  d={d}
+                  data-onpath={path.includes(from) && path.includes(to)}
+                  data-ready={state.researched.includes(from)}
+                />
+              ))}
+          </svg>
+          {tree.visible.map(card)}
+        </div>
+      </div>
+    </section>
   );
 }

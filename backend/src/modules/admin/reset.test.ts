@@ -38,6 +38,7 @@ it("gates resets, preserves the login and returns a progressed admin to the actu
       freightPaused: true,
       freightCheck: new Date(),
       riftJoinedAt: new Date(0),
+      researchGoalId: "DEEP_MINING",
       researchedNodes: { create: { nodeId: "PRODUCTION_1" } },
       researchQueue: {
         create: { nodeId: "PRODUCTION_2", costFlux: 5, durationSec: 600, finishedAt: new Date() },
@@ -172,6 +173,7 @@ it("gates resets, preserves the login and returns a progressed admin to the actu
     discoveryProgress: 0,
     freightPaused: false,
     freightCheck: null,
+    researchGoalId: null,
     tags: [],
     researchedNodes: [],
   });
