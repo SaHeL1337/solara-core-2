@@ -521,6 +521,7 @@ function FleetActivityItem({ fleet }: { fleet: any }) {
       <div className="flex justify-between items-center">
         <span className="text-[13px] font-bold tracking-normal">
           {fleet.scanMode ?? fleet.missionType} {fleet.scanMode ? "scan" : "mission"}
+          {fleet.waveNumber && " · Wave " + fleet.waveNumber + "/" + fleet.waveCount}
         </span>
         <span className="text-[13px] font-mono font-semibold uppercase tracking-wide opacity-80">
           {["EN_ROUTE", "OPERATING"].includes(fleet.status)

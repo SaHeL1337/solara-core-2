@@ -1,0 +1,276 @@
+/* Fleet orders use the same compact planner in the map sheet and the empire dialog. */
+.battle-plan,
+.bp-practice,
+.bp-result {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  color: var(--foreground);
+  font-size: 14px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+.battle-plan {
+  container: forecast / inline-size;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 12px;
+}
+.hangar .battle-plan {
+  margin: 0 var(--pad) var(--pad);
+}
+.mission-dialog .battle-plan {
+  margin-bottom: 12px;
+}
+.bp-row,
+.bp-actions,
+.bp-title,
+.bp-intel,
+.bp-power,
+.bp-intel > span,
+.bp-open,
+.battle-plan button,
+.bp-practice button,
+.bp-inputs label,
+.battle-plan summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.bp-row,
+.bp-intel,
+.bp-actions {
+  flex-wrap: wrap;
+}
+.bp-row {
+  justify-content: space-between;
+}
+.bp-intel {
+  gap: 5px 16px;
+}
+.bp-intel > span {
+  flex-wrap: wrap;
+  gap: 3px 6px;
+}
+.bp-title {
+  font-size: 15px;
+  font-weight: 650;
+}
+.bp-title > svg,
+.bp-open,
+.bp-actions button,
+.battle-plan button,
+.bp-power > svg:first-child {
+  color: var(--primary);
+}
+.bp-power > svg:last-child {
+  color: var(--chart-2);
+}
+.bp-open,
+.bp-actions button,
+.battle-plan button {
+  justify-content: center;
+  min-height: 36px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  margin: 0;
+  padding: 0;
+}
+.battle-plan button:disabled,
+.bp-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.bp-open:hover,
+.battle-plan button:enabled:hover,
+.battle-plan summary:hover {
+  text-decoration: underline;
+}
+.battle-plan .bp-suggest,
+.bp-practice button {
+  padding: 5px 10px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+.battle-plan .bp-suggest,
+.bp-practice [aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--primary) 55%, transparent);
+  background: color-mix(in srgb, var(--primary) 10%, var(--panel));
+}
+.bp-actions {
+  gap: 6px 14px;
+}
+.bp-practice {
+  padding: 0 2px;
+  container: practice / inline-size;
+}
+.battle-plan :is(p, dt, time, .bp-intel, .bp-power span),
+.bp-practice p {
+  color: var(--muted-foreground);
+}
+.battle-plan b {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.battle-plan [data-outcome="win"] {
+  color: var(--chart-4);
+}
+.battle-plan :is([data-old="true"], .bp-caution, [data-outcome="draw"]) {
+  color: #ffbc80;
+}
+.battle-plan :is([data-outcome="loss"], [role="alert"]) {
+  color: #ff958c;
+}
+.bp-inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(224px, 100%), 1fr));
+  gap: 5px 16px;
+}
+.bp-inputs label {
+  font-size: 14px;
+  min-width: 0;
+}
+.bp-inputs label span {
+  flex: 1;
+}
+.bp-inputs img {
+  width: 34px;
+  height: 34px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+.bp-inputs input[type="number"] {
+  width: 83px;
+  min-width: 0;
+  min-height: 36px;
+  border-radius: 4px;
+  background: var(--inset);
+  border: 1px solid var(--border);
+  padding: 5px;
+  text-align: right;
+  font-size: 15px;
+  color: var(--foreground);
+}
+.bp-inputs input[type="number"]:focus {
+  outline: 1px solid var(--primary);
+}
+.battle-plan summary {
+  width: fit-content;
+  min-height: 32px;
+  cursor: pointer;
+  color: var(--primary);
+  font-weight: 600;
+}
+.battle-plan summary::-webkit-details-marker {
+  display: none;
+}
+.battle-plan details[open] summary svg {
+  transform: rotate(180deg);
+}
+.battle-plan details p {
+  margin-block: 4px;
+}
+.battle-plan [aria-live]:empty {
+  display: none;
+}
+.bp-result {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  gap: 6px;
+}
+.bp-result dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
+  gap: 6px;
+}
+.bp-result dl > div {
+  padding-left: 9px;
+  border-left: 2px solid var(--border);
+}
+.bp-result dd {
+  font-size: 16px;
+  font-weight: 650;
+}
+.em-dialog:has(.bp-practice) {
+  width: min(790px, 95vw);
+}
+.em-dialog .em-origins b {
+  color: var(--primary);
+}
+.em-dialog .em-origins .bp-actions {
+  gap: 5px;
+}
+.em-dialog .em-origins .bp-actions button {
+  padding: 8px;
+}
+@container forecast (max-width: 410px) {
+  .bp-actions {
+    gap: 4px 12px;
+  }
+  .bp-row {
+    gap: 4px 10px;
+  }
+  .bp-result dl {
+    grid-template-columns: 1fr 1fr;
+  }
+  .bp-result dl > div {
+    padding-left: 5px;
+  }
+  .bp-result dd {
+    font-size: 15px;
+  }
+}
+@container (max-width: 470px) {
+  .bp-ships {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+  }
+  .bp-ships label {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr);
+    gap: 3px 6px;
+  }
+  .bp-ships span {
+    grid-row: 1;
+    grid-column: 1 / -1;
+  }
+  .bp-ships img {
+    width: 32px;
+    height: 32px;
+  }
+  .bp-ships input[type="number"] {
+    width: 100%;
+    min-height: 36px;
+    padding: 5px;
+  }
+}
+@media (max-width: 660px) {
+  .command.armada .hangar .fleet-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .command.armada .hangar .fleet-options > div > div:first-child {
+    min-width: 0;
+  }
+  .command.armada .hangar .fleet-options span.truncate {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .command.armada .hangar .fleet-options > div > div:last-child {
+    flex-shrink: 0;
+    width: 100px;
+  }
+  .game-shell .bp-inputs input[type="number"],
+  .em-dialog .bp-inputs input[type="number"] {
+    font-size: 16px;
+  }
+  .mission-dialog .fleet-options span.truncate {
+    white-space: normal;
+  }
+  .mission-dialog .fleet-options > div > div:last-child {
+    width: 95px;
+  }
+}

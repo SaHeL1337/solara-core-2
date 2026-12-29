@@ -4,6 +4,7 @@ import { licenses } from "../empire/licenses";
 import { getObjectsInBounds } from "../map/map.service";
 import { fieldInfo, visibleStock } from "../mining/mining.service";
 import { defenseAlerts } from "../fleet/alerts";
+import { conquestService } from "../conquest/conquest.service";
 import { marketState } from "../market/market";
 import { freightState } from "../freight/freight";
 import { overview } from "../rifts/overview";
@@ -22,6 +23,7 @@ type Dossier = {
   failed?: boolean;
   resources?: Ore;
   shipsOnPlanet?: { type: string; count: number }[];
+  shipsAway?: { ships: { type: string; count: number }[]; returnAt?: string | null }[];
   buildings?: { type: string; level: number }[];
 };
 
@@ -49,6 +51,7 @@ export function project(
     worlds.push({
       ...pos,
       owner: o.planet.ownerId,
+      lastStand: o.planet.ownerId !== "SYSTEM" && o.planet.owner._count.planets === 1,
       protected: o.protected,
       siege: o.conquest?.isActive ? o.conquest.id : null,
       report:
@@ -61,7 +64,16 @@ export function project(
               stockAt: Date.parse(d.times?.resources ?? "") || 0,
               ships: d.shipsOnPlanet,
               fleetAt: Date.parse(d.times?.shipsOnPlanet ?? "") || 0,
+              buildingsAt: Date.parse(d.times?.buildings ?? "") || 0,
               defense: d.buildings?.find((b) => b.type === "PLANETARY_DEFENSE")?.level ?? 0,
+              shield: d.buildings?.find((b) => b.type === "SHIELD_GENERATOR")?.level ?? 0,
+              // Only a deep scan of the same vintage can add a returning wing.
+              returning:
+                d.times?.shipsAway && d.times.shipsAway === d.times.shipsOnPlanet
+                  ? (d.shipsAway ?? []).flatMap((f) =>
+                      f.returnAt ? [{ at: Date.parse(f.returnAt), ships: f.ships }] : [],
+                    )
+                  : [],
             }
           : undefined,
     });
@@ -125,7 +137,12 @@ export async function observe(bot: BotPilot, policy: Policy, now: number) {
       return undefined;
     }
   }
-  const [map, flights, market, freight, rifts, messages] = await Promise.all([
+  // Inspect the same visible occupation lists as the conquest page. An
+  // approaching hostile fleet remains anonymous in size and composition.
+  const inspect = [...alerts.sieges, ...alerts.operations.filter((s) => s.failing)]
+    .sort((a, b) => +a.resolutionAt - +b.resolutionAt)
+    .slice(0, 4);
+  const [map, flights, market, freight, rifts, messages, occupations] = await Promise.all([
     optional("Map", () =>
       getObjectsInBounds(p.x - range, p.x + range, p.y - range, p.y + range, id),
     ),
@@ -147,23 +164,39 @@ export async function observe(bot: BotPilot, policy: Policy, now: number) {
     other ? optional("Freight", () => freightState(id, p.id, other.id)) : undefined,
     optional("Rift", () => overview(id, p.id)),
     prisma.message.findMany({
-      where: { recipientId: id, category: "ATTACK", createdAt: { gt: new Date(now - 86400000) } },
+      where: {
+        recipientId: id,
+        createdAt: { gt: new Date(now - 86400000) },
+        OR: [{ category: "ATTACK" }, { tags: { has: "combat" } }],
+      },
       select: { body: true, createdAt: true },
       take: 24,
       orderBy: { createdAt: "desc" },
     }),
+    optional("Siege", () =>
+      Promise.all(
+        inspect.map(async (s) => {
+          const state = await conquestService.getConquestStatus(s.spaceObjectId, id);
+          if (state?.id !== s.id) return;
+          return {
+            id: s.id,
+            ships: state.fleets.flatMap((f) => f.ships.map(({ type, count }) => ({ type, count }))),
+          };
+        }),
+      ),
+    ),
   ]);
   const battles = messages.flatMap((m) => {
     try {
       const b = JSON.parse(m.body);
-      return b.type === "COMBAT_REPORT"
+      return b.type === "COMBAT_REPORT" && b.missionType !== "SUPPORT"
         ? [
             {
               at: +m.createdAt,
-              x: b.targetX,
-              y: b.targetY,
+              x: b.target?.x ?? b.targetX,
+              y: b.target?.y ?? b.targetY,
               attacking: !!b.isAttacker,
-              won: !!b.attackerWon,
+              won: !b.draw && !!b.isAttacker === !!b.attackerWon,
             },
           ]
         : [];
@@ -185,6 +218,7 @@ export async function observe(bot: BotPilot, policy: Policy, now: number) {
     rows,
     now,
     alerts,
+    occupations: new Map(occupations?.flatMap((s) => (s ? [[s.id, s.ships] as const] : []))),
     license,
     flux: user.flux,
     research,

@@ -1,3 +1,5 @@
+import { siegeDamage } from "../conquest/progress";
+import { shieldPercent } from "../combat/engine";
 import { live, buildings as availableBuildings } from "../../config/balance";
 
 export interface BuildingCostInfo {
@@ -57,11 +59,19 @@ export const getBuildingConfig = (
     throw new Error(`Building type ${buildingType} not found`);
   }
 
-  const output = (level: number) => level > 0 ? evaluateFormula(config.production || 0, level) : 0;
+  const output = (level: number) => {
+    if (buildingType === "PLANETARY_DEFENSE") return siegeDamage(level);
+    if (buildingType === "SHIELD_GENERATOR") return shieldPercent(level);
+    return level > 0 ? evaluateFormula(config.production || 0, level) : 0;
+  };
   return {
     type: buildingType,
     name: config.name,
-    description: config.description,
+    description: buildingType === "PLANETARY_DEFENSE"
+      ? "Boosts garrison and guard defense by 1.5% per level. Fires every five minutes during a siege."
+      : buildingType === "SHIELD_GENERATOR"
+        ? "Protects 1% of each stored material per level from each fleet raid."
+        : config.description,
     cost: {
       titanium: config.cost?.titanium
         ? evaluateFormula(config.cost.titanium, targetLevel)

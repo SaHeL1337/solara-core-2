@@ -1,4 +1,6 @@
 import { prisma } from "../../lib/prisma";
+import { loseMarket } from "../market/settlement";
+import { recallVisitors } from "./reset";
 
 /**
  * List all in-game users (excluding SYSTEM) with planet count.
@@ -59,6 +61,10 @@ export const deleteUser = async (userId: string) => {
 
   // Use a transaction for atomicity
   await prisma.$transaction(async (tx) => {
+    // Close battles while both commanders and the destination still exist.
+    await recallVisitors(tx, userId, planetIds, "left the galaxy");
+    // Resolve accepted offers and notify the other party while both ports still exist.
+    await loseMarket(tx, planetIds, new Date());
     // 1. Delete fleet ships and resources for user's fleet movements
     if (fleetMovementIds.length > 0) {
       await tx.fleetShip.deleteMany({

@@ -41,6 +41,8 @@ import { RiftAlerts } from "./RiftStatus";
 
 type FleetMovement = {
   id: string;
+  waveNumber?: number;
+  waveCount?: number;
   guardUntil?: string;
   siegeId?: string;
   targetOwner?: string;
@@ -763,6 +765,7 @@ function FleetCard({
           <span className="truncate">
             {returning ? target : origin} → {returning ? origin : target}
           </span>
+          {fleet.waveNumber && <span className="shrink-0 text-muted-foreground">Wave {fleet.waveNumber}/{fleet.waveCount}</span>}
           <span className="ml-auto shrink-0">{formatNumber(totalShips)} {totalShips===1?"ship":"ships"}</span>
         </span>
         {!scanning && <FlightProgress key={fleet.status} fleet={fleet} now={now} />}

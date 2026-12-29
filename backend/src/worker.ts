@@ -4,6 +4,7 @@ import {maintainNpcOffers} from "./modules/npcs/market";
 import { settleFreight } from "./modules/freight/freight";
 import { balanceDue } from "./modules/freight/balance";
 import { startHighscores } from "./modules/statistics/highscores";
+import { samplePopulation } from "./modules/statistics/population";
 import { waitForDatabase } from "./lib/database-ready";
 import { writeFile } from "node:fs/promises";
 import { automate } from "./modules/empire/orders";
@@ -23,6 +24,7 @@ async function startWorker() {
     console.error("Asteroid timer initialization failed", error),
   );
   let nextFieldCheck = 0;
+  let nextPopulationCheck = 0;
   let nextSpawnCheck = 0;
   // Keep economic batches independent from combat and mining ticks.
   let automating = false;
@@ -97,6 +99,12 @@ async function startWorker() {
         console.error("Worker error processing conquest ticks:", error);
       }
       const now = new Date();
+      if (+now >= nextPopulationCheck) {
+        nextPopulationCheck = +now + 15000;
+        await samplePopulation(now).catch((error) =>
+          console.error("Could not check online record", error),
+        );
+      }
       if (+now >= nextFieldCheck) {
         nextFieldCheck = +now + 30000;
         try {

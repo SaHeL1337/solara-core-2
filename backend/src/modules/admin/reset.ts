@@ -3,7 +3,8 @@ import { loseMarket } from "../market/settlement";
 import { gameConfig, mines, rules } from "../../config/balance";
 import type { Prisma } from "../../generated/prisma";
 import { prisma } from "../../lib/prisma";
-import { closeSiege } from "../conquest/siege";
+import { closeSiege, notice } from "../conquest/siege";
+import { cancelScan } from "../scans/scan.service";
 import { createSector, lockGalaxy, recreateHome } from "../map/sector.service";
 import { lockField } from "../mining/mining.service";
 
@@ -58,7 +59,9 @@ async function starterSite(tx: Tx, userId: string, ids: string[]) {
   return { systemId, x, y, fields, objects };
 }
 
-async function endOperations(tx: Tx, userId: string, ids: string[]) {
+export async function recallVisitors(
+  tx: Tx, userId: string, ids: string[], reason: "restarted" | "left the galaxy",
+) {
   // Closing a siege normally also resumes the defender's shipyard and
   // sends third-party reinforcements home with their surviving ships.
   const sieges = await tx.conquest.findMany({
@@ -68,18 +71,35 @@ async function endOperations(tx: Tx, userId: string, ids: string[]) {
     },
   });
   for (const siege of sieges) {
-    await closeSiege(tx, siege, "Siege ended because a commander restarted.");
+    await closeSiege(tx, siege, "Siege ended because a commander " + reason + ".");
   }
-  await tx.conquest.deleteMany({ where: { initiatorId: userId } });
   // Recall other players' probes, guards and approaching fleets. Only charge
   // them for travel already flown, excluding any time spent scanning.
-  await tx.$executeRaw`
-    UPDATE "FleetMovement"
+  const recalls = await tx.$queryRaw<{
+    userId: string; missionType: string; id: string; name: string; x: number; y: number;
+  }[]>`
+    WITH recalled AS (UPDATE "FleetMovement"
        SET status='RETURNING', "returnArrivalTime"=CURRENT_TIMESTAMP +
            GREATEST(interval '0 seconds', LEAST(CURRENT_TIMESTAMP-"startTime",
              "arrivalTime"-"startTime"-coalesce("scanSeconds",0)*interval '1 second'))
      WHERE "targetId"=ANY(${ids}::text[]) AND "userId"<>${userId}
-       AND status IN ('EN_ROUTE','OPERATING','HOLDING')`;
+       AND status IN ('EN_ROUTE','OPERATING','HOLDING')
+     RETURNING "userId","missionType","targetId")
+    SELECT DISTINCT r."userId",r."missionType",s.id,s.name,s.x,s.y
+    FROM recalled r JOIN "SpaceObject" s ON s.id=r."targetId"`;
+  // One receipt per mission and destination even for a multi-wave launch.
+  for (const { userId: recipient, missionType, ...target } of recalls) {
+    if (missionType === "SCAN") await cancelScan(tx, recipient, target);
+    else await notice(tx, recipient, target,
+      "Orders cancelled. The commander " + reason + ". Your ships are returning home.",
+      { missionType, ended: true },
+    );
+  }
+}
+
+async function endOperations(tx: Tx, userId: string, ids: string[]) {
+  await recallVisitors(tx, userId, ids, "restarted");
+  await tx.conquest.deleteMany({ where: { initiatorId: userId } });
   await tx.fleetMovement.deleteMany({ where: { userId } });
   await loseMarket(tx,ids,new Date());
   await tx.freight.deleteMany({ where: { userId } });
@@ -189,7 +209,10 @@ export function resetPlayer(userId: string, expectedStart: string) {
         },
       });
       if (site) await recreateHome(tx, userId, site);
-      else await createSector(tx, userId);
+      else {
+        const old = await tx.spaceObject.findMany({where:{id:{in:ids}},select:{systemId:true}});
+        await createSector(tx, userId, old.flatMap(s=>s.systemId?[s.systemId]:[]));
+      }
     },
     { timeout: 30000 },
   );

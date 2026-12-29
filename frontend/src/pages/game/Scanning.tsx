@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Place } from "./messages/Links";
 import { X, Minus, Plus, Radio } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/lib/api";
@@ -26,7 +26,7 @@ export type Intel = {
   resources?: Record<string, number>;
   buildings?: { type: string; level: number }[];
   shipsOnPlanet?: Units;
-  shipsAway?: { targetName: string; missionType: string; returnAt?: string; ships: Units }[];
+  shipsAway?: { target?: Location; targetName: string; missionType: string; returnAt?: string; ships: Units }[];
 };
 const human = (s: string) =>
   s
@@ -146,7 +146,7 @@ export function Intelligence({ report: r, archive = false }: { report: Intel; ar
             ? r.shipsAway.map((f, i) => (
                 <div key={i}>
                   <strong>
-                    {human(f.missionType)} → {f.targetName}
+                    {human(f.missionType)} → {f.target ? <Place point={f.target} /> : f.targetName}
                   </strong>
                   <p>{units(f.ships)}</p>
                   <p>{f.returnAt ? "Est. return " + calendar(f.returnAt) : "Return unknown"}</p>
@@ -154,36 +154,6 @@ export function Intelligence({ report: r, archive = false }: { report: Intel; ar
               ))
             : "None",
         )}
-    </div>
-  );
-}
-type ScanMessageData = {
-  type: string;
-  target: Location;
-  origin?: Location;
-  commander?: string;
-  report?: Intel;
-  losses: number;
-  count: number;
-};
-export function ScanMessage({ data: d }: { data: ScanMessageData }) {
-  const map = (point: Location) => "/map?x=" + point.x + "&y=" + point.y + "&intel=" + point.id;
-  return (
-    <div className="scan-intel">
-      <strong>
-        {d.target.name} [{d.target.x}, {d.target.y}]
-      </strong>
-      {d.report ? (
-        <Intelligence report={d.report} archive />
-      ) : (
-        <p>
-          {d.commander ?? "An unidentified commander"} sent {d.count} probes. Your defenses destroyed{" "}
-          {d.losses}.
-          {d.origin && " Origin · " + d.origin.name + " [" + d.origin.x + ", " + d.origin.y + "]"}
-        </p>
-      )}
-      <Link to={map(d.target)}>{d.report ? "View intelligence on map" : "View planet"}</Link>
-      {d.origin && <Link to={map(d.origin)}>View origin and scan back</Link>}
     </div>
   );
 }

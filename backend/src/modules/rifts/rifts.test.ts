@@ -110,6 +110,11 @@ it("closes and pays once across concurrent ticks and recalls inbound fleets", as
   expect((await prisma.user.aggregate({ _sum: { flux: true } }))._sum.flux).toBe(25);
   expect((await overview("rookie")).profile).toMatchObject({ closures: 1, assists: 1, highest: 1 });
   expect(await prisma.message.count()).toBe(2);
+  const inbox = await prisma.message.findFirstOrThrow({ where: { recipientId: "rookie" } });
+  expect(JSON.parse(inbox.body)).toMatchObject({
+    type: "WORMHOLE_REPORT", wormholeId: "rift", ended: true, target: { x: 0, y: 0 },
+    reward: (await prisma.user.findUniqueOrThrow({ where: { id: "rookie" } })).flux,
+  });
 });
 it("protects new players, caps raid damage, rotates defenders and does not replay a missed wave", async () => {
   await open();
@@ -120,6 +125,15 @@ it("protects new players, caps raid damage, rotates defenders and does not repla
   expect(await prisma.riftRaid.count()).toBe(0);
   await advanceRifts(at(24));
   const raid = await prisma.riftRaid.findFirstOrThrow();
+  const warning = await prisma.message.findFirstOrThrow({
+    where: { recipientId: raid.ownerId, title: { startsWith: "Incoming raid" } },
+  });
+  expect(JSON.parse(warning.body)).toMatchObject({
+    arrivesAt: raid.arrivesAt.toISOString(),
+    origin: { name: "Test Rift", x: 0, y: 0 },
+    target: { id: raid.targetId },
+  });
+  expect(warning.tags).toContain("defense");
   expect(raid.ownerId).not.toBe("rookie");
   expect(+raid.arrivesAt - +raid.launchedAt).toBeGreaterThanOrEqual(30 * minute);
   await advanceRifts(at(25));
@@ -135,6 +149,19 @@ it("protects new players, caps raid damage, rotates defenders and does not repla
   });
   await advanceRifts(at(52));
   expect((await overview(next.ownerId)).profile.defenses).toBe(1);
+  const reports = await prisma.message.findMany({ where: { tags: { has: "combat" } } });
+  expect(reports).toHaveLength(2);
+  for (const m of reports) {
+    const wins = m.recipientId === next.ownerId;
+    expect(m.tags).toEqual(expect.arrayContaining(["wormhole", "defense", wins ? "victory" : "defeat"]));
+    expect(JSON.parse(m.body)).toMatchObject({
+      outcome: wins ? "REPELLED" : "RAIDED", target: { id: m.recipientId },
+      origin: { id: "rift" },
+      defenderShipsBefore: expect.any(Array), defenderShipsAfter: expect.any(Object),
+      totalDefenderDefense: expect.any(Number),
+    });
+    if(!wins) expect(JSON.parse(m.body).lost.titanium).toBeGreaterThan(0);
+  }
 });
 it("cancels a wave if the operation beats its arrival", async () => {
   await open();
@@ -144,6 +171,27 @@ it("cancels a wave if the operation beats its arrival", async () => {
   await advanceRifts(at(25));
   expect((await prisma.riftRaid.findFirstOrThrow()).result).toBe("CANCELLED");
   expect((await prisma.user.findFirstOrThrow()).flux).toBe(200);
+});
+it("closes the loop for a threatened commander and an inbound fleet without a contribution", async () => {
+  await open();
+  await player("defender", 8);
+  await advanceRifts(at(24));
+  await player("helper", 9);
+  await player("late", 10);
+  await join("helper", 600, at(24));
+  await prisma.fleetMovement.create({
+    data: {
+      userId: "late", originId: "late", targetId: "rift", missionType: "HOLD",
+      status: "EN_ROUTE", startTime: at(24), arrivalTime: at(26),
+    },
+  });
+  await advanceRifts(at(25));
+  await advanceRifts(at(26));
+  const reports = (await prisma.message.findMany()).filter((m) => JSON.parse(m.body).ended);
+  expect(reports.map((m) => m.recipientId).sort()).toEqual(["defender", "helper", "late"]);
+  expect(JSON.parse(reports.find((m) => m.recipientId === "defender")!.body)).toMatchObject({
+    outcome: "CANCELLED", target: { id: "defender" },
+  });
 });
 it("spawns one regional opening, expires peacefully and respects the regional cooldown", async () => {
   await player("pilot", 2);

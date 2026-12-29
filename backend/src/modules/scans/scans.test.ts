@@ -7,6 +7,7 @@ import { jobService } from "../jobs/job.service";
 import { forecast, resolve, defense, assessment } from "./rules";
 import { mergeReport } from "./scan.service";
 import { getSpaceObjectReport } from "../map/map.service";
+import { profileKey } from "../users/names";
 
 async function setup() {
   for (const [id, x] of [
@@ -127,6 +128,7 @@ it("sends an anonymous warning without the origin, and returns only surviving pr
   }
   const warning = await prisma.message.findFirstOrThrow({ where: { recipientId: "bob" } });
   expect(warning.body).not.toContain("alice");
+  expect(warning.body).not.toContain(profileKey("alice"));
   const result = await prisma.fleetMovement.findUniqueOrThrow({
     where: { id: f.id },
     include: { ships: true },
@@ -174,7 +176,16 @@ it("reveals a detected origin only on identification and predicts the return of 
     rng.mockRestore();
   }
   const msg = await prisma.message.findFirstOrThrow({ where: { recipientId: "bob" } });
-  expect(JSON.parse(msg.body)).toMatchObject({ commander: "alice", origin: { id: "alice", x: 0 } });
+  expect(JSON.parse(msg.body)).toMatchObject({
+    commander: { name: "alice", key: profileKey("alice") },
+    origin: { id: "alice", x: 0 },
+  });
+  const inbox = await prisma.message.findFirstOrThrow({ where: { recipientId: "alice" } });
+  expect(JSON.parse(inbox.body)).toMatchObject({
+    owner: { name: "bob", key: profileKey("bob") },
+    target: { x: 12, y: 0 },
+    report: { shipsAway: [{ target: { name: "alice", x: 0, y: 0 } }] },
+  });
   const report = (await getSpaceObjectReport("alice", "bob"))!.data as any;
   expect(report.shipsAway[0]).toMatchObject({
     targetName: "alice",

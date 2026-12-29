@@ -1,3 +1,4 @@
+import { nextSite, separated } from "./galaxy";
 import { SpaceObjectType, StellarClass } from "../../generated/prisma";
 import { settledSlots, wildSlots } from "../mining/rules";
 import { gameConfig, ships, rules } from "../../config/balance";
@@ -70,38 +71,18 @@ export function primary(center: Point, names: Set<string>) {
   return { star: { ...center, ...zero, type: SpaceObjectType.STAR, name }, stellarClass };
 }
 
-// Allocate whole sectors in expanding rings. Leave a margin for the outermost orbit.
-function sector(existing: Point[], compact: boolean) {
-  for (let r = 0; ; r++) {
-    for (let i = -r; i <= r; i++) {
-      const sites =
-        r === 0
-          ? [[0, 0]]
-          : [
-              [r, i],
-              [-r, i],
-              ...(Math.abs(i) < r
-                ? [
-                    [i, r],
-                    [i, -r],
-                  ]
-                : []),
-            ];
-      for (const [x, y] of sites) {
-        // One system per registration in the trial. A 32-ly cell leaves a
-        // four-unit gutter even for neighbouring outer orbits.
-        if (compact) {
-          const center = { x: 166 + x * 32, y: 255 + y * 32 };
-          if (!existing.some((p) => Math.abs(p.x - center.x) < 16 && Math.abs(p.y - center.y) < 16))
-            return center;
-          continue;
-        }
-        const center = { x: 166 + x * 166, y: 255 + y * 142 };
-        if (!existing.some((p) => Math.abs(p.x - center.x) < 83 && Math.abs(p.y - center.y) < 70))
-          return center;
-      }
-    }
-  }
+// A lightly developed neutral world is a local raid target. No ships or guns.
+export function outpost(point: Point, name: string): Body {
+  return {
+    ...point,
+    name,
+    type: "PLANET",
+    titanium: 1400,
+    silicate: 960,
+    isotope: 420,
+    buildings: buildings.slice(0, 3).map((type) => ({ type, level: 1 })),
+    ships: [],
+  };
 }
 
 export function starterHome({ x, y }: Point): Body {
@@ -119,74 +100,58 @@ export function starterHome({ x, y }: Point): Body {
 }
 
 export function generateSector(
-  existing: Point[],
+  existing: (Point & { type?: string })[],
   ownerId: string,
   names = new Set<string>(),
   compact = false,
 ) {
-  const origin = sector(existing, compact);
+  const origin = nextSite(existing);
   const random = stream(ownerId + "/" + origin.x + "/" + origin.y);
   const int = (n: number) => Math.floor(random() * n);
   const systems: SystemPlan[] = [];
   const deepSpace: Body[] = [];
-  const used: Point[] = [];
-  const clear = (p: Point) =>
-    used.every((q) => Math.max(Math.abs(p.x - q.x), Math.abs(p.y - q.y)) >= 4);
+  const used: Point[] = existing.filter((p) => Math.hypot(p.x - origin.x, p.y - origin.y) < 50);
+  const clear = (p: Point) => used.every((q) => separated(p, q));
   const home = starterHome({ x: origin.x + 6, y: origin.y });
-  const sites = [[0, 0]];
-  if (!compact)
-    for (let row = -2; row <= 2; row++)
-      for (let col = -2; col <= 2; col++) {
-        if (Math.abs(row) + Math.abs(col) <= 2 && (row || col)) sites.push([col, row]);
+  const center = origin;
+  const system: SystemPlan = { ...primary(center, names), members: [home] };
+  systems.push(system);
+  used.push(center, home);
+  const planets = Math.min(8, Math.max(4, gameConfig.npcPlanetsPerPlayer));
+  const rocks = asteroidSlots(center, 1);
+  // Inclined orbits projected onto the integer coordinate grid. Reuse an orbit
+  // at a different phase for richer systems and keep rocks on the outer belt.
+  const phase = random() * Math.PI * 2;
+  for (let i = 0; i < planets + rocks; i++) {
+    const rock = i >= planets;
+    const radius = rock ? 12 : 4 + 2 * ((i + 2) % 5);
+    let point: Point | undefined;
+    for (let j = 0; j < 320; j++) {
+      const angle = phase + (i + j) * 2.399963;
+      const r = j < 48 ? radius : 4 + int(9);
+      const p = {
+        x: center.x + Math.round(r * Math.cos(angle)),
+        y: center.y + Math.round(0.8 * r * Math.sin(angle)),
+      };
+      if (clear(p)) {
+        point = p;
+        break;
       }
-  for (const [col, row] of sites) {
-    const first = !row && !col;
-    const center = first
-      ? origin
-      : {
-          x: origin.x + col * 32 + (row % 2) * 8 + int(5) - 2,
-          y: origin.y + row * 27 + int(5) - 2,
-        };
-    const system: SystemPlan = { ...primary(center, names), members: [] };
-    systems.push(system);
-    used.push(center);
-    if (first) {
-      system.members.push(home);
-      used.push(home);
     }
-    const planets = first ? Math.min(8, gameConfig.npcPlanetsPerPlayer) : 1 + int(9);
-    const rocks = asteroidSlots(center, first ? 1 : 0);
-    // Inclined orbits projected onto the integer coordinate grid. Reuse an orbit
-    // at a different phase for richer systems and keep rocks on the outer belt.
-    const phase = random() * Math.PI * 2;
-    for (let i = 0; i < planets + rocks; i++) {
-      const rock = i >= planets;
-      const radius = rock ? 12 : 4 + 2 * ((i + (first ? 2 : 0)) % 5);
-      let point: Point | undefined;
-      for (let j = 0; j < 320; j++) {
-        const angle = phase + (i + j) * 2.399963;
-        const r = j < 48 ? radius : 4 + int(9);
-        const p = {
-          x: center.x + Math.round(r * Math.cos(angle)),
-          y: center.y + Math.round(0.8 * r * Math.sin(angle)),
-        };
-        if (clear(p)) {
-          point = p;
-          break;
-        }
-      }
-      if (!point) throw new Error("Unable to place system member");
-      used.push(point);
-      system.members.push(
-        rock
-          ? {
-              ...point,
-              type: "ASTEROID",
-              name: "Asteroid Field",
-              titanium: 5000 + int(20000),
-              silicate: 3000 + int(15000),
-              isotope: 1000 + int(8000),
-            }
+    if (!point) throw new Error("Unable to place system member");
+    used.push(point);
+    system.members.push(
+      rock
+        ? {
+            ...point,
+            type: "ASTEROID",
+            name: "Asteroid Field",
+            titanium: 5000 + int(20000),
+            silicate: 3000 + int(15000),
+            isotope: 1000 + int(8000),
+          }
+        : i === 0
+          ? outpost(point, "")
           : {
               ...point,
               type: "PLANET",
@@ -201,47 +166,40 @@ export function generateSector(
                 .filter(() => random() > 0.6)
                 .map((type) => ({ type, count: 1 + int(20) })),
             },
-      );
-    }
-    const distance = (p: Point) => Math.hypot(p.x - center.x, (p.y - center.y) / 0.8);
-    system.members
-      .filter((p) => p.type === "PLANET")
-      .sort((a, b) => distance(a) - distance(b))
-      .forEach((p, i) => {
-        if (p !== home) p.name = system.star.name + " " + roman[i];
-      });
+    );
   }
-  if (compact) {
-    // Natural rifts open via the ordinary regional event worker. Scatter a few
-    // black holes in the gaps, keeping the neighbouring starter cells free.
-    if (gameConfig.blackHolesPerPlayer && int(4) === 0) {
-      const point = { x: origin.x + 14, y: origin.y + 14 };
-      if (clear(point))
-        deepSpace.push({ ...point, ...zero, type: "BLACK_HOLE", name: "Black Hole" });
-    }
-    return { home, systems, deepSpace };
-  }
-  const holes = gameConfig.blackHolesPerPlayer;
-  for (let i = 0; i < holes + gameConfig.wormholesPerPlayer; i++) {
-    let placed = false;
-    for (let j = 0; j < 1000; j++) {
-      const p = { x: origin.x + int(139) - 69, y: origin.y + int(115) - 57 };
-      if (
-        !clear(p) ||
-        systems.some(({ star }) => Math.hypot(p.x - star.x, (p.y - star.y) / 0.8) < 16)
-      )
-        continue;
+  const distance = (p: Point) => Math.hypot(p.x - center.x, (p.y - center.y) / 0.8);
+  system.members
+    .filter((p) => p.type === "PLANET")
+    .sort((a, b) => distance(a) - distance(b))
+    .forEach((p, i) => {
+      if (p !== home) p.name = system.star.name + " " + roman[i];
+    });
+  // Regional rifts are created by the event worker in autonomous universes.
+  const holes = compact
+    ? gameConfig.blackHolesPerPlayer && int(4) === 0
+      ? 1
+      : 0
+    : gameConfig.blackHolesPerPlayer;
+  const total = holes + (compact ? 0 : gameConfig.wormholesPerPlayer);
+  for (let i = 0; i < total; i++) {
+    for (let j = 0; j < 160; j++) {
+      const angle = random() * 2 * Math.PI;
+      const p = {
+        x: origin.x + Math.round(Math.cos(angle) * 18),
+        y: origin.y + Math.round(Math.sin(angle) * 15),
+      };
+      if (!clear(p)) continue;
       used.push(p);
+      const black = i < holes;
       deepSpace.push({
         ...p,
         ...zero,
-        type: i < holes ? "BLACK_HOLE" : "WORMHOLE",
-        name: i < holes ? "Black Hole" : "Wormhole",
+        type: black ? "BLACK_HOLE" : "WORMHOLE",
+        name: black ? "Black Hole" : "Wormhole",
       });
-      placed = true;
       break;
     }
-    if (!placed) throw new Error("Unable to place deep-space object");
   }
   return { home, systems, deepSpace };
 }

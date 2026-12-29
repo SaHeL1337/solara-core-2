@@ -10,6 +10,7 @@ import { holdings, lockHoldings, saveStocks, type Tx, type World } from "../empi
 import { assignment, nextUpgrade, type Plan } from "../empire/orders";
 import { empty, materials, total, type Ore } from "../mining/rules";
 import { getTemplates } from "../templates/templates.service";
+import { freightReport, publish, type ShippingReport } from "./reports";
 
 export const capacity = (level: number) => 1000 * Math.round(50 * (1.2 ** level - 1));
 type Location = { x: number; y: number; fastFreight?: boolean };
@@ -251,14 +252,15 @@ export async function recall(userId: string, id: string) {
 // Invalidate in the ownership transaction, even if the same commander retakes the planet.
 export async function losePort(tx: Tx, id: string, now: Date) {
   await loseMarket(tx, [id], now);
-  await tx.freight.updateMany({
+  const lost = await tx.freight.updateManyAndReturn({
     where: { originId: id, dueAt: { not: null } },
     data: { phase: "LOST", reason: "Origin lost", dueAt: null },
   });
-  await tx.$executeRaw`UPDATE "Freight" SET phase='RETURNING',reason='Destination lost',
+  const diverted = await tx.$queryRaw<Freight[]>`UPDATE "Freight" SET phase='RETURNING',reason='Destination lost',
     "returnsAt"=LEAST("returnsAt",${now}::timestamp + (${now}::timestamp - "launchedAt")),
     "dueAt"=LEAST("returnsAt",${now}::timestamp + (${now}::timestamp - "launchedAt"))
-    WHERE "destinationId"=${id} AND phase='OUTBOUND'`;
+    WHERE "destinationId"=${id} AND phase='OUTBOUND' RETURNING *`;
+  await publish(tx, [...lost, ...diverted].flatMap((f) => freightReport(f, remaining(f))));
 }
 
 // Settle production through the event time, not through the next worker poll.
@@ -311,10 +313,11 @@ export async function settleFreight(now = new Date()) {
         >`SELECT * FROM "Freight" WHERE id=ANY(${tripIds}::text[]) AND "dueAt"<=${now} ORDER BY "dueAt",id FOR UPDATE`;
         if (!trips.length) return;
         if (!locked.length) {
-          await tx.freight.updateMany({
+          const lost = await tx.freight.updateManyAndReturn({
             where: { id: { in: trips.map((t) => t.id) } },
             data: { phase: "LOST", reason: "Origin lost", dueAt: null },
           });
+          await publish(tx, lost.flatMap((f) => freightReport(f, remaining(f))));
           return;
         }
         const settledAt = new Date(Math.max(+now, Date.now()));
@@ -326,9 +329,10 @@ export async function settleFreight(now = new Date()) {
         );
         const worlds = new Map(rows.map((p) => [p.id, p]));
         const changed = new Set<World>();
+        const reports: ShippingReport[] = [];
         // If both legs elapsed during downtime, run the return at its original time.
         const events = trips.flatMap((f) =>
-          f.phase === "OUTBOUND" && f.returnsAt <= now
+          f.phase === "OUTBOUND" && f.returnsAt <= now && worlds.has(f.originId)
             ? [
                 { f, at: f.dueAt! },
                 { f, at: f.returnsAt },
@@ -340,10 +344,11 @@ export async function settleFreight(now = new Date()) {
           const home = worlds.get(f.originId),
             target = worlds.get(f.destinationId);
           if (!home) {
-            await tx.freight.update({
+            const lost = await tx.freight.update({
               where: { id: f.id },
               data: { phase: "LOST", reason: "Origin lost", dueAt: null },
             });
+            reports.push(...freightReport(lost, remaining(f)));
             continue;
           }
           if (f.phase === "OUTBOUND") {
@@ -355,6 +360,7 @@ export async function settleFreight(now = new Date()) {
                 ? "Destination full"
                 : null;
             Object.assign(f, { phase: "RETURNING", delivered, reason });
+            reports.push(...freightReport(f, remaining(f)));
             if (f.returnsAt > now)
               await tx.freight.update({
                 where: { id: f.id },
@@ -363,6 +369,7 @@ export async function settleFreight(now = new Date()) {
           } else {
             const cargo = remaining(f),
               returned = unload(home, cargo, at);
+            reports.push(...freightReport(f, cargo, returned));
             if (total(returned)) changed.add(home);
             const reason =
               total(returned) < total(cargo)
@@ -385,6 +392,7 @@ export async function settleFreight(now = new Date()) {
           for (const k of materials) p[k] = Math.floor(p[k]);
         }
         await saveStocks(tx, [...changed], settledAt);
+        await publish(tx, reports);
       },
       { timeout: 15000 },
     );

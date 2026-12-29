@@ -5,6 +5,7 @@ import type { Tx } from "../empire/holdings";
 import { empty, type Ore } from "../mining/rules";
 import { ResourceService } from "../resources/resourc.service";
 import { isGood } from "./rules";
+import { reportTrade, reportWithdrawals } from "./reports";
 
 // The same global row order is used by accept, settlement and internal freight.
 export async function lockPorts(tx: Tx, ids: string[]) {
@@ -59,6 +60,7 @@ export async function interruptOffers(tx: Tx, id: string, reason: string, raid =
     where: { sourceId: id, phase: "OPEN", ...(raid ? { give: { not: "flux" } } : {}) },
   });
   for (const offer of open) await withdraw(tx, offer, reason);
+  await reportWithdrawals(tx, open, reason);
 }
 
 function parties(f: MarketOffer) {
@@ -100,6 +102,7 @@ async function resolve(tx: Tx, f: MarketOffer, lost: Set<string>, now: Date) {
       : { phase: "DELIVERED" },
   });
   if (!count) return;
+  const turnarounds = new Map<string, Date>();
   for (const a of parties(f)) {
     const planet = await tx.planet.findUnique({ where: { id: a.id }, select: { ownerId: true } });
     if (planet?.ownerId === a.user) {
@@ -115,6 +118,7 @@ async function resolve(tx: Tx, f: MarketOffer, lost: Set<string>, now: Date) {
       // return capacity, home overflow and any subsequent loss of its origin.
       const duration = Math.max(0, Math.min(+now - +f.acceptedAt!, +a.back! - +f.arrivesAt!));
       const back = new Date(+now + duration);
+      turnarounds.set(a.user, back);
       await tx.freight.create({
         data: {
           userId: a.user,
@@ -134,6 +138,7 @@ async function resolve(tx: Tx, f: MarketOffer, lost: Set<string>, now: Date) {
       });
     }
   }
+  await reportTrade(tx, f, failed ? "TRADE_FAILED" : "TRADE_DELIVERED", turnarounds);
 }
 
 export async function loseMarket(tx: Tx, ids: string[], now: Date) {
@@ -144,6 +149,7 @@ export async function loseMarket(tx: Tx, ids: string[], now: Date) {
   await lockPorts(tx, [...ids, ...flights.flatMap((f) => [f.sourceId, f.targetId!])]);
   const open = await tx.marketOffer.findMany({ where: { sourceId: { in: ids }, phase: "OPEN" } });
   for (const f of open) await withdraw(tx, f, "Planet lost");
+  await reportWithdrawals(tx, open, "Planet lost");
   // An arrival that predates the capture stands even during worker catch-up.
   for (const f of flights)
     await resolve(tx, f, f.arrivesAt! <= now ? new Set() : new Set(ids), now);

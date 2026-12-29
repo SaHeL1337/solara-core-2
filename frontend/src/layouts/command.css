@@ -81,6 +81,38 @@
   border-radius: 8px;
   min-width: 0;
 }
+.admin-population {
+  width: 100%;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.admin-population :is(th, td) {
+  padding: 10px var(--pad);
+  text-align: inherit;
+}
+.admin-population th:first-child {
+  text-align: left;
+}
+.admin-population thead {
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+.admin-population tbody tr {
+  border-top: 1px solid var(--border);
+}
+.admin-population tbody tr:last-child {
+  background: var(--panel);
+  font-weight: 650;
+}
+.admin-population td:nth-child(3) {
+  color: var(--chart-4);
+}
+@media (max-width: 460px) {
+  .admin-population :is(th, td) {
+    font-size: 13px;
+    padding: 10px 5px;
+  }
+}
 .command
   :is(
     input:not([type="checkbox"], [type="range"]),

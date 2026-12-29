@@ -18,6 +18,12 @@ export const getObjectsInBounds = async (req: Request, res: Response) => {
     const maxY = parseInt(req.query.maxY as string, 10);
     const userId = (req as any).auth?.userId;
 
+    if (req.query.view === "atlas") {
+      return res.set("Cache-Control", "private, no-store").json({
+        data: await mapService.galaxyAtlas(userId),
+      });
+    }
+
     if (isNaN(minX) || isNaN(maxX) || isNaN(minY) || isNaN(maxY)) {
       return res.status(400).json({ error: "Invalid coordinate bounds" });
     }

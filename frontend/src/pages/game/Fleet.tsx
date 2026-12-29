@@ -1,7 +1,8 @@
-import {confirmHostility} from "./Commander";
+import { Commander, confirmHostility } from "./Commander";
 import { Planner } from "./empire/Planner";
 import { License } from "./empire/shared";
-import { SiegePlanner } from "./SiegePlanner";
+import { BattleSimulator, SiegePlanner } from "./SiegePlanner";
+import { counts, deployable } from "./battlePlan";
 import { shipArt } from "@/lib/shipArt";
 import WikiLink from "@/wiki/WikiLink";
 import { planetImage } from "@/lib/planets";
@@ -11,6 +12,7 @@ import { useGame } from "@/context/GameContext";
 import api from "@/lib/api";
 import { duration, formatNumber } from "@/lib/utils";
 import { Target, Pickaxe, Map as MapIcon, Send, Crown, Shield } from "lucide-react";
+import "./sector.css";
 
 type SpaceObjectTarget = {
   id: string;
@@ -224,23 +226,30 @@ function FleetForm({ order }: { order?: MapOrder }) {
 
   const active = !!targetInfo?.conquest?.isActive;
   const neutral = targetInfo?.owner === "SYSTEM";
-  const planning =
-    targetInfo?.type === "planet" && ["CONQUER", "HOLD", "SUPPORT"].includes(missionType ?? "");
-  const anyShipsSelected = Object.values(selectedShips).some((v) => v > 0);
-  const totalShipsSelected = Object.values(selectedShips).reduce((a, b) => a + b, 0);
-
+  const planning = targetInfo?.type === "planet" &&
+    (missionType === "ATTACK" || missionType === "CONQUER" ||
+     missionType === "HOLD" || missionType === "SUPPORT");
+  const operation = targetInfo?.type === "wormhole";
+  const mining = targetInfo?.type === "asteroid";
+  const choices = currentShips.filter(({ type, count }) => {
+    if (count < 1) return false;
+    if (mining) return type === "MINER" || type === "EXCAVATOR";
+    if (operation || planning) return deployable(type, missionType, availableShips);
+    return true;
+  });
+  const dispatchShips = Object.entries(selectedShips).filter(
+    ([type, n]) => n > 0 && choices.some((ship) => ship.type === type && ship.count >= n),
+  );
+  const anyShipsSelected = dispatchShips.length > 0;
+  const totalShipsSelected = dispatchShips.reduce((a, [, n]) => a + n, 0);
   const reinforcing = missionType === "HOLD" && targetInfo?.conquest?.isActive;
   let population = 0;
   let minSpeed = Infinity;
-  for (const [type, qty] of Object.entries(selectedShips)) {
-    if (qty > 0) {
-      const shipConfig = availableShips[type];
-      if (shipConfig?.offense > 0) population += (shipConfig?.cost?.population ?? 0) * qty;
-      const speed = shipConfig?.distancePerSecond;
-      if (speed && speed < minSpeed) {
-        minSpeed = speed;
-      }
-    }
+  for (const [type, qty] of dispatchShips) {
+    const shipConfig = availableShips[type];
+    if (shipConfig?.offense > 0) population += (shipConfig?.cost?.population ?? 0) * qty;
+    const speed = shipConfig?.distancePerSecond;
+    if (speed && speed < minSpeed) minSpeed = speed;
   }
 
   // The target label rounds distance. Flight times use the full coordinate distance.
@@ -250,24 +259,6 @@ function FleetForm({ order }: { order?: MapOrder }) {
   const own = user?.planets.some((p) => p.id === targetInfo?.id);
   const hostile = targetInfo?.type === "planet";
   const safe = hostile && !own && targetInfo?.protected;
-  const operation = targetInfo?.type === "wormhole";
-  const mining = targetInfo?.type === "asteroid";
-  const choices = mining
-    ? currentShips.filter((s) => ["MINER", "EXCAVATOR"].includes(s.type))
-    : operation || planning
-      ? currentShips.filter(
-          (s) =>
-            s.count > 0 &&
-            (availableShips[s.type]?.offense > 0 ||
-              (missionType === "CONQUER" && s.type === "COLONY_SHIP")),
-        )
-      : currentShips;
-  const dispatchShips = Object.entries(selectedShips).filter(
-    ([type, n]) =>
-      n > 0 &&
-      (!mining || ["MINER", "EXCAVATOR"].includes(type)) &&
-      (!operation || availableShips[type]?.offense > 0),
-  );
   const strength = dispatchShips.reduce(
     (sum, [type, n]) => sum + n * (availableShips[type]?.offense ?? 0),
     0,
@@ -331,9 +322,10 @@ function FleetForm({ order }: { order?: MapOrder }) {
               Fleet
               <WikiLink topic="fleet" />
             </h1>
-            <Link to="/map">
-              <MapIcon /> Choose on map
-            </Link>
+            <nav className="flex-wrap">
+              <BattleSimulator config={availableShips} inventory={counts(currentShips)} />
+              <Link to="/map"><MapIcon /> Choose on map</Link>
+            </nav>
           </header>
           <section className="well plot">
             <div className="origin">
@@ -376,7 +368,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
                     <strong>{targetInfo.name}</strong>
                     <small>
                       {targetInfo.commander
-                        ? targetInfo.commander.name
+                        ? <Commander profile={targetInfo.commander} />
                         : targetInfo.wormhole?.isClosed
                           ? "Closed"
                           : targetInfo.type}{" "}
@@ -426,43 +418,41 @@ function FleetForm({ order }: { order?: MapOrder }) {
         {validMission && missionType === "CONQUER" && user?.licenses && (
           <License compact capacity={user.licenses} />
         )}
-        {hostile &&
-          targetInfo &&
-          validMission &&
-          missionType &&
-          ["ATTACK", "HOLD", "SUPPORT"].includes(missionType) &&
-          (user?.planets.length ?? 0) > 1 && (
-            <Planner
-              key={targetInfo.id + missionType}
-              target={targetInfo}
-              label={String(validMission[1])}
-              mission={missionType}
-              onSent={() => {
-                setSelectedShips({});
-                if (order) order.onSent();
-                else void fetchShips();
-              }}
-            />
-          )}
         {planning && targetInfo && validMission && missionType && (
           <SiegePlanner
             key={targetInfo.id + missionType}
             target={targetInfo.id}
             mission={missionType}
             config={availableShips}
-            ships={choices}
-            selected={selectedShips}
+            available={counts(choices)}
+            selected={Object.fromEntries(dispatchShips)}
             choose={setSelectedShips}
             flight={etaSeconds}
             active={active}
             neutral={neutral}
             own={!!own}
+            expedition={missionType !== "CONQUER" && (user?.planets.length ?? 0) > 1
+              ? (draft) => (
+                  <Planner
+                    target={targetInfo}
+                    label={String(validMission[1])}
+                    mission={missionType}
+                    config={availableShips}
+                    draft={draft}
+                    onSent={() => {
+                      setSelectedShips({});
+                      if (order) order.onSent();
+                      else void fetchShips();
+                    }}
+                  />
+                )
+              : undefined}
           />
         )}
         {choices.length === 0 ? (
           <div className="bg-panel border border-border p-4 text-subtle text-sm font-bold tracking-normal text-center">
-            {operation
-              ? "No warships here. Build fighters at the shipyard to join."
+            {operation || planning
+              ? "No eligible ships here. Build warships at the shipyard."
               : "No ships stationed here"}
           </div>
         ) : (
@@ -488,7 +478,8 @@ function FleetForm({ order }: { order?: MapOrder }) {
                       <span className="text-[13px] font-bold text-foreground truncate">{cfg.name}</span>
                       <span className="text-[13px] text-primary tracking-normal truncate">
                         {ship.count} available{operation && " · " + cfg.offense + " str."}
-                        {planning && cfg.offense > 0 && " · " + cfg.cost.population + " strength"}
+                        {missionType === "ATTACK" && cfg.offense > 0 && " · " + cfg.capacity + " cargo"}
+                        {planning && missionType !== "ATTACK" && cfg.offense > 0 && " · " + cfg.cost.population + " strength"}
                       </span>
                     </div>
                   </div>

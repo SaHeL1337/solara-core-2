@@ -40,6 +40,6 @@ Mines and collectors raise hourly income. Storage raises the [cap for each mater
 
 ## Defenses
 
-Planetary Defense fires automatically every five minutes during a [conquest](conquest.md#defending) and adds automatic defense against [wormhole raids](wormholes.md#raids).
+[Planetary Defense](planetary-defense.md) boosts defending warships by 1.5% per level, fires automatically every five minutes during a [conquest](conquest.md#defending) and adds automatic defense against [wormhole raids](wormholes.md#raids).
 
-Basic Production research unlocks the Shield Generator. The turquoise lights on its base show the completed generator level out of 25. The generator currently has no combat effect and does not extend attack protection.
+Basic Production research unlocks the Shield Generator. The turquoise lights on its base show the completed generator level out of 25. Each level of the [Shield Generator](shield-generator.md) protects 1% of each stored material during a fleet raid.

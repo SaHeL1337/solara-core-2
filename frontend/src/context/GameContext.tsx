@@ -65,7 +65,13 @@ export interface Planet {
   };
 }
 
+export type CommanderCounts = { registered: number; online: number; today: number };
+
 export interface UserState {
+  population?: CommanderCounts & {
+    peak: number;
+    breakdown?: { humans: CommanderCounts; bots: CommanderCounts };
+  };
   id: string;
   username: string;
   flux: number;
@@ -126,7 +132,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
           planets?: (Omit<UserState["planets"][number], "tags"> & { tagIds: string[] })[];
         }
       >("/users/state", {
-        params: { view: "active", planetId: desired.current || undefined, version: version.current },
+        params: {
+          view: "active",
+          visible: document.hidden ? 0 : 1,
+          planetId: desired.current || undefined,
+          version: version.current,
+        },
       });
       if (current !== request.current) return;
       const { active, version: key, planets, ...account } = data;
@@ -184,11 +195,16 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     fetchUser();
-    const interval = setInterval(() => {
+    const refreshVisible = () => {
       if (!document.hidden && !switching.current) void fetchUser();
-    }, 30000);
-    return () => clearInterval(interval);
-  }, []);
+    };
+    const interval = setInterval(refreshVisible, 30000);
+    document.addEventListener("visibilitychange", refreshVisible);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", refreshVisible);
+    };
+  }, [fetchUser]);
 
   const selectPlanet = (planetId: string) => {
     if (!user) return;

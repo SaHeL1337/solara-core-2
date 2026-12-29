@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import api from "@/lib/api";
+import { useGame } from "@/context/GameContext";
 import { formatNumber as fmt } from "@/lib/utils";
 import WikiLink from "@/wiki/WikiLink";
 import "./highscores.css";
@@ -131,6 +132,8 @@ function Summary({ board }: { board: Board }) {
 }
 
 export default function Highscores() {
+  const { user } = useGame();
+  const population = user?.population;
   const [params, setParams] = useSearchParams();
   const raw = params.get("category") ?? "all";
   const category: Category = Object.hasOwn(titles, raw) ? (raw as Category) : "all";
@@ -223,10 +226,30 @@ export default function Highscores() {
           Highscores <WikiLink topic="statistics" section="highscores" />
         </h1>
         <span className={stale ? "hs-late" : ""}>
-          {updated && "Updated " + updated.toISOString().slice(11, 16) + " UTC · "}Every 5 min
+          Scores {updated && "updated " + updated.toISOString().slice(11, 16) + " UTC · "}every 5 min
         </span>
       </header>
       {result?.updatedAt && <Summary board={result} />}
+      {population && (
+        <dl className="hs-population" aria-label="Commander activity">
+          <div>
+            <dt>Commanders</dt>
+            <dd>{fmt(population.registered)}</dd>
+          </div>
+          <div>
+            <dt>Online</dt>
+            <dd className="online-count">{fmt(population.online)}</dd>
+          </div>
+          <div>
+            <dt>Active today</dt>
+            <dd>{fmt(population.today)}</dd>
+          </div>
+          <div>
+            <dt>Record online</dt>
+            <dd>{fmt(population.peak)}</dd>
+          </div>
+        </dl>
+      )}
       <section className="hs-panel" ref={panel} aria-label="Commander rankings" aria-busy={busy}>
         <div className="hs-toolbar">
           <div className="hs-modes" role="group" aria-label="Ranking type">

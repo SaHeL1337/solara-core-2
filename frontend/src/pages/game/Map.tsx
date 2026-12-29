@@ -16,6 +16,7 @@ import { MapMarker, OwnershipMark } from "./MapMarker";
 import { MapSelection } from "./MapSelection";
 import { FlightPath, FlightPaths, type Movement } from "./FlightPaths";
 import { Orbits, StarDetails, chartObjects } from "./SolarSystem";
+import { fitGalaxy, GalaxyDust } from "./GalaxyDust";
 import "./sector.css";
 
 const MAX_ZOOM = 6;
@@ -29,10 +30,12 @@ const keyItems = [
 ];
 
 function MapControls({
+  systems,
   filter,
   change,
   minersAvailable,
 }: {
+  systems: number;
   filter: OreFilter;
   change: (filter: OreFilter) => void;
   minersAvailable: number | null;
@@ -60,12 +63,14 @@ function MapControls({
   return (
     <div className="sector-hud" ref={tools}>
       <div className="position-readout">
-        <span className="zoom-label">{zoom === 3 ? "Galaxy" : zoom === 4 ? "Systems" : "Tactical"}</span>
+        <span className="zoom-label">{zoom <= 2 ? "Galaxy" : zoom === 3 ? "Sector" : zoom === 4 ? "Systems" : "Tactical"}</span>
         <Crosshair size={16} />{" "}
         <strong>
           {Math.round(center.lng)}, {Math.round(center.lat)}
         </strong>
-        {minersAvailable !== null && (
+        {zoom <= 2 ? (
+          <span>{systems} {systems === 1 ? "system" : "systems"}</span>
+        ) : minersAvailable !== null && (
           <span>
             <Pickaxe size={15} />
             {minersAvailable} miners
@@ -73,7 +78,7 @@ function MapControls({
         )}
       </div>
       <div className="map-tools">
-        <button
+        {zoom > 2 && <button
           title="Mining filters"
           aria-label="Mining filters"
           aria-expanded={ore || !!(filter.grade || filter.kind || filter.quiet || filter.safe)}
@@ -83,7 +88,7 @@ function MapControls({
           }}
         >
           <Pickaxe size={19} />
-        </button>
+        </button>}
         <button
           title="Map key"
           aria-label="Map key"
@@ -122,7 +127,7 @@ function MapControls({
           <Minus size={20} />
         </button>
       </div>
-      {ore && (
+      {ore && zoom > 2 && (
         <div className="map-key ore-filter">
           <strong>Mining filters</strong>
           <select
@@ -168,6 +173,13 @@ function MapControls({
       {legend && (
         <div className="map-key">
           <WikiLink topic="map" label="Galaxy map guide" />
+          {zoom <= 2 ? (
+            <>
+              <div><i className="owned-key">◆</i>Your system</div>
+              <div><i className="atlas-key warm" />Inhabited system</div>
+              <div><i className="atlas-key" />Uninhabited system</div>
+            </>
+          ) : <>
           {keyItems.map(([art, label]) => (
             <div key={art}>
               <img src={`/assets/map/${art}.svg`} width="31" alt="" />
@@ -210,6 +222,7 @@ function MapControls({
           <div>
             <i className="scan-badge failed">×</i>Failed scan
           </div>
+          </>}
         </div>
       )}
     </div>
@@ -247,14 +260,20 @@ function MapDataFetcher({
   refreshTrigger: number;
 }) {
   const map = useMap();
+  const chart = useRef<SpaceObject[] | undefined>(undefined);
   useEffect(() => {
     let latest = 0;
-    const load = async () => {
+    const load = async (event?: L.LeafletEvent) => {
       const request = ++latest;
       setZoom(map.getZoom());
       setCenter(map.getCenter());
       const bounds = map.getBounds();
-      const view = map.getZoom() === 3 ? "galaxy" : "system";
+      const view = map.getZoom() <= 2 ? "atlas" : map.getZoom() === 3 ? "galaxy" : "system";
+      if (view !== "atlas") chart.current = undefined;
+      if (chart.current && event) {
+        setLoadingMap(false);
+        return;
+      }
       const minX = Math.floor(bounds.getWest() - 16),
         maxX = Math.ceil(bounds.getEast() + 16);
       const minY = Math.floor(bounds.getSouth() - 16),
@@ -264,7 +283,14 @@ function MapDataFetcher({
         const { data } = await api.get(
           `/map/objects?minX=${minX}&maxX=${maxX}&minY=${minY}&maxY=${maxY}&view=${view}`,
         );
-        if (request === latest) setMapObjects(data.data);
+        if (request !== latest) return;
+        const objects: SpaceObject[] = data.data;
+        setMapObjects(objects);
+        if (view === "atlas") {
+          const first = !chart.current;
+          chart.current = objects;
+          if (first) fitGalaxy(map, objects);
+        }
       } catch (error) {
         console.error("Failed to fetch map chunk", error);
       } finally {
@@ -276,11 +302,16 @@ function MapDataFetcher({
       if (!document.hidden) void load();
     }, 30000);
     map.on("moveend", load);
+    const resize = () => {
+      if (chart.current) fitGalaxy(map, chart.current);
+    };
+    map.on("resize", resize);
     load();
     return () => {
       latest++;
       window.clearInterval(poll);
       map.off("moveend", load);
+      map.off("resize", resize);
     };
   }, [map, refreshTrigger, setZoom, setMapObjects, setLoadingMap, setCenter]);
   return null;
@@ -354,6 +385,7 @@ export default function GalaxyMap() {
   // planet or rock there already, in which case the tooltip still carries the name.
   const labelledStars = useMemo(() => {
     const labels = new Set<string>();
+    if (zoom <= 2) return labels;
     const scale = 2 ** zoom;
     for (const star of visible.filter((obj) => obj.star)) {
       const offset = star.star?.legacy
@@ -466,7 +498,7 @@ export default function GalaxyMap() {
           crs={L.CRS.Simple}
           center={initial.center}
           zoom={initial.zoom}
-          minZoom={3}
+          minZoom={-5}
           maxZoom={MAX_ZOOM}
           // @ts-ignore Let Leaflet options pass through
           zoomControl={false}
@@ -508,7 +540,7 @@ export default function GalaxyMap() {
                 ))}
             </>
           )}
-          {rifts?.data.flatMap((w) =>
+          {zoom > 2 && rifts?.data.flatMap((w) =>
             w.raids
               .filter((r) => r.mine || w.id === operation?.id)
               .map((r) => (
@@ -537,8 +569,8 @@ export default function GalaxyMap() {
             setLoadingMap={setLoadingMap}
             refreshTrigger={refreshTrigger}
           />
-          <SpaceGridLayer />
-          <MapControls filter={filter} change={setFilter} minersAvailable={minersAvailable} />
+          {zoom <= 2 ? <GalaxyDust stars={visible} /> : <SpaceGridLayer />}
+          <MapControls systems={visible.length} filter={filter} change={setFilter} minersAvailable={minersAvailable} />
           {loadingMap && (
             <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-1000 bg-inset/80 text-foreground px-4 py-2 rounded-full text-sm border border-border pointer-events-none">
               Scanning Sector...

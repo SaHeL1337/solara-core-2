@@ -10,7 +10,7 @@ A Deep Space Excavator mines 120 units per minute and holds 600. A basic Miner e
 
 Fighters and Sentinels are available across classes. Commanders can build Battleships. Bastions can build Bulwarks and Dreadnoughts. The Shipyard shows each hull’s attack, defenses, speed and cargo capacity.
 
-A Fighter has 60 attack and costs 1 population. A Battleship has 300 attack and costs 4 population. Five Fighters and one Battleship supply equal [rift strength](wormholes.md#closing-a-rift), but the Fighters contribute more occupation strength.
+A Fighter has 60 attack, carries 150 materials and costs 1 population. It has the most raid cargo per crew member. A Battleship has 300 attack and costs 4 population. Five Fighters and one Battleship supply equal [rift strength](wormholes.md#closing-a-rift), but the Fighters contribute more occupation strength.
 
 ## Mixed fleets
 

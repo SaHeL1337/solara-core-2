@@ -1,4 +1,5 @@
 import { returnEmptyFleets } from "../jobs/returns";
+import { jobService } from "../jobs/job.service";
 import { simulateTemplate } from "../templates/templates.service";
 import { finishBuildings, finishShips } from "../jobs/production";
 import { expect, it } from "vitest";
@@ -187,6 +188,49 @@ it("uses independent travel and home housing with atomic coordinated orders", as
     ),
   ).toEqual([10, 4]);
 });
+it("resolves simultaneous waves in manifest order even across retries and two-digit wave counts", async () => {
+  await setup(11);
+  await prisma.researchedNode.create({ data: { userId, nodeId: "LOGISTICS" } });
+  await prisma.spaceObject.update({
+    where: { id: "goal" },
+    data: { titanium: 1, silicate: 0, isotope: 0 },
+  });
+  const origins = Array.from({ length: 11 }, (_, i) => "p" + (10 - i));
+  const cmd = {
+    mission: "ATTACK" as const,
+    owner: "SYSTEM",
+    expectedSiege: null,
+    targetId: "goal",
+    sync: true,
+    waves: origins.map((originId) => ({ originId, ships: { FIGHTER: 1 } })),
+  };
+  await expect(
+    launch(userId, { ...cmd, waves: [{ originId: "p1", ships: { COLONY_SHIP: 1 } }] }),
+  ).rejects.toThrow("warship");
+  await launch(userId, cmd);
+  const orders = await fleetService.getMovementsForUser(userId);
+  expect(orders.map((f) => f.originId)).toEqual(origins);
+  expect(new Set(orders.map((f) => +f.arrivalTime)).size).toBe(1);
+  expect(new Set(orders.map((f) => +f.startTime)).size).toBe(1);
+  expect(orders[9]).toMatchObject({ waveNumber: 10, waveCount: 11 });
+  await prisma.fleetMovement.updateMany({
+    data: { arrivalTime: new Date(Date.now() - 500), startTime: new Date(Date.now() - 600000) },
+  });
+  await jobService.processFleetMovements();
+  await jobService.processFleetMovements();
+  const hauls = await prisma.fleetResource.findMany();
+  expect(hauls).toMatchObject([{ fleetMovementId: orders[0].id, type: "TITANIUM", amount: 1 }]);
+  const inbox = await prisma.message.findMany({
+    where: { recipientId: userId, category: "ATTACK" },
+  });
+  expect(inbox).toHaveLength(11);
+  for (const row of inbox) {
+    const report = JSON.parse(row.body);
+    expect(report.origin.id).toBe(origins[report.waveNumber - 1]);
+    expect(report.waveCount).toBe(11);
+  }
+});
+
 it("keeps polling and page payloads bounded across 1000 colonies", async () => {
   await setup(1000);
   const now = Date.now();

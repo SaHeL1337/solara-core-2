@@ -8,4 +8,8 @@ The batteries fire automatically during a [siege](conquest.md#defending). Ships 
 
 ## Levels and costs
 
-**Siege volley** is the maximum occupation strength destroyed every five minutes. **Raid defense** is the power the batteries add against [wormhole raids](wormholes.md#raids), before counting ships.
+**Garrison bonus** increases both defenses of local warships and temporary guards in the opening [battle](combat.md). The bonus needs warships on site.
+
+**Siege volley** deals damage to occupiers every five minutes, before control changes. Unused damage carries forward while targets remain. Neutral planets have no gun crews.
+
+**Wormhole defense** adds power against [wormhole raids](wormholes.md#raids), even on an empty planet.

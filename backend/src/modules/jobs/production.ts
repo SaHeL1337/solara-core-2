@@ -1,9 +1,59 @@
 import { storageLimit } from "../resources/storage";
 import { prisma } from "../../lib/prisma";
+import type { CommandTx } from "../../lib/command";
+import { buildings, ships as shipTypes } from "../../config/balance";
 import { baseStorage, getBuildingConfig } from "../buildings/buildings.config.service";
 import { planetProduction, productionOwner } from "../resources/production";
 import { materials } from "../mining/rules";
 import { saveStocks } from "../empire/holdings";
+
+type Completions = Map<string, Map<string, number>>;
+type Summary = {
+  planet: { id: string; name: string; x: number; y: number };
+  items: ({ name: string; level: number } | { name: string; quantity: number })[];
+};
+
+// Only report queues that became idle. Coalesce simultaneous empire orders by
+// owner, and leave unattended production to the automation overview.
+async function reportQueues(tx: CommandTx, kind: "buildings" | "ships", idle: Completions) {
+  if (!idle.size) return;
+  const construction = kind === "buildings";
+  const planets = await tx.planet.findMany({
+    where: {
+      id: { in: [...idle.keys()] },
+      ownerId: { not: "SYSTEM" },
+      owner: { isNpc: false },
+      ...(construction ? { autoBuild: false } : { autoShips: false }),
+    },
+    select: {
+      ownerId: true,
+      spaceObject: { select: { id: true, name: true, x: true, y: true } },
+    },
+    orderBy: { id: "asc" },
+  });
+  const groups = new Map<string, Summary[]>();
+  for (const { ownerId, spaceObject: planet } of planets) {
+    const items = [...idle.get(planet.id)!].map(([type, value]) =>
+      construction
+        ? { name: buildings[type as keyof typeof buildings]?.name ?? type, level: value }
+        : { name: shipTypes[type as keyof typeof shipTypes]?.name ?? type, quantity: value },
+    );
+    if (!groups.has(ownerId)) groups.set(ownerId, []);
+    groups.get(ownerId)!.push({ planet, items });
+  }
+  if (!groups.size) return;
+  await tx.message.createMany({
+    data: [...groups].map(([recipientId, [first, ...more]]) => ({
+      recipientId,
+      senderId: "0",
+      category: "SYSTEM" as const,
+      tags: ["progress", kind],
+      title: (construction ? "Construction complete" : "Shipyard orders complete") +
+        " · " + (more.length ? (more.length + 1) + " planets" : first.planet.name),
+      body: JSON.stringify({ type: "QUEUE_COMPLETE", kind, ...first, more }),
+    })),
+  });
+}
 
 // Limit lock duration even if a large empire places thousands of orders at once.
 // Re-read due orders after locking their planets. Another worker, a siege or
@@ -40,6 +90,7 @@ export async function finishBuildings(now = new Date()) {
         capacity = [],
         completed: string[] = [],
         promoted: string[] = [];
+      const idle: Completions = new Map();
       for (const p of planets) {
         const changes = new Map<string, number>();
         let housing = 0,
@@ -66,6 +117,7 @@ export async function finishBuildings(now = new Date()) {
               );
           }
         }
+        if (changes.size && p.queue.every((q) => q.finishedAt <= now)) idle.set(p.id, changes);
         if (housing || storage) capacity.push({ id: p.id, housing, storage });
         for (const [type, level] of changes) levels.push({ id: p.id, type, level });
         if (
@@ -102,6 +154,7 @@ export async function finishBuildings(now = new Date()) {
           where: { id: { in: promoted } },
           data: { status: "BUILDING" },
         });
+      await reportQueues(tx, "buildings", idle);
     });
   }
 }
@@ -149,6 +202,15 @@ export async function finishShips(now = new Date()) {
         await tx.$executeRaw`UPDATE "ShipQueue" q SET "completedCount"=u.count,
        status=(CASE WHEN u.complete THEN 'COMPLETED' ELSE 'BUILDING' END)::"QueueStatus","startedAt"=u.started
        FROM jsonb_to_recordset(${JSON.stringify(updates)}::jsonb) u(id text,count int,complete boolean,started timestamp) WHERE q.id=u.id`;
+      // An unconsumed start time means the final batch completed without a successor.
+      const idle: Completions = new Map();
+      for (const q of orders) {
+        if (!nextStart.has(q.planetId)) continue;
+        if (!idle.has(q.planetId)) idle.set(q.planetId, new Map());
+        const counts = idle.get(q.planetId)!;
+        counts.set(q.shipType, (counts.get(q.shipType) ?? 0) + q.quantity);
+      }
+      await reportQueues(tx, "ships", idle);
     });
   }
 }

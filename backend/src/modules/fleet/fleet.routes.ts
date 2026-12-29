@@ -1,3 +1,4 @@
+import { simulate, validPlan } from "../combat/simulation";
 import { defenseAlerts } from "./alerts";
 import { recallMining } from "../mining/mining.service";
 import { Router } from "express";
@@ -7,6 +8,10 @@ import { requireAuth } from "../../middleware/auth";
 const router = Router();
 
 router.use(requireAuth);
+router.post("/simulate", (req, res) => {
+  if (!validPlan(req.body)) return res.status(400).json({error: "Check fleet sizes, stock and building levels."});
+  return res.json({data:simulate(req.body)});
+});
 
 router.post("/dispatch", (req, res) => fleetController.dispatch(req, res));
 router.get("/alerts", async (req, res) => {

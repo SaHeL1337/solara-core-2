@@ -755,6 +755,53 @@ img.NEUTRON_STAR {
   background: linear-gradient(90deg, transparent, #a4ffff, #fff, #a4ffff, transparent);
   box-shadow: 0 0 6px #57ddff66;
 }
+.galaxy-dust {
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+.atlas-marker .atlas-star {
+  flex: none;
+  position: relative;
+  pointer-events: none;
+}
+.atlas-star img {
+  width: 100%;
+  height: 100%;
+}
+.atlas-star::before {
+  content: "";
+  position: absolute;
+  inset: -85%;
+  background: radial-gradient(closest-side,var(--starlight,#ffb66185),transparent);
+}
+.atlas-star:is(.home,.chosen)::before,
+.atlas-marker:is(:focus-visible,:hover) .atlas-star::before {
+  inset: -38%;
+  border: 1.5px solid var(--primary);
+  border-radius: 50%;
+  box-shadow: 0 0 12px #ff914a8a;
+}
+.atlas-home {
+  position: absolute;
+  top: 138%;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  background: var(--primary);
+  border: 1px solid var(--inset);
+  transform: translate(-50%,-50%) rotate(45deg);
+}
+.atlas-key {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #7aaee3;
+  box-shadow: 0 0 10px #5f9ef8;
+}
+.atlas-key.warm {
+  background: #ffc286;
+  box-shadow: 0 0 10px #fd9e57;
+}
 .position-readout .zoom-label {
   border: 0;
   padding: 0;

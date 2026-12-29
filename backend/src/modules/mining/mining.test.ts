@@ -106,6 +106,14 @@ it("keeps cargo consistent through concurrent ticks, recall and a single deliver
   });
   await Promise.all([jobService.processFleetMovements(), jobService.processFleetMovements()]);
   expect(await prisma.message.count({ where: { recipientId: user } })).toBe(1);
+  const report = await prisma.message.findFirstOrThrow({ where: { recipientId: user } });
+  expect(JSON.parse(report.body)).toMatchObject({
+    type: "MINING_DELIVERY",
+    planet: { id: user, name: user, x: 0, y: 1 },
+    contested: true,
+    x: 20,
+    y: 1,
+  });
   expect((await prisma.planetShip.findFirstOrThrow({ where: { planetId: user } })).count).toBe(50);
   const stats = await statisticsService.getDailyStatistics(user);
   expect(stats.days[29].mining).toMatchObject({
@@ -115,6 +123,27 @@ it("keeps cargo consistent through concurrent ticks, recall and a single deliver
   });
   const records = await request(app).get("/api/statistics/miners").expect(200);
   expect(records.body.data[1].mine).toBe(true);
+});
+it("distinguishes empty holds from a delivery lost to storage limits", async () => {
+  await world();
+  const now = Date.now();
+  const emptyFleet = await send(user, 1, now);
+  const loaded = await send("rival", 1, now);
+  await prisma.planet.update({ where: { id: "rival" }, data: { storageCapacity: 500 } });
+  await prisma.fleetMovement.updateMany({
+    data: { status: "RETURNING", returnArrivalTime: new Date(now - 1) },
+  });
+  await prisma.fleetResource.create({
+    data: { fleetMovementId: loaded.id, type: "TITANIUM", amount: 25 },
+  });
+  await jobService.processFleetMovements();
+  for (const f of [emptyFleet, loaded]) {
+    const report = await prisma.message.findFirstOrThrow({ where: { recipientId: f.userId } });
+    const body = JSON.parse(report.body);
+    expect(body.message).toMatch(f.id === emptyFleet.id ? /collect/ : /storage/);
+    expect(body.collected.titanium).toBe(f.id === emptyFleet.id ? 0 : 25);
+    expect(body.addition).toEqual(empty());
+  }
 });
 it("reserves finite debris for inbound miners, forbids new orders and respawns elsewhere", async () => {
   await world(120);

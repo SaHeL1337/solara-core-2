@@ -4,6 +4,7 @@ import { ArrowRight, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
 import { isAxiosError } from "axios";
 import { useGame } from "@/context/GameContext";
 import api from "@/lib/api";
+import { formatNumber } from "@/lib/utils";
 
 type GameUser = {
   id: string;
@@ -20,7 +21,9 @@ const errorText = (err: unknown, fallback: string) =>
   (isAxiosError(err) && err.response?.data?.error) || fallback;
 
 export default function AdminPanel() {
-  const { user } = useGame();
+  const { user, refreshUser } = useGame();
+  const population = user?.population;
+  const groups = population?.breakdown;
   const [users, setUsers] = useState<GameUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [action, setAction] = useState<Action | null>(null);
@@ -77,6 +80,7 @@ export default function AdminPanel() {
         setUsers((prev) => prev.filter((p) => p.id !== player.id));
         setNotice(name(player) + " was deleted.");
       }
+      await refreshUser();
     } catch (err) {
       setError(
         errorText(err, "Could not confirm the result. Refresh the list before trying again."),
@@ -88,13 +92,14 @@ export default function AdminPanel() {
 
   const self = action?.player.id === user?.id;
   const resetting = action?.kind === "reset";
+  const planets = users.reduce((n, p) => n + p.planetCount, 0);
   return (
     <div className="command">
       <header className="page-title">
         <div>
           <h1>Admin panel</h1>
           <small>
-            {users.length} players · {users.reduce((n, p) => n + p.planetCount, 0)} planets
+            {formatNumber(planets)} {planets === 1 ? "planet" : "planets"} under command
           </small>
         </div>
         <nav>
@@ -102,7 +107,15 @@ export default function AdminPanel() {
           <Link to="/admin/balance">
             Balance Lab <ArrowRight />
           </Link>
-          <button type="button" className="control" disabled={loading || busy} onClick={fetchUsers}>
+          <button
+            type="button"
+            className="control"
+            disabled={loading || busy}
+            onClick={() => {
+              void fetchUsers();
+              void refreshUser();
+            }}
+          >
             <RefreshCw className={loading ? "animate-spin" : ""} /> Refresh
           </button>
         </nav>
@@ -116,6 +129,32 @@ export default function AdminPanel() {
         <p role="status" className="text-emerald-300">
           {notice}
         </p>
+      )}
+      {population && groups && (
+        <div className="well overflow-x-auto">
+          <table className="admin-population" aria-label="Commander activity">
+            <thead>
+              <tr>
+                <th scope="col">Group</th>
+                <th scope="col">Registered</th>
+                <th scope="col">Online</th>
+                <th scope="col">Active today</th>
+              </tr>
+            </thead>
+            <tbody>
+              {Object.entries({ Humans: groups.humans, Bots: groups.bots, Total: population }).map(
+                ([label, counts]) => (
+                  <tr key={label}>
+                    <th scope="row">{label}</th>
+                    <td>{formatNumber(counts.registered)}</td>
+                    <td>{formatNumber(counts.online)}</td>
+                    <td>{formatNumber(counts.today)}</td>
+                  </tr>
+                ),
+              )}
+            </tbody>
+          </table>
+        </div>
       )}
       <section className="well divide-y divide-border" aria-label="Players" aria-busy={loading}>
         {users.length === 0 && (

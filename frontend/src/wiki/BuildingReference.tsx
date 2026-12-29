@@ -13,7 +13,7 @@ type Reference = {
   maxLevel: number;
   governmentDiscounts: number[];
   requirements: Research[];
-  metrics: { label: string; values: number[]; personal?: number[] }[];
+  metrics: { label: string; values: number[]; personal?: number[]; percent?: boolean }[];
   rows: { level: number; cost: Record<string, number>; seconds: number }[];
   hulls: {
     name: string;
@@ -259,10 +259,10 @@ export function LevelTable({ data, level }: { data: Reference; level: number }) 
                   const gain = v[n] - v[n - 1];
                   return (
                     <td className="level-effect" key={metric.label}>
-                      {isGovernment ? v[n] + "%" : fmt(v[n] + offset)}
+                      {metric.percent ? v[n] + "%" : fmt(v[n] + offset)}
                       <small>
                         {gain > 0 ? "+" : ""}
-                        {isGovernment ? gain.toFixed(1) + " pp" : fmt(gain)}
+                        {metric.percent ? gain.toFixed(1) + " pp" : fmt(gain)}
                       </small>
                     </td>
                   );

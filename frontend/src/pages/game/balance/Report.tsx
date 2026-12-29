@@ -209,7 +209,9 @@ function Curves({ data }: Pick<Props, "data">) {
       : type === "HOUSING_BLOCK"
         ? "Housing"
         : type === "PLANETARY_DEFENSE"
-          ? "Defense"
+          ? "Siege damage"
+          : type === "SHIELD_GENERATOR"
+          ? "Stock protected (%)"
           : "Base / h";
   const rows = tech
     ? Object.keys(table.research)

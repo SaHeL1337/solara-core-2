@@ -34,15 +34,42 @@ export async function checkProtection(
   mission: string,
 ) {
   if (!owner || !["ATTACK", "CONQUER", "HOLD", "SCAN"].includes(mission)) return;
+  if (owner === "SYSTEM") {
+    const [planet] = await tx.$queryRaw<{ ownerId: string }[]>`
+      SELECT "ownerId" FROM "Planet" WHERE id=${target} FOR SHARE`;
+    if (planet?.ownerId !== owner) throw Error("Ownership changed. Review your target.");
+    return;
+  }
   const [current] = await tx.$queryRaw<
     { ownerId: string }[]
   >`SELECT "ownerId" FROM "Planet" WHERE id=${target} FOR SHARE`;
   if (current?.ownerId !== owner) throw Error("Ownership changed. Review your target.");
-  if (owner === "SYSTEM") return;
   const now = new Date();
   const shields = await protectedOwners(tx, [id, owner], now);
   if (shields.has(owner))
     throw Error("Protected commander. You cannot scan, attack or besiege this planet yet.");
-  if (mission !== "SCAN" && shields.has(id))
-    await tx.provocation.upsert({ where: { id }, create: { id, at: now }, update: { at: now } });
+  if (mission === "SCAN" || !shields.has(id)) return;
+
+  // Two hostile orders can launch concurrently from different planets. Only the
+  // first order in this playthrough spends protection and sends its warning.
+  const [change] = await tx.$queryRaw<{ isNpc: boolean }[]>`
+    INSERT INTO "Provocation" (id,at) VALUES (${id},${now})
+    ON CONFLICT (id) DO UPDATE SET at=EXCLUDED.at
+      WHERE "Provocation".at < (SELECT "riftJoinedAt" FROM "User" WHERE id=${id})
+    RETURNING (SELECT "isNpc" FROM "User" WHERE id=${id}) AS "isNpc"`;
+  if (!change || change.isNpc) return;
+  const planet = await tx.spaceObject.findUniqueOrThrow({
+    where: { id: target },
+    select: { id: true, name: true, x: true, y: true },
+  });
+  await tx.message.create({
+    data: {
+      recipientId: id,
+      senderId: "0",
+      category: "SYSTEM",
+      tags: ["system", "protection"],
+      title: "Attack protection ended",
+      body: JSON.stringify({ type: "PROTECTION_ENDED", reason: "hostile", mission, planet }),
+    },
+  });
 }

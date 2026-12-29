@@ -98,7 +98,7 @@ function Salvo({ shots }: { shots: Shot[] }) {
 
 export function SiegeBattery({ siege, now, failed }: { siege: Siege; now: number; failed: boolean }) {
   const ships = formation(siege.fleets);
-  const level = siege.damage / 10;
+  const level = siege.defenseLevel;
   const stage = buildingStage(level);
   const deadline = Date.parse(siege.nextTickAt);
   const charge = Math.min(100, Math.max(0, 100 * (1 - (deadline - now) / interval)));
@@ -181,7 +181,7 @@ export function SiegeBattery({ siege, now, failed }: { siege: Siege; now: number
         <div className="battery-readout">
           <div>
             <strong>Planetary defense · Lv {level}</strong>
-            <small>{siege.damage} damage per volley</small>
+            <small>{siege.damage} per volley{siege.defenseCarry > 0 && " · +" + siege.defenseCarry + " carried"}</small>
           </div>
           <div>
             <div className="battery-label">

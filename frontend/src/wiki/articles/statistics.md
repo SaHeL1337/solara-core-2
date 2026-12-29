@@ -18,6 +18,8 @@ The daily total includes [exchanges](trading.md) when placed, [mineral discoveri
 
 Open **Galaxy → Highscores** to compare active commanders. Use **Empire** for current holdings and **Today** for activity since midnight UTC. Choose a column heading or use the ranking menu on mobile. **Find me** jumps to your row. Searching keeps the original galaxy ranks.
 
+**Commanders** counts registered accounts, including bots. **Online** counts each commander once if a visible game tab checked in during the last 90 seconds or a bot is in a live session. **Active today** counts distinct visitors since midnight UTC. Commanders awaiting setup or defeated stay registered but drop out of both activity counts. **Record online** is the highest simultaneous count observed since tracking began. The game keeps individual online status private.
+
 **All points** adds buildings, units and research. Buildings and ships earn one point for every 1,000 materials in their standard costs. Add titanium, silicate and isotope together, then round down once per category. Completed research earns one point per Flux spent. For example, ten Miners cost 3,650 materials and count for 3 points. Basic Production adds 1 point.
 
 Buildings include every completed level on planets you own. Capturing a developed planet transfers its building points. Units include surviving ships at home and on missions. Sending ships out keeps your points, losing ships reduces them. Only ship types with a current shipyard price count. Unfinished orders, population, colony licenses and stored resources add no points.

@@ -1,5 +1,6 @@
 import { command, type CommandTx } from "../../lib/command";
-import { closeSiege, sendHome, history } from "./siege";
+import { closeSiege, sendHome, history, notice } from "./siege";
+import { participants } from "../fleet/reports";
 import { conquestForecast, holdingPopulation, siegeDamage } from "../conquest/progress";
 import { prisma } from "../../lib/prisma";
 import { FleetMovementStatus } from "../../generated/prisma";
@@ -148,7 +149,10 @@ export class ConquestService {
   async withdraw(userId: string, spaceObjectId: string, siegeId: string, outer?: CommandTx) {
     return command(outer, async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Planet" WHERE id=${spaceObjectId} FOR UPDATE`;
-      const c = await tx.conquest.findFirst({ where: { spaceObjectId, isActive: true } });
+      const c = await tx.conquest.findFirst({
+        where: { spaceObjectId, isActive: true },
+        include: { spaceObject: { include: { planet: { select: { ownerId: true } } } } },
+      });
       if (!c || c.id !== siegeId) throw new Error("Siege has changed.");
       if (c.initiatorId === userId)
         return closeSiege(tx, c, "The attacker withdrew. Survivors are returning.");
@@ -162,22 +166,30 @@ export class ConquestService {
         where: { id: c.id },
         data: { history: history(c, "Supporting fleets withdrew.") },
       });
+      const { ids, ...profiles } = await participants(
+        tx, c.initiatorId, c.spaceObject.planet!.ownerId, [userId],
+      );
+      for (const id of ids) {
+        if (id !== userId)
+          await notice(tx, id, c.spaceObject, "Supporting fleets withdrew. The siege continues.", profiles);
+      }
     });
   }
 }
 function forecast(c: any, fleets: any[]) {
   const p = c.spaceObject.planet;
   const neutral = p?.ownerId === "SYSTEM";
-  const damage = neutral
+  const defenseLevel = neutral
     ? 0
-    : siegeDamage(p?.buildings.find((b: any) => b.type === "PLANETARY_DEFENSE")?.level ?? 0);
-  return conquestForecast(
+    : p?.buildings.find((b: any) => b.type === "PLANETARY_DEFENSE")?.level ?? 0;
+  const result = conquestForecast(
     c,
     holdingPopulation(fleets),
     new Date(),
     neutral,
-    damage,
+    siegeDamage(defenseLevel),
     fleets.flatMap((f) => f.ships),
   );
+  return { ...result, defenseLevel };
 }
 export const conquestService = new ConquestService();

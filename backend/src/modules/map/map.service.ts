@@ -3,6 +3,22 @@ import { protectedOwners } from "../users/protection";
 import { prisma } from "../../lib/prisma";
 import { SpaceObjectType } from "../../generated/prisma";
 const commander = { select: { isNpc: true, displayName: true, _count: { select: { planets: true } } } };
+
+// The outermost chart needs the extent of the whole galaxy, but no planet,
+// commander, fleet or scan details. Keep the payload to one row per star.
+export async function galaxyAtlas(userId: string) {
+  return prisma.$queryRaw`
+    SELECT s.id,s.name,s.x,s.y,'star' AS type,1 AS size,json_build_object(
+      'stellarClass',g."stellarClass",'legacy',g.legacy,
+      'owned',coalesce(bool_or(p."ownerId"=${userId}),false),
+      'inhabited',count(*) FILTER(WHERE p."ownerId"<>'SYSTEM'),
+      'planets',count(p.id),'asteroids',count(*) FILTER(WHERE m.type='ASTEROID')
+    ) AS star
+    FROM "SolarSystem" g JOIN "SpaceObject" s ON s.id=g.id
+    LEFT JOIN "SpaceObject" m ON m."systemId"=g.id
+    LEFT JOIN "Planet" p ON p.id=m.id
+    GROUP BY g.id,s.id ORDER BY s.id`;
+}
 export const getObjectsInBounds = async (
   minX: number,
   maxX: number,

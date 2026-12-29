@@ -32,17 +32,30 @@ export default function ResourceHeader() {
   const [unreadCount, setUnreadCount] = useState(0);
 
   useEffect(() => {
+    let active = true;
+    let version = 0;
+    let latest: string | null | undefined;
     const fetchUnread = async () => {
+      const request = ++version;
       try {
-        const { data } = await api.get("/messages?isRead=false");
-        setUnreadCount(data.length);
+        const { data } = await api.get("/messages/summary");
+        if (!active || request !== version) return;
+        setUnreadCount(data.unread);
+        if (latest !== undefined && data.latest && latest !== data.latest)
+          window.dispatchEvent(new CustomEvent("inbox-latest", { detail: data.latest }));
+        latest = data.latest;
       } catch (err) {
         console.error("Failed to fetch unread count", err);
       }
     };
     fetchUnread();
     const interval = setInterval(fetchUnread, 15000);
-    return () => clearInterval(interval);
+    window.addEventListener("inbox-changed", fetchUnread);
+    return () => {
+      active = false;
+      clearInterval(interval);
+      window.removeEventListener("inbox-changed", fetchUnread);
+    };
   }, []);
 
   const [visualResources, setVisualResources] = useState({
@@ -75,15 +88,15 @@ export default function ResourceHeader() {
         const capacity = selectedPlanet.storageCapacity;
         return {
           titanium: Math.min(
-            Math.max(prev.titanium, capacity - (selectedPlanet.marketRoom?.['titanium'] ?? 0)),
+            Math.max(prev.titanium, capacity - (selectedPlanet.marketRoom?.["titanium"] ?? 0)),
             prev.titanium + (selectedPlanet.production.titanium / 3600) * deltaSeconds,
           ),
           silicate: Math.min(
-            Math.max(prev.silicate, capacity - (selectedPlanet.marketRoom?.['silicate'] ?? 0)),
+            Math.max(prev.silicate, capacity - (selectedPlanet.marketRoom?.["silicate"] ?? 0)),
             prev.silicate + (selectedPlanet.production.silicate / 3600) * deltaSeconds,
           ),
           isotope: Math.min(
-            Math.max(prev.isotope, capacity - (selectedPlanet.marketRoom?.['isotope'] ?? 0)),
+            Math.max(prev.isotope, capacity - (selectedPlanet.marketRoom?.["isotope"] ?? 0)),
             prev.isotope + (selectedPlanet.production.isotope / 3600) * deltaSeconds,
           ),
         };
@@ -102,7 +115,12 @@ export default function ResourceHeader() {
       value: formatNumber(Math.floor(visualResources.titanium)),
       raw: visualResources.titanium,
       held: selectedPlanet?.marketRoom?.titanium ?? 0,
-      percentage: Math.min(100, ((visualResources.titanium + (selectedPlanet?.marketRoom?.titanium ?? 0)) / Math.max(1, capacity)) * 100),
+      percentage: Math.min(
+        100,
+        ((visualResources.titanium + (selectedPlanet?.marketRoom?.titanium ?? 0)) /
+          Math.max(1, capacity)) *
+          100,
+      ),
       productionPerHour: selectedPlanet?.production?.titanium || 0,
     },
     {
@@ -111,7 +129,12 @@ export default function ResourceHeader() {
       value: formatNumber(Math.floor(visualResources.silicate)),
       raw: visualResources.silicate,
       held: selectedPlanet?.marketRoom?.silicate ?? 0,
-      percentage: Math.min(100, ((visualResources.silicate + (selectedPlanet?.marketRoom?.silicate ?? 0)) / Math.max(1, capacity)) * 100),
+      percentage: Math.min(
+        100,
+        ((visualResources.silicate + (selectedPlanet?.marketRoom?.silicate ?? 0)) /
+          Math.max(1, capacity)) *
+          100,
+      ),
       productionPerHour: selectedPlanet?.production?.silicate || 0,
     },
     {
@@ -120,7 +143,12 @@ export default function ResourceHeader() {
       value: formatNumber(Math.floor(visualResources.isotope)),
       raw: visualResources.isotope,
       held: selectedPlanet?.marketRoom?.isotope ?? 0,
-      percentage: Math.min(100, ((visualResources.isotope + (selectedPlanet?.marketRoom?.isotope ?? 0)) / Math.max(1, capacity)) * 100),
+      percentage: Math.min(
+        100,
+        ((visualResources.isotope + (selectedPlanet?.marketRoom?.isotope ?? 0)) /
+          Math.max(1, capacity)) *
+          100,
+      ),
       productionPerHour: selectedPlanet?.production?.isotope || 0,
     },
   ];
@@ -167,11 +195,13 @@ export default function ResourceHeader() {
           </span>
         ))}
       </button>
-      <div className="ledger-actions"><DefenseBadge/>
-      <Link aria-label={`Messages (${unreadCount} unread)`} className="inbox" to="/messages">
-        <Mail size={21} />
-        {unreadCount > 0 && <span>{unreadCount}</span>}
-      </Link></div>
+      <div className="ledger-actions">
+        <DefenseBadge />
+        <Link aria-label={`Messages (${unreadCount} unread)`} className="inbox" to="/messages">
+          <Mail size={21} />
+          {unreadCount > 0 && <span>{unreadCount > 99 ? "99+" : unreadCount}</span>}
+        </Link>
+      </div>
       <dialog
         ref={dialog}
         className="stock"
@@ -182,8 +212,15 @@ export default function ResourceHeader() {
       >
         <div className="p-5">
           <div className="flex justify-between items-center">
-            <h2 className="text-xl font-bold">Resources<WikiLink topic="resources"/></h2>
-            <button aria-label="Close resources" className="p-2" onClick={() => dialog.current?.close()}>
+            <h2 className="text-xl font-bold">
+              Resources
+              <WikiLink topic="resources" />
+            </h2>
+            <button
+              aria-label="Close resources"
+              className="p-2"
+              onClick={() => dialog.current?.close()}
+            >
               <X size={20} />
             </button>
           </div>
@@ -198,7 +235,15 @@ export default function ResourceHeader() {
                   {r.value} / {formatNumber(capacity - r.held)}
                 </span>
               </div>
-              {r.held>0 && <Link className="text-primary text-sm" to="/trading?tab=market" onClick={()=>dialog.current?.close()}>{formatNumber(r.held)} reserved for market trades →</Link>}
+              {r.held > 0 && (
+                <Link
+                  className="text-primary text-sm"
+                  to="/trading?tab=market"
+                  onClick={() => dialog.current?.close()}
+                >
+                  {formatNumber(r.held)} reserved for market trades →
+                </Link>
+              )}
               <div className="bg-secondary h-1 my-2">
                 <div
                   className={r.percentage >= 98 ? "bg-red-400 h-full" : "bg-primary h-full"}
@@ -210,7 +255,8 @@ export default function ResourceHeader() {
                 {r.raw + r.held >= capacity
                   ? "Storage full"
                   : r.productionPerHour > 0 &&
-                    "Full in " + formatTime(((capacity - r.held - r.raw) * 3600) / r.productionPerHour)}
+                    "Full in " +
+                      formatTime(((capacity - r.held - r.raw) * 3600) / r.productionPerHour)}
               </div>
             </div>
           ))}

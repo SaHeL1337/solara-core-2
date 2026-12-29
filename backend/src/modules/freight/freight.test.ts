@@ -16,6 +16,9 @@ const stocks = (id: string) => prisma.spaceObject.findUniqueOrThrow({ where: { i
 const cargo = { titanium: 6000, silicate: 4000, isotope: 0 };
 const order = { from: "a", to: "b", requestId: "first", cargo };
 const both = { ids: ["a", "b"], role: "both", group: null };
+const reports = async () =>
+  (await prisma.message.findMany({ where: { recipientId: userId, tags: { has: "freight" } } }))
+    .map((m) => JSON.parse(m.body));
 async function unlock() {
   await prisma.researchedNode.create({ data: { userId, nodeId: "AUTO_FREIGHT" } });
 }
@@ -59,11 +62,21 @@ it("dispatches once, books both legs, unloads partially, and records lost overfl
   expect((await freightState(userId, "a", "b")).destination?.inbound).toEqual(cargo);
   await prisma.spaceObject.update({ where: { id: "b" }, data: { silicate: 9800 } });
   await Promise.all([settleFreight(f.arrivesAt), settleFreight(f.arrivesAt)]);
+  expect(await reports()).toMatchObject([{
+    type: "FREIGHT_DIVERTED", received: { titanium: 6000, silicate: 200 },
+    returning: { silicate: 3800 }, returnsAt: f.returnsAt.toISOString(),
+  }]);
   expect(await stocks("b")).toMatchObject({ titanium: 6000, silicate: 10000 });
   expect((await freightState(userId, "a", "b")).origin.free).toBe(0);
   await prisma.spaceObject.update({ where: { id: "a" }, data: { silicate: 9000 } });
   await settleFreight(f.returnsAt);
   await settleFreight(f.returnsAt);
+  expect(await reports()).toHaveLength(2);
+  expect(await reports()).toContainEqual(expect.objectContaining({
+    type: "FREIGHT_RETURNED",
+    received: expect.objectContaining({ silicate: 1000 }),
+    lost: expect.objectContaining({ silicate: 2800 }),
+  }));
   expect((await freightState(userId, "a", "b")).origin.free).toBe(10000);
   expect(await prisma.freight.findFirst()).toMatchObject({
     phase: "COMPLETE",
@@ -105,12 +118,16 @@ it("turns around for elapsed time, preserving cargo until home", async () => {
   expect(+result.returnsAt - Date.now()).toBeGreaterThan(9000);
   expect((await stocks("a")).titanium).toBe(4000);
   await settleFreight(result.returnsAt);
+  expect(await reports()).toMatchObject([{ type: "FREIGHT_RETURNED", received: cargo }]);
   expect((await stocks("a")).titanium).toBe(10000);
   expect((await stocks("b")).titanium).toBe(0);
 });
 it.each(["a", "b"])("binds trips to the ownership period of %s", async (id) => {
   const f = await send(userId, order);
   await prisma.$transaction((tx) => losePort(tx, id, new Date(+f.launchedAt + 20000)));
+  expect(await reports()).toMatchObject([
+    id === "a" ? { type: "FREIGHT_LOST", lost: cargo } : { type: "FREIGHT_DIVERTED", returning: cargo },
+  ]);
   await settleFreight(f.returnsAt);
   expect((await stocks("b")).titanium).toBe(0);
   expect((await stocks("a")).titanium).toBe(id === "a" ? 4000 : 10000);
@@ -134,6 +151,8 @@ it("gates automatic freight, previews without spending and leaves 25% capacity f
   await balance(userId, { ...both, role: "off" });
   expect((await freightState(userId, "a", "b")).freightCheck).toBe(null);
   expect(await prisma.freight.count()).toBe(1);
+  await settleFreight(state.active[0].returnsAt);
+  expect(await reports()).toEqual([]);
 });
 it("subtracts production and incoming freight, respects tags and rejects unrelated planets", async () => {
   await unlock();
@@ -216,5 +235,9 @@ it("processes both missed legs on restart at the original arrival time", async (
   await settleFreight(new Date(+f.launchedAt + 3600000));
   const trip = await prisma.freight.findUniqueOrThrow({ where: { id: f.id } });
   expect(trip).toMatchObject({ phase: "COMPLETE", delivered: cargo, reason: null });
+  expect(await reports()).toMatchObject([{
+    type: "FREIGHT_DELIVERED", received: cargo,
+    origin: { name: "a", x: 0, y: 1 }, target: { name: "b", x: 15, y: 1 },
+  }]);
   expect((await stocks("b")).titanium).toBe(10000);
 });

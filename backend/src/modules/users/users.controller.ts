@@ -1,6 +1,7 @@
 import { prisma } from "../../lib/prisma";
 import { availableName, NameError, rename as saveName, validName } from "./names";
 import { commanderProfile } from "./profile";
+import { markPresent, populationForViewer } from "../statistics/population";
 import { Request, Response } from "express";
 import { Webhook } from "svix";
 import * as usersService from "./users.service";
@@ -71,6 +72,16 @@ export const getUserState = async (req: Request, res: Response) => {
     return res.status(500).json({ error: "Failed to load user state" });
   }
 
+  if (req.query.view === "active" && user.isSetupComplete && !user.isDefeated) {
+    try {
+      if (req.query.visible === "1" && !user.isNpc) await markPresent(userId);
+      const population = await populationForViewer(config.gameAdmins.includes(userId));
+      return res.set("Cache-Control", "private, no-store").json({ ...user, population });
+    } catch (error) {
+      // The planet and its orders should still load during a statistics outage.
+      console.error("Could not update commander counts", error);
+    }
+  }
   res.status(200).json(user);
 };
 

@@ -1,10 +1,11 @@
-import { gameConfig } from "../../config/balance";
-import { conquestForecast, minimum, holdingPopulation, siegeDamage } from "../conquest/progress";
+import { occupationAt } from "../conquest/progress";
+import { resolveBattle } from "../combat/engine";
 import { flight } from "../empire/operations";
 import { total } from "../mining/rules";
 import type { Propose } from "./economy";
 import type { View } from "./observe";
 import { random } from "./rules";
+import { estimateConquest, estimateRaid, formations, garrison, units } from "./tactics";
 
 const distance = (a: { x: number; y: number }, b: { x: number; y: number }) =>
   Math.hypot(a.x - b.x, a.y - b.y);
@@ -37,8 +38,7 @@ export const explore: Propose = (v, out, notes) => {
     (f) => f.missionType === "SCAN" && f.status !== "RETURNING",
   ).length;
   const probes = p.home.SCANNER || 0;
-  const units = Object.entries(ships).map(([type, count]) => ({ type, count }));
-  const strength = holdingPopulation([{ ships: units }]);
+  const wings = formations(ships);
   const losses = v.battles.filter((b) => b.attacking && !b.won && now - b.at < 6 * 3600000);
   const last = v.memory.recent ?? [];
   if (p.siege || p.incoming || losses.length >= 3) {
@@ -58,6 +58,7 @@ export const explore: Propose = (v, out, notes) => {
     if (
       !r?.ships ||
       now - r.fleetAt > (neutral ? 360 : raider ? 90 : 50) * 60000 ||
+      (!neutral && now - r.buildingsAt > 90 * 60000) ||
       recent.some((b) => b.at >= r.fleetAt)
     ) {
       if (probes < 2 || scanning >= (raider ? 2 : 1) || (r && now - r.at < 35 * 60000)) continue;
@@ -96,76 +97,97 @@ export const explore: Propose = (v, out, notes) => {
       continue;
     }
     if (attacking || (failed.length && now - failed[0].at < 3 * 3600000)) continue;
-    const defense = r.ships.reduce(
-      (n, s) => n + (v.hulls[s.type]?.defVsFighter ?? 100) * s.count,
-      0,
-    );
     const risk = (raider ? 1.12 : 1.55) + losses.length * 0.35;
-    const intel = Math.ceil((now - r.fleetAt) / 60000) + "m report · ~" + defense + " defense";
-    const conquer = colony && (neutral || raider || (pioneer && bias > 8));
-    const forecast = conquestForecast(
-      {
-        conquestPoints: 0,
-        conquestPointsRequired: gameConfig.conquest.conquestPointsRequired,
-        lastTickAt: new Date(now),
-      },
-      strength,
-      new Date(now),
-      neutral,
-      siegeDamage(r.defense),
-      units,
-    );
-    if (
-      conquer &&
-      (neutral || (strength >= minimum && !forecast.failing)) &&
-      power(v, ships) >= risk * defense
-    ) {
-      out.push({
-        activity: "Expand",
-        subject: w.id,
-        value: 99 + bias - d * 0.45 + (neutral && !raider ? 10 : 0),
-        reason:
-          (neutral ? "Settle " : "Besiege ") +
-          label +
-          " · " +
-          intel +
-          " · " +
-          strength +
-          " escort strength",
-        action: {
-          kind: "fleet",
-          mission: "CONQUER",
-          target: w.id,
-          owner: w.owner,
-          siege: null,
-          ships: { ...ships, COLONY_SHIP: 1 },
-        },
+    const defense = neutral ? 0 : r.defense;
+    const intel = Math.ceil((now - r.fleetAt) / 60000) + "m report · defense " + defense;
+    if (colony && (neutral || raider || (pioneer && bias > 8))) {
+      // A clear neutral world needs only a Colony Ship. A defended world
+      // must still be won, and an occupied one must survive the volleys.
+      const options = neutral ? [{}, ...wings] : wings;
+      const settlements = options.flatMap((escorts) => {
+        const fleet = { ...escorts, COLONY_SHIP: 1 };
+        const at = now + flight(p, w, fleet) * 1000;
+        const defenders = garrison(r, at);
+        const plan = estimateConquest(escorts, defenders, defense, neutral, w.lastStand, at);
+        if (!plan || plan.ratio < risk) return [];
+        return [{ ...plan, fleet }];
       });
+      const best = settlements.sort((a, b) => a.minutes - b.minutes || b.ratio - a.ratio)[0];
+      if (best)
+        out.push({
+          activity: "Expand",
+          subject: w.id,
+          value: 99 + bias - d * 0.45 + (neutral && !raider ? 10 : 0),
+          reason:
+            (neutral ? "Settle " : "Besiege ") +
+            label +
+            " · " +
+            intel +
+            (best.strength
+              ? " · " + best.strength + " surviving strength · ~" + best.minutes + "m"
+              : " · unopposed"),
+          action: {
+            kind: "fleet",
+            mission: "CONQUER",
+            target: w.id,
+            owner: w.owner,
+            siege: null,
+            ships: best.fleet,
+          },
+        });
+      else notes.push(label + " · unlikely to win and sustain occupation");
     }
+    const stock = r.resources;
     if (
-      !r.resources ||
+      !stock ||
       now - r.stockAt > 90 * 60000 ||
-      total(r.resources) < 350 ||
-      !strength ||
+      total(stock) < 350 ||
+      !Object.keys(ships).length ||
       recent.length >= 2
     )
       continue;
-    const waves = [{ originId: p.id, ships }];
-    let attack = power(v, ships);
-    if (attack < risk * defense && raider && v.research.researched.includes("LOGISTICS")) {
-      for (const q of v.rows) {
-        if (q.id === p.id || q.siege || q.incoming || distance(q, w) > v.policy.range) continue;
+    const raids = wings.map((group) => [{ originId: p.id, ships: group }]);
+    // Bound the search. Only Raiders coordinate other nearby, safe ports.
+    if (raider && v.research.researched.includes("LOGISTICS")) {
+      const nearby = v.rows
+        .filter((q) => q.id !== p.id && !q.siege && !q.incoming && distance(q, w) <= v.policy.range)
+        .sort((a, b) => distance(a, w) - distance(b, w));
+      const waves = [{ originId: p.id, ships }];
+      for (const q of nearby) {
         const extra = available(v, q);
         if (!power(v, extra)) continue;
         waves.push({ originId: q.id, ships: extra });
-        attack += power(v, extra);
-        if (attack >= risk * defense || waves.length === 3) break;
+        raids.push([...waves]);
+        if (waves.length === 3) break;
       }
     }
-    if (attack < risk * defense) {
-      notes.push(label + " · defenders too strong for a raid");
+    const raid = raids
+      .flatMap((waves) => {
+        const seconds = Math.max(
+          ...waves.map((wave) =>
+            flight(
+              v.rows.find((q) => q.id === wave.originId)!,
+              w,
+              wave.ships,
+            ),
+          ),
+        );
+        const defenders = garrison(r, now + seconds * 1000);
+        const estimate = estimateRaid(waves, defenders, defense, stock, r.shield);
+        // A high ratio alone cannot pay for lost ships, especially when
+        // civilian cargo is shielded. Preserve the more cautious styles.
+        const gain = estimate.loot - estimate.cost * (raider ? 0.8 : 1.25);
+        if (estimate.margin < risk || estimate.loot < 350 || gain <= 0) return [];
+        return [
+          { ...estimate, waves, value: gain / (seconds + 120) / (1 + (waves.length - 1) * 0.4) },
+        ];
+      })
+      .sort((a, b) => b.value - a.value)[0];
+    if (!raid) {
+      notes.push(label + " · too little recoverable loot for the risk");
       continue;
     }
+    const { waves } = raid;
     out.push({
       activity: "Raid",
       subject: w.id,
@@ -174,27 +196,30 @@ export const explore: Propose = (v, out, notes) => {
         (raider ? 24 : 0) +
         bias -
         d * 0.52 +
-        Math.min(14, total(r.resources) / 600) -
+        Math.min(14, raid.loot / 600) -
         recent.length * 15,
       reason:
         "Raid " +
         label +
         " · " +
         intel +
-        " · " +
-        attack +
-        " attack · last seen " +
-        Math.floor(total(r.resources)) +
-        " resources",
+        " · shield " +
+        r.shield +
+        (waves.length > 1 ? " · " + waves.length + " waves" : "") +
+        " · ~" +
+        raid.loot +
+        " loot · ~" +
+        raid.losses +
+        " lost",
       action: {
         kind: "fleet",
         mission: "ATTACK",
         target: w.id,
         owner: w.owner,
         siege: null,
-        ships,
+        ships: waves[0].ships,
         waves: waves.length > 1 ? waves : undefined,
-        sync: true,
+        sync: waves.length > 1,
       },
     });
   }
@@ -207,15 +232,16 @@ export const respond: Propose = (v, out) => {
     if (!s.ownerId || !s.failing || s.initiatorId !== v.id) continue;
     const target = s.spaceObjectId;
     if (v.flights.some((f) => f.targetId === target && f.status === "EN_ROUTE")) continue;
-    if (
-      strength &&
-      s.afterVolley +
-        holdingPopulation([
-          { ships: Object.entries(ships).map(([type, count]) => ({ type, count })) },
-        ]) >=
-        minimum &&
-      !p.incoming
-    )
+    const known = v.occupations.get(s.id);
+    if (!known) continue;
+    const canSave = (q: View["p"]) => {
+      if (q.incoming || q.siege) return false;
+      const wing = available(v, q);
+      if (!power(v, wing)) return false;
+      const uponArrival = occupationAt(s, known, v.now + flight(q, s, wing) * 1000);
+      return uponArrival && !uponArrival.forecast([...uponArrival.ships, ...units(wing)]).failing;
+    };
+    if (canSave(p))
       out.push({
         activity: "Expand",
         value: 117,
@@ -223,7 +249,7 @@ export const respond: Propose = (v, out) => {
         reason: "Reinforce a faltering siege · " + s.afterVolley + " strength after next volley",
         action: { kind: "fleet", mission: "HOLD", target, siege: s.id, owner: s.ownerId, ships },
       });
-    else
+    else if (!v.rows.some(canSave))
       out.push({
         activity: "Expand",
         value: 94,
@@ -236,27 +262,51 @@ export const respond: Propose = (v, out) => {
   for (const q of v.rows) {
     if (p.id === q.id || onWay(v, q.id)) continue;
     const siege = alerts.sieges.find((s) => s.spaceObjectId === q.id);
-    const eta = v.now + flight(p, q, ships) * 1000;
-    if (
-      siege
-        ? +siege.resolutionAt < eta
-        : !alerts.incoming.some(
-            (f) => f.target.id === q.id && f.missionType !== "SCAN" && +f.arrivalTime > eta,
-          )
-    )
-      continue;
+    const occupiers = siege && v.occupations.get(siege.id);
+    // Planetary guns only hurt the occupiers. Relief fights the visible
+    // holding wings directly. Never infer the force of a pending attack.
+    if (siege && (siege.failing || !occupiers)) continue;
+    const response = formations(ships)
+      .flatMap((wing) => {
+        const eta = v.now + flight(p, q, wing) * 1000;
+        if (siege) {
+          const uponArrival = occupationAt(siege, occupiers!, eta);
+          if (!uponArrival) return [];
+          const battle = resolveBattle(units(wing), uponArrival.ships);
+          if (battle.attackerWon || battle.draw) return [{ wing, score: 1 + battle.ratio }];
+          // A desperate strike can let the next automatic volley finish the job.
+          return uponArrival.forecast(units(battle.defenderRemaining)).failing
+            ? [{ wing, score: battle.ratio }]
+            : [];
+        }
+        const timely = alerts.incoming.some(
+          (f) =>
+            f.target.id === q.id &&
+            f.missionType !== "SCAN" &&
+            +f.arrivalTime > eta &&
+            +f.arrivalTime <= eta + 30 * 60000,
+        );
+        return timely ? [{ wing, score: power(v, wing) }] : [];
+      })
+      .sort((a, b) => b.score - a.score)[0];
+    if (!response) continue;
     out.push({
       activity: "Defense",
       value: siege ? 147 : 111,
       subject: q.id,
-      reason: (siege ? "Break the siege at " : "Guard ") + q.name + " · " + strength + " attack",
+      reason:
+        (siege ? "Break the siege at " : "Guard ") +
+        q.name +
+        " · " +
+        power(v, response.wing) +
+        " attack",
       action: {
         kind: "fleet",
         mission: "SUPPORT",
         target: q.id,
         siege: siege?.id ?? null,
         owner: v.id,
-        ships,
+        ships: response.wing,
       },
     });
   }

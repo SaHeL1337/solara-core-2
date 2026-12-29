@@ -70,6 +70,7 @@ model Freight {
 }
 
 model User {
+  presence CommanderPresence?
   freight Freight[]
   freightPaused Boolean @default(false)
   freightCheck DateTime?
@@ -95,6 +96,17 @@ model User {
   researchedNodes ResearchedNode[]
   researchQueue   ResearchQueue[]
   conquests       Conquest[]
+}
+
+model CommanderPresence {
+  userId String @id
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lastSeen DateTime
+}
+
+model UniverseRecord {
+  id Int @id
+  peak Int
 }
 
 
@@ -491,6 +503,7 @@ model Wormhole {
 }
 
 model Conquest {
+  defenseCarry Int @default(0)
   @@index([initiatorId,isActive])
   history Json @default("[]")
   losses Int @default(0)

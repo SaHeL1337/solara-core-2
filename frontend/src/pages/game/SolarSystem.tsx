@@ -54,7 +54,7 @@ export function StarDetails({ object, onClose }: { object: SpaceObject; onClose:
           onClick={() => {
             onClose();
             map.setView([object.y, object.x], 4, {
-              animate: !matchMedia("(prefers-reduced-motion: reduce)").matches,
+              animate: map.getZoom() > 2 && !matchMedia("(prefers-reduced-motion: reduce)").matches,
             });
           }}
         >
@@ -172,6 +172,7 @@ export function chartObjects(
 ) {
   if (zoom >= 5) return objects;
   const stars = objects.filter((o) => o.type === "star");
+  if (zoom <= 2) return stars;
   const distance = (p: SpaceObject) => Math.hypot(p.x - center.lng, p.y - center.lat);
   const old = stars.filter((s) => s.star?.legacy);
   if (zoom === 3) {

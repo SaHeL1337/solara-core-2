@@ -317,8 +317,10 @@ export async function deliver(
     cargoLimit: number;
     recovery: boolean;
     miningGrade: number;
+    miningContested: boolean;
   },
   addition: Ore,
+  { id, name, x, y }: { id: string; name: string; x: number; y: number },
 ) {
   await tx.$queryRaw`SELECT id FROM "User" WHERE id=${fleet.userId} FOR UPDATE`;
   const u = await tx.user.findUniqueOrThrow({
@@ -331,20 +333,36 @@ export async function deliver(
     where: { id: fleet.userId },
     data: { discoveryProgress: points, flux: { increment: flux } },
   });
-  await tx.fleetMovement.update({ where: { id: fleet.id }, data: { minedFlux: flux, deliveredOre: total(addition) } });
+  const delivered = total(addition);
+  await tx.fleetMovement.update({
+    where: { id: fleet.id },
+    data: { minedFlux: flux, deliveredOre: delivered },
+  });
+  let title = fleet.recovery ? "Debris recovered" : "Mining delivery";
+  let message: string | undefined;
+  if (!total(collected)) {
+    title = "Miners returned empty";
+    message = fleet.recovery
+      ? "The field was depleted and no debris could be recovered."
+      : "The fleet returned before it could collect any ore.";
+  } else if (!delivered) {
+    title = "Mining cargo lost · storage full";
+    message = "There was no storage space for the returning cargo.";
+  } else {
+    title += " · " + delivered.toLocaleString("de-DE") + " ore";
+  }
   await tx.message.create({
     data: {
       recipientId: fleet.userId,
       senderId: "0",
       category: "MINING",
       tags: ["mining", "report"],
-      title:
-        (fleet.recovery ? "Debris recovered" : "Mining delivery") +
-        " · " +
-        total(addition).toLocaleString("en-US") +
-        (flux ? " · +" + flux + " Flux" : ""),
+      title: title + (flux ? " · +" + flux + " Flux" : ""),
       body: JSON.stringify({
         type: "MINING_DELIVERY",
+        message,
+        planet: { id, name, x, y },
+        contested: fleet.miningContested,
         collected,
         addition,
         flux,

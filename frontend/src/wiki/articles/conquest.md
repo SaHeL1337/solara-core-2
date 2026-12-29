@@ -23,9 +23,9 @@ A commander’s last planet takes twice as long. Below 10 strength, control fall
 
 ## Defending
 
-Before an attack, send a **Guard** from another planet you own. It fights alongside the local garrison for 30 minutes after arrival. Each level of Planetary Defense destroys up to 10 strength of occupying warships every five minutes, smallest ships first.
+Before an attack, send a **Guard** from another planet you own. It fights alongside the local garrison for 30 minutes after arrival. [Planetary Defense](planetary-defense.md) strengthens defending warships during the instant battle. If an occupation begins, the first shot lands five minutes later. Guns hit the smallest ships first. Damage too small to destroy the next ship carries over to the next volley. A level 1 battery deals 2 damage per volley, enough to destroy two Fighters each time or a Battleship every other shot.
 
-During a siege the shipyard pauses. Choose **Break siege** to send warships from another planet. Share the siege link so other commanders can choose **Support defender**. Relief fights only the occupiers and never loots. Victory ends the siege immediately and the shipyard resumes. A failed attempt can still weaken the occupiers.
+During a siege the shipyard pauses. Choose **Break siege** to send warships from another planet. Share the siege link so other commanders can choose **Support defender**. Relief fights only the occupiers and never loots. Destroying all occupiers ends the siege immediately, even in a draw. The shipyard resumes. A failed attempt can still weaken the occupiers.
 
 ## Transfer
 

@@ -356,7 +356,30 @@ registerCatalog(freightSource);
 add("Pacing", "finalBuildHours", "Final building level · base hours (0 disables)", 0, 0, 168);
 add("Pacing", "governmentPercent", "Build time saved per Government level (%)", 0, 0, 2, 0.1);
 export const defaults = Object.fromEntries(fields.map((f) => [f.key, f.value]));
-export const base = registerCatalog(freightSource);
+registerCatalog(freightSource);
+// Keep old presets importable. All presets share the combat rules on this server.
+const combatShips = structuredClone(sourceShips);
+Object.assign(combatShips.FIGHTER, {
+  capacity: 150,
+  description: "Fast raider. Carries the most loot per crew member. Bulwarks can stop it.",
+});
+Object.assign(combatShips.SENTINEL, {
+  defVsFighter: 50, defVsBattleship: 90,
+  description: "Garrison fighter. Strong against heavy weapons and effective against raiders behind Planetary Defense.",
+});
+Object.assign(combatShips.BATTLESHIP, {
+  defVsBattleship: 32,
+  description: "Commander assault ship. Heavy guns break Bulwark lines but struggle against Sentinels.",
+});
+Object.assign(combatShips.BULWARK, {
+  offense: 45, defVsFighter: 225, defVsBattleship: 90,
+  description: "Bastion interceptor. Stops light raids. Pair with Sentinels to cover heavy attacks.",
+});
+Object.assign(combatShips.DREADNOUGHT, {
+  defVsFighter: 330, defVsBattleship: 330,
+  description: "Bastion heavy escort. Covers both attack types and can join a counterattack.",
+});
+export const base = registerCatalog({ ...freightSource, ships: combatShips });
 export function snapshot(name: string, changes: Values = {}): Snapshot {
   return validate({ schema, base, name, values: { ...defaults, ...changes } });
 }
@@ -417,7 +440,7 @@ export function validate(data: unknown): Snapshot {
 // trusted formulas used by the game and by the existing template evaluator.
 export function materialize(input: Snapshot): Rules {
   const v = validate(input).values;
-  const copy = structuredClone(source);
+  const copy = structuredClone({ ...source, ships: combatShips });
   // The retired rift-only duration remains in the source fingerprint for saved presets.
   const { riftProtectionHours: _obsolete, ...settings } = copy.rules;
   const r: Rules = {

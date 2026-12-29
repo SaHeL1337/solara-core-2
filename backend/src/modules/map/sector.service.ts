@@ -1,4 +1,5 @@
 import { botsEnabled } from "../bots/universe";
+import { settleExisting } from "./settlement";
 import { rules } from "../../config/balance";
 import { deposit, idleExpiry } from "../mining/rules";
 import { randomInt, randomUUID } from "node:crypto";
@@ -11,8 +12,13 @@ export async function lockGalaxy(tx: Prisma.TransactionClient) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(739242)`;
 }
 
-export async function createSector(tx: Prisma.TransactionClient, userId: string) {
-  const existing = await tx.spaceObject.findMany({ select: { x: true, y: true } });
+export async function createSector(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  skip: string[] = [],
+) {
+  if (await settleExisting(tx, userId, skip)) return;
+  const existing = await tx.spaceObject.findMany({ select: { x: true, y: true, type: true } });
   const stars = await tx.spaceObject.findMany({ where: { type: "STAR" }, select: { name: true } });
   const { home, systems, deepSpace } = generateSector(
     existing,
@@ -61,9 +67,10 @@ async function populate(
   function member(body: Body, systemId: string | null) {
     const { ships, buildings, ...fields } = body;
     const id = randomUUID();
-    const capacity = body.type === "PLANET"
-      ? storageCapacity(buildings?.find((b) => b.type === "STORAGE")?.level ?? 0)
-      : undefined;
+    const capacity =
+      body.type === "PLANET"
+        ? storageCapacity(buildings?.find((b) => b.type === "STORAGE")?.level ?? 0)
+        : undefined;
     // Wild deposits can roll up to 5,999 even on worlds with no warehouse.
     if (capacity !== undefined && body !== home) {
       for (const key of ["titanium", "silicate", "isotope"] as const)

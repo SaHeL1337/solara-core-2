@@ -1,5 +1,6 @@
 import { protectionUntil } from "../users/protection";
 import {release} from "../conquest/siege";
+import { commander } from "../fleet/reports";
 import { Prisma } from "../../generated/prisma";
 import { ResourceService } from "../resources/resourc.service";
 import { isMode, resolve } from "./rules";
@@ -15,6 +16,19 @@ type Report = Snapshot & {
   resistance?: string;
   failed?: boolean;
 };
+type Point = { id?: string; name: string; x: number; y: number };
+export async function cancelScan(tx: Tx, recipientId: string, target?: Point, origin?: Point | null) {
+  await tx.message.create({
+    data: {
+      recipientId, senderId: "0", category: "REPORT", tags: ["scan", "report"],
+      title: target ? "Scan cancelled · " + target.name : "Scan cancelled",
+      body: JSON.stringify({
+        type: "SCAN_CANCELLED", origin, target,
+        reason: "The target is no longer available for scanning. Your probes are returning home.",
+      }),
+    },
+  });
+}
 export function mergeReport(
   old: { createdAt: Date; data: unknown } | null,
   ownerId: string,
@@ -61,16 +75,19 @@ export async function resolveScan(tx: Tx, id: string) {
         where: { id: targetId },
         include: {
           spaceObject: { select: point },
+          owner: { select: { displayName: true } },
           ships: { select: unit, where: { count: { gt: 0 } } },
         },
       })
     : null;
   const probes = fleet.ships.find((s) => s.type === "SCANNER");
   if (!planet || planet.ownerId === userId || !probes?.count || await protectionUntil(planet.ownerId, tx)) {
-    await send(userId, "Scan cancelled", {
-      type: "SCAN_CANCELLED",
-      reason: "The target is no longer available for scanning.",
-    });
+    await cancelScan(tx, userId,
+      planet?.spaceObject ?? (fleet.targetX != null && fleet.targetY != null
+        ? { name: "Former target", x: fleet.targetX, y: fleet.targetY }
+        : undefined),
+      fleet.origin,
+    );
     return true;
   }
   const mode = isMode(fleet.scanMode) ? fleet.scanMode : "STANDARD";
@@ -105,6 +122,7 @@ export async function resolveScan(tx: Tx, id: string) {
       missionType: f.missionType,
       status: f.status,
       targetName: f.target?.name ?? "Unknown",
+      target: f.target,
       ships: f.ships,
       returnAt:
         f.returnArrivalTime?.toISOString() ??
@@ -133,6 +151,8 @@ export async function resolveScan(tx: Tx, id: string) {
   await send(userId, target.name + " · " + result.label, {
     type: "SCAN_RESULT",
     target,
+    origin: fleet.origin,
+    owner: commander(planet.ownerId, planet.owner.displayName),
     report: { ...outcome, ...fresh, createdAt: now },
   });
   if (result.detected && planet.ownerId !== "SYSTEM") {
@@ -142,7 +162,7 @@ export async function resolveScan(tx: Tx, id: string) {
       count: result.count,
       losses: result.losses,
       ...(result.identified
-        ? { origin: fleet.origin, commander: fleet.user.displayName || "Commander" }
+        ? { origin: fleet.origin, commander: commander(userId, fleet.user.displayName) }
         : {}),
     });
   }

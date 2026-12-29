@@ -132,6 +132,37 @@
 .dock .active {
   color: var(--primary);
 }
+.nav-population {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px 8px;
+  padding: 11px 16px;
+  border-top: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.nav-population:hover,
+.nav-population:focus-visible {
+  background: var(--secondary);
+  color: var(--foreground);
+}
+.online-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  color: var(--chart-4);
+}
+.online-count::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 3px #85d0ad14;
+}
 .account-tools {
   display: flex;
   padding: 12px;
@@ -163,6 +194,28 @@
 .account-tools svg {
   color: var(--muted-foreground);
   flex-shrink: 0;
+}
+@media (min-width: 1001px) and (max-height: 990px) {
+  .game-nav nav {
+    padding-bottom: 6px;
+  }
+  .game-nav h2 {
+    margin-block: 12px 4px;
+  }
+  .game-nav nav a {
+    padding-block: clamp(4px, 3dvh - 20px, 9px);
+  }
+  .account-tools {
+    padding-block: 6px;
+  }
+}
+@media (min-width: 1001px) and (max-height: 795px) {
+  .game-nav h2 {
+    margin-block: 8px 3px;
+  }
+  .nav-population {
+    padding-block: 8px;
+  }
 }
 .dock,
 .drawer:not([open]),

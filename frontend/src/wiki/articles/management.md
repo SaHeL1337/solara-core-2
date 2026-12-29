@@ -38,4 +38,12 @@ Automation checks roughly once a minute, including while offline. It pins the cu
 
 ## Messages
 
-Reports record what happened at a particular time. Check the current [conquest](conquest.md) or [wormhole](wormholes.md) for updated deadlines.
+Open **Messages** to read reports across your empire. Choose a folder to search the full history, then select **Older messages** to go further back. Opening a report marks it read. **Mark folder read** applies to older pages in that folder too.
+
+Select coordinates to visit the map or a linked commander to open their profile. Reports show what happened at the time. For live threats and deadlines, check your dashboard, [conquest](conquest.md) or [wormhole](wormholes.md).
+
+- **Empire defense** collects detected probes, attacks on your colonies and siege updates. An unidentified scanner stays anonymous.
+- **Combat** shows what each side brought, lost and had left. A cancelled attack gets a notice explaining why the ships turned back.
+- **Market** records the agreement for both commanders and the final delivery or interruption. **Transport** covers manual deliveries, diverted cargo and losses. Successful automatic shipments stay in [Transport](trading.md#transport).
+- **Mining** shows cargo stored at home, overflow and any discovery Flux.
+- **Progress** records completed research and tells you when manual construction or shipyard queues empty. Simultaneous completions on multiple planets can share one report.

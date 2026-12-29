@@ -1,3 +1,4 @@
+import { defensePercent, shieldPercent } from "../combat/engine";
 import { buildings, mines, rules, ships, tech, trading } from "../../config/balance";
 import { siegeDamage } from "../conquest/progress";
 import { capacity } from "../freight/freight";
@@ -22,7 +23,7 @@ export function buildingReference(type: Building, owner?: Parameters<typeof prod
   });
   const research = (ids: string[] = []) => ids.map((id) => ({ id, name: tech[id].name }));
   const requirements = research(getBuildingConfig(type, 0, 1).requiredTech);
-  const metrics: { label: string; values: number[]; personal?: number[] }[] = [];
+  const metrics: { label: string; values: number[]; personal?: number[]; percent?: boolean }[] = [];
   const governmentDiscounts = Array.from(
     { length: buildings.GOVERNMENT_BUILDING.maxLevel + 1 },
     (_, n) => governmentDiscount(n),
@@ -43,7 +44,7 @@ export function buildingReference(type: Building, owner?: Parameters<typeof prod
       });
     }
   } else if (type === "GOVERNMENT_BUILDING") {
-    metrics.push({ label: "Time saved", values: governmentDiscounts });
+    metrics.push({ label: "Time saved", percent: true, values: governmentDiscounts });
   } else if (type === "STORAGE") {
     metrics.push({ label: "Per material", values: levels.map((n) => storageCapacity(n)) });
   } else if (type === "HOUSING_BLOCK") {
@@ -61,8 +62,11 @@ export function buildingReference(type: Building, owner?: Parameters<typeof prod
   } else if (type === "PLANETARY_DEFENSE") {
     metrics.push(
       { label: "Siege volley", values: levels.map(siegeDamage) },
-      { label: "Raid defense", values: levels.map((n) => defensePower([], n)) },
+      { label: "Wormhole defense", values: levels.map((n) => defensePower([], n)) },
+      { label: "Garrison bonus", values: levels.map(defensePercent), percent: true },
     );
+  } else if (type === "SHIELD_GENERATOR") {
+    metrics.push({ label: "Stock protected", values: levels.map(shieldPercent), percent: true });
   } else if (type === "SHIPYARD") {
     for (const key of Object.keys(ships)) {
       const spec = getShipConfig(key, 1);

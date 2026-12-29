@@ -24,6 +24,7 @@ import {
 import { NavLink, Link, useLocation } from "react-router-dom";
 import { SignOutButton, useUser } from "@clerk/clerk-react";
 import { useGame } from "@/context/GameContext";
+import { formatNumber } from "@/lib/utils";
 import api from "@/lib/api";
 
 const groups = [
@@ -62,6 +63,7 @@ export function Sidebar() {
   const { pathname } = useLocation();
   const { user } = useUser();
   const { user: player } = useGame();
+  const population = player?.population;
   const [isAdmin, setAdmin] = useState(false);
   const [copied, setCopied] = useState(false);
   const menu = useRef<HTMLDialogElement>(null);
@@ -95,6 +97,19 @@ export function Sidebar() {
           </NavLink>
         )}
       </nav>
+      {population && (
+        <Link
+          to="/highscores"
+          className="nav-population"
+          title="View Highscores and commander activity"
+          onClick={() => menu.current?.close()}
+        >
+          <strong className="online-count">{formatNumber(population.online)} online</strong>
+          <span>
+            {formatNumber(population.registered)} {population.registered === 1 ? "commander" : "commanders"}
+          </span>
+        </Link>
+      )}
       <div className="account-tools">
         <NavLink to="/profile" title="My profile" aria-label="My profile" onClick={()=>menu.current?.close()}>
           <span>

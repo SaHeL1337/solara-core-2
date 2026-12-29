@@ -8,6 +8,7 @@ import * as sector from "../map/sector.service";
 import { asteroidSlots } from "../map/map.generator";
 import { completePlayerSetup, createUser, playerState } from "../users/users.service";
 import { resetPlayer } from "./reset";
+import { deleteUser } from "./admin.service";
 
 const userId = "test-user-buildings";
 const url = "/api/admin/users";
@@ -286,6 +287,12 @@ it("releases colonies, returns visitors and resumes a rival's shipyard without w
     }),
   ).toBe(2);
   expect(await prisma.fleetShip.count()).toBe(2);
+  const recall = await prisma.message.findFirstOrThrow({
+    where: { recipientId: "rival", title: { contains: "Orders cancelled" } },
+  });
+  expect(JSON.parse(recall.body)).toMatchObject({
+    missionType: "CONQUER", target: { id: home.id, x: home.spaceObject.x, y: home.spaceObject.y },
+  });
   expect(
     (await prisma.shipQueue.findUniqueOrThrow({ where: { id: order.id } })).pausedAt,
   ).toBeNull();
@@ -297,6 +304,34 @@ it("releases colonies, returns visitors and resumes a rival's shipyard without w
   expect(await homeOf("rival")).toEqual(rival);
   expect(await prisma.message.count({ where: { recipientId: userId } })).toBe(0);
   expect(await prisma.planet.count({ where: { ownerId: userId } })).toBe(1);
+});
+
+it("returns a besieger and reports the outcome if the defender is deleted", async () => {
+  await createUser(userId);
+  await createUser("rival");
+  const home = await homeOf(userId), rival = await homeOf("rival");
+  const siege = await prisma.conquest.create({
+    data: { initiatorId: "rival", spaceObjectId: home.id, conquestPointsRequired: 100 },
+  });
+  const fleet = await prisma.fleetMovement.create({
+    data: {
+      userId: "rival", originId: rival.id, targetId: home.id, targetOwner: userId,
+      siegeId: siege.id, missionType: "CONQUER", status: "HOLDING",
+      startTime: new Date(Date.now() - 60000), arrivalTime: new Date(),
+      ships: { create: { type: "FIGHTER", count: 10 } },
+    },
+  });
+  await deleteUser(userId);
+  expect(await prisma.conquest.count()).toBe(0);
+  expect(await prisma.fleetMovement.findUniqueOrThrow({ where: { id: fleet.id } })).toMatchObject({
+    status: "RETURNING", targetId: null, returnArrivalTime: expect.any(Date),
+  });
+  const reports = await prisma.message.findMany({ where: { recipientId: "rival" } });
+  expect(reports).toHaveLength(1);
+  expect(JSON.parse(reports[0].body)).toMatchObject({
+    type: "SIEGE_REPORT", ended: true, target: { x: home.spaceObject.x, y: home.spaceObject.y },
+    message: expect.stringContaining("left the galaxy"),
+  });
 });
 
 it("rolls back all cleanup if spawning fails, and can restart a defeated player", async () => {

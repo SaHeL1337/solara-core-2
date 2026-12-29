@@ -5,5 +5,5 @@
     "outDir": "dist",
     "noEmitOnError": true
   },
-  "include": ["src/server.ts", "src/modules/balance/worker.ts", "src/worker.ts", "src/bot.ts", "src/scripts/upgrade-storage.ts", "src/types/**/*.d.ts"]
+  "include": ["src/server.ts", "src/modules/balance/worker.ts", "src/worker.ts", "src/bot.ts", "src/scripts/upgrade-storage.ts", "src/scripts/reshape-galaxy.ts", "src/types/**/*.d.ts"]
 }

@@ -11,8 +11,8 @@ const buildingTopics = [
   ["housing-block", "Population cap and new residents"],
   ["trading-hub", "Cargo space and Flux exchange slots"],
   ["shipyard", "Ship unlocks and construction times"],
-  ["planetary-defense", "Siege volleys and wormhole raid defense"],
-  ["shield-generator", "Dome appearance and research requirement"],
+  ["planetary-defense", "Garrison bonuses, siege volleys and wormhole defense"],
+  ["shield-generator", "Passive stock protection during fleet raids"],
   ["government-building", "Colony headquarters and upgrade costs"],
 ] as const;
 const topics = [
@@ -95,7 +95,7 @@ const topics = [
     "Attack types, losses and loot",
     "ships/battleship.webp",
     "/fleet",
-    "battle loot attacks",
+    "battle simulator loot attacks garrison counters draw waves",
   ],
   [
     "Fleet",
@@ -119,7 +119,7 @@ const topics = [
     "Highscores, daily totals and reset times",
     "buildings/titanium_mine.webp",
     "/dashboard",
-    "stats overview records dashboard highscore highscores points leaderboard ranking rank movement",
+    "stats overview records dashboard highscore highscores points leaderboard ranking rank movement online registered commanders active today bots",
   ],
   ...buildingTopics.map(([slug, preview]) => {
     const key = slug.replaceAll("-", "_");

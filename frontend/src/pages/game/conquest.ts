@@ -4,6 +4,8 @@ export interface Forecast {
   colonizing: boolean;
   lastStand: boolean;
   damage: number;
+  defenseLevel: number;
+  defenseCarry: number;
   afterVolley: number;
   progress: number;
   nextChange: number;

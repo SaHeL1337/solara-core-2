@@ -13,6 +13,7 @@ src/generated/
 src/tests/
 src/scripts/*
 !src/scripts/upgrade-storage.ts
+!src/scripts/reshape-galaxy.ts
 src/**/*.test.ts
 src/test_get_user.ts
 **/.env*

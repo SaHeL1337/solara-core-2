@@ -3,7 +3,8 @@ import { spec } from "../rifts/rules";
 const rules = gameConfig.conquest;
 export const interval = rules.conquestTickIntervalMinutes;
 export const minimum = rules.minimumPopulationForConquest;
-export const siegeDamage = (level: number) => 10 * level;
+// Gentle opening and the original 200 strength per shot at the cap.
+export const siegeDamage = (level: number) => Math.round(1.5 * level + 0.425 * level ** 2);
 type Unit = { type: string; count: number };
 export function holdingPopulation(fleets: { ships: Unit[] }[]) {
   return fleets.reduce(
@@ -32,7 +33,7 @@ export function conquestPercent(points: number, goal: number) {
   return goal > 0 ? Math.min(99, Math.floor((points * 100) / goal)) : 0;
 }
 // Apply the same volley to a forecast copy and to the actual occupation.
-export function volley(units: Unit[], damage: number) {
+export function fireVolley(units: Unit[], damage: number) {
   let lost = 0;
   for (const unit of units) {
     const cost = spec(unit.type)?.cost.population;
@@ -43,7 +44,10 @@ export function volley(units: Unit[], damage: number) {
     damage -= hits * cost;
     if (!damage) break;
   }
-  return lost;
+  return {
+    losses: lost,
+    remainder: units.some((s) => s.count > 0 && spec(s.type)?.offense) ? damage : 0,
+  };
 }
 export function targets<T extends Unit>(units: T[]) {
   return units.sort(
@@ -53,7 +57,13 @@ export function targets<T extends Unit>(units: T[]) {
   );
 }
 export function conquestForecast(
-  c: { conquestPoints: number; conquestPointsRequired: number; lastTickAt: Date; lastStand?: boolean },
+  c: {
+    conquestPoints: number;
+    conquestPointsRequired: number;
+    lastTickAt: Date;
+    lastStand?: boolean;
+    defenseCarry?: number;
+  },
   population: number,
   now = new Date(),
   colonizing = false,
@@ -62,6 +72,7 @@ export function conquestForecast(
 ) {
   const nextTickAt = new Date(+c.lastTickAt + interval * 60000);
   const goal = c.conquestPointsRequired;
+  let carry = c.defenseCarry ?? 0;
   let points = c.conquestPoints,
     remaining = population,
     nextChange = 0,
@@ -70,7 +81,7 @@ export function conquestForecast(
   const units = targets(ships.map(({ type, count }) => ({ type, count })));
   do {
     if (damage && !colonizing) {
-      volley(units, damage);
+      carry = fireVolley(units, damage + carry).remainder;
       remaining = holdingPopulation([{ ships: units }]);
     }
     const delta = conquestChange(goal, remaining, interval, colonizing, c.lastStand);
@@ -79,6 +90,7 @@ export function conquestForecast(
       afterVolley = remaining;
     }
     points += delta;
+    if (Math.abs(points) < 1e-8) points = 0;
     ticks++;
   } while (points >= -1e-8 && points < goal - 1e-8 && ticks < 100);
   const resolutionAt = new Date(Math.max(+now, +nextTickAt) + (ticks - 1) * interval * 60000);
@@ -96,6 +108,66 @@ export function conquestForecast(
     afterVolley,
     colonizing,
     lastStand: c.lastStand,
+    defenseCarry: c.defenseCarry ?? 0,
     damage,
+  };
+}
+
+// Project publicly scheduled defense volleys before reinforcements or relief
+// can arrive. Never mutate the snapshot used to compare other formations.
+export function occupationAt(
+  siege: {
+    resolutionAt: Date;
+    conquestPoints: number;
+    nextTickAt: Date;
+    serverTime: Date;
+    defenseCarry?: number;
+    conquestPointsRequired: number;
+    damage: number;
+    lastStand?: boolean;
+  },
+  known: Unit[],
+  eta: number,
+) {
+  if (eta >= +siege.resolutionAt) return;
+  const ships = targets(known.map((s) => ({ ...s })));
+  let points = siege.conquestPoints;
+  let next = Math.max(+siege.nextTickAt, +siege.serverTime);
+  let carry = siege.defenseCarry ?? 0;
+  const goal = siege.conquestPointsRequired;
+  while (next < eta) {
+    carry = fireVolley(ships, siege.damage + carry).remainder;
+    points += conquestChange(
+      goal,
+      holdingPopulation([{ ships }]),
+      interval,
+      false,
+      siege.lastStand,
+    );
+    if (Math.abs(points) < 1e-8) points = 0;
+    if (points < -1e-8 || points >= goal - 1e-8) return;
+    next += interval * 60000;
+  }
+  const forecast = (army: Unit[]) =>
+    conquestForecast(
+      {
+        conquestPoints: points,
+        conquestPointsRequired: goal,
+        lastTickAt: new Date(next - interval * 60000),
+        lastStand: siege.lastStand,
+        defenseCarry: carry,
+      },
+      holdingPopulation([{ ships: army }]),
+      new Date(eta),
+      false,
+      siege.damage,
+      army,
+    );
+  return {
+    ships,
+    forecast,
+    conquestPoints: points,
+    defenseCarry: carry,
+    nextTickAt: new Date(next),
   };
 }

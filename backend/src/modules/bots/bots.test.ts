@@ -38,7 +38,7 @@ async function start() {
   expect(await admit()).toBe(true);
   return prisma.botPilot.findFirstOrThrow();
 }
-it("registers once with identical homes and ordinary inventories in neighbouring systems", async () => {
+it("registers once with ordinary inventories in shared systems and leaves neutral targets", async () => {
   expect(await admit()).toBe(false);
   await start();
   expect(await admit()).toBe(false);
@@ -59,8 +59,19 @@ it("registers once with identical homes and ordinary inventories in neighbouring
     const distances = users
       .filter((a) => a !== u)
       .map((a) => Math.hypot(x - a.planets[0].spaceObject.x, y - a.planets[0].spaceObject.y));
-    expect(Math.min(...distances)).toBeGreaterThanOrEqual(24);
-    expect(Math.min(...distances)).toBeLessThanOrEqual(48);
+    expect(Math.min(...distances)).toBeGreaterThanOrEqual(8);
+    expect(Math.min(...distances)).toBeLessThanOrEqual(65);
+  }
+  const systems = await prisma.solarSystem.findMany({
+    include: { members:{include:{planet:{include:{ships:true,buildings:true}}}} }
+  });
+  expect(systems.length).toBeLessThanOrEqual(7);
+  for (const {members} of systems) {
+    const neutral = members.filter(m=>m.planet?.ownerId==="SYSTEM");
+    const owned = members.filter(m=>m.planet&&m.planet.ownerId!=="SYSTEM");
+    expect(owned.length).toBeLessThanOrEqual(3);
+    expect(neutral.length).toBeGreaterThanOrEqual(2);
+    expect(neutral.some(m=>!m.planet!.ships.length&&!m.planet!.buildings.some(b=>b.type==="PLANETARY_DEFENSE"))).toBe(true);
   }
 }, 15000);
 it("persists a delayed decision and executes the real mine order just once under concurrent workers", async () => {
@@ -306,7 +317,27 @@ it("uses only personal reconnaissance, requires a fresh report after retaliation
   const choices = plan(observed, "s", "1").choices.filter((c) => c.subject === w.id);
   expect(choices.map((c) => c.activity)).toContain("Raid");
   const settle = choices.find((c) => c.activity === "Expand")!;
-  expect(settle.action.kind).toBe("fleet");
+  expect(settle.action).toMatchObject({ kind: "fleet", ships: { COLONY_SHIP: 1 } });
+  if (settle.action.kind === "fleet") expect(settle.action.ships).toEqual({ COLONY_SHIP: 1 });
+  // Neither live defenses nor stale away reports may slip into the bot's estimate.
+  const updatedReport = async (awayAt: string) => {
+    await prisma.scanReport.update({
+      where: { userId_planetId: { userId: b.id, planetId: w.id } },
+      data: { data: {
+        ...data,
+        buildings: [{ type: "PLANETARY_DEFENSE", level: 2 }, { type: "SHIELD_GENERATOR", level: 4 }],
+        shipsAway: [{ returnAt: new Date(now + 1000).toISOString(), ships: [{ type: "BULWARK", count: 100 }] }],
+        times: { ...data.times, buildings: at, shipsAway: awayAt },
+      } },
+    });
+    return read();
+  };
+  const deep = await updatedReport(at);
+  expect(deep.worlds.find((x) => x.id === w.id)?.report).toMatchObject({ defense: 2, shield: 4 });
+  expect(plan(deep, "s", "1").choices.some((c) => c.subject === w.id)).toBe(false);
+  const dated = await updatedReport(new Date(now - 3600000).toISOString());
+  expect(dated.worlds.find((x) => x.id === w.id)?.report?.returning).toEqual([]);
+  expect(plan(dated, "s", "1").choices.some((c) => c.subject === w.id && c.activity === "Raid")).toBe(true);
   const loss = { x: w.x, y: w.y, at: now, won: false, attacking: true };
   expect(
     plan({ ...observed, battles: [loss] }, "s", "1").choices.some((c) => c.subject === w.id),

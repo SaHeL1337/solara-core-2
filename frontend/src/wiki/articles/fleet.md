@@ -20,7 +20,7 @@ The slowest ship sets the fleet’s speed. A Fighter takes 8 minutes to fly 12 l
 
 **Mine** collects cargo from an [asteroid](mining.md). **Explore** targets an anomaly. **Scan** sends probes from the map to inspect a [planet](scanning.md).
 
-**Attack** sends a fleet to fight and take [spoils](combat.md#spoils). **Conquer** attempts to take ownership with a [Colony Ship](conquest.md).
+Open **Battle simulator** to practice a raid or conquest. **Attack** sends warships to fight and take [spoils](combat.md#spoils). **Conquer** attempts to take ownership with a [Colony Ship](conquest.md).
 
 **Guard** protects another planet you own for 30 minutes. **Break siege** and **Support defender** attack occupiers without looting. **Reinforce** helps the attacker. Survivors return to their origin.
 
@@ -32,4 +32,4 @@ The slowest ship sets the fleet’s speed. A Fighter takes 8 minutes to fly 12 l
 
 Choose a planet and an attack, guard, reinforcement or relief mission. Open **Plan from multiple planets** to select origins by group and travel time. Select one origin, the current page or every match across pages. Percentages apply to each available warship type, with a minimum of one ship per type. Edit counts before dispatch. Ships from different planets fight separately and return to their own homes. If a reviewed fleet is unavailable, the whole launch is canceled.
 
-Advanced Logistics lets faster fleets match the slowest flight for a shared arrival. The longer flight time applies on both legs. Arriving together never combines fleets into one battle.
+Advanced Logistics lets faster fleets match the slowest flight for a shared arrival. The longer flight time applies on both legs. The launch list sets the order of synchronized waves. Each wave faces the remaining ships and can loot only the remaining stock.

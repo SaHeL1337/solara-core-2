@@ -223,7 +223,9 @@ export default function Buildings() {
               : type === "HOUSING_BLOCK"
                 ? " population"
                 : type === "PLANETARY_DEFENSE"
-                  ? " defense"
+                  ? " siege damage · +1.5% garrison"
+                  : type === "SHIELD_GENERATOR"
+                  ? "% stock protected"
                   : "/h";
           return (
             <OrderRow

@@ -2,6 +2,14 @@
 
 Coordinates identify fixed locations. Stars anchor solar systems, and the rings around them show planet orbits at the closest zoom.
 
+Zoom out past **Sector** to see the entire **Galaxy**. Warm clouds mark inhabited systems and cool blue clouds mark empty ones. An orange ring and diamond mark your systems. Select a star and choose **View system** to inspect its planets. The crosshair button returns to your active planet.
+
+## Starting neighbours
+
+Two or three commanders can start in the same system. New arrivals can settle a neutral planet, keeping its location and terrain. They receive the usual starting supplies, buildings and ships. Worlds under siege, destinations of active flights and planets with scan reports are skipped.
+
+At least two neutral worlds remain after initial placements. Some have no garrison or planetary guns. Others can have strong defenses even without a commander. [Scan a planet](scanning.md) before committing a fleet. You can later conquer more planets in the system.
+
 ## Planets and ownership
 
 A planet keeps its appearance when ownership changes. Its marker distinguishes an uninhabited world, your colony and another commander’s planet. The map key shows the symbols. A diamond marks a system where you own a planet.

@@ -1,6 +1,6 @@
 import { checkProtection } from "../users/protection";
 import { command, type CommandTx } from "../../lib/command";
-import { randomUUID } from "node:crypto";
+import { waveIds } from "../fleet/waves";
 import { spec } from "../rifts/rules";
 import { lockHoldings, type Counts } from "./holdings";
 
@@ -75,8 +75,9 @@ export async function launch(userId: string, input: Campaign, outer?: CommandTx)
       });
       const positions = new Map(origins.map((o) => [o.id, o.spaceObject]));
       const units: { origin: string; type: string; count: number; fleetMovementId: string }[] = [];
-      const flights = waves.map((w) => {
-        const id = randomUUID();
+      const movementIds = waveIds(waves.length, sync);
+      const flights = waves.map((w, index) => {
+        const id = movementIds[index];
         if (!w.ships || !Object.keys(w.ships).length)
           throw new Error("Choose ships for each fleet.");
         for (const [type, count] of Object.entries(w.ships)) {

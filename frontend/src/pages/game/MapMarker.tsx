@@ -152,6 +152,26 @@ export const MapMarker = memo(function MapMarker({
     .filter(Boolean)
     .join(" · ");
   const icon = useMemo(() => {
+    if (zoom <= 2 && object.star) {
+      const spacing = 26 * 2 ** zoom;
+      const hit = Math.max(12, Math.min(42, spacing));
+      const size = Math.max(6, Math.min(26, spacing * 0.53));
+      const home = object.star.owned;
+      return L.divIcon({
+        className: "sector-marker atlas-marker",
+        iconSize: [hit,hit],
+        iconAnchor: [hit / 2, hit / 2],
+        html: renderToStaticMarkup(
+          <div
+            className={["atlas-star",object.star.stellarClass,home && "home",selected && "chosen"].filter(Boolean).join(" ")}
+            style={{width:size,height:size}}
+          >
+            <img src="/assets/map/star.svg" alt={details} />
+            {home && <i className="atlas-home" />}
+          </div>,
+        ),
+      });
+    }
     // At zoom 4 adjacent objects can be 48px apart. Keep touch targets separate.
     const scale = zoom === 3 ? 0.44 : zoom === 4 ? 0.72 : zoom === 6 ? 1.65 : 1;
     const legacy = object.system?.legacy || object.star?.legacy;
@@ -259,7 +279,7 @@ export const MapMarker = memo(function MapMarker({
       icon={icon}
       position={[object.y, object.x]}
       riseOnHover
-      zIndexOffset={selected ? 1000 : owned ? 100 : 0}
+      zIndexOffset={selected ? 1000 : owned || object.star?.owned ? 100 : 0}
       eventHandlers={{ click: () => onSelect(object) }}
     >
       {!selected && (

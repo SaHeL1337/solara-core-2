@@ -25,15 +25,17 @@ it("shows the purchase cost and time of every level, including the last", () => 
   });
 });
 
-it("counts starting stock space and housing only once and keeps the two defense and trade effects separate", () => {
+it("counts starting stock space and housing only once and keeps defense and trade effects separate", () => {
   const values = (type: Parameters<typeof buildingReference>[0]) =>
     buildingReference(type).metrics.map((m) => m.values.slice(0, 2));
   expect(values("STORAGE")).toEqual([[4500, 6700]]);
   expect(values("HOUSING_BLOCK")).toEqual([[rules.startingCapacity, rules.startingCapacity + 300]]);
   expect(values("PLANETARY_DEFENSE")).toEqual([
-    [0, 10],
+    [0, 2],
     [0, 300],
+    [0, 1.5],
   ]);
+  expect(values("SHIELD_GENERATOR")).toEqual([[0, 1]]);
   expect(values("TRADING_HUB")).toEqual([
     [0, 10000],
     [0, 5],

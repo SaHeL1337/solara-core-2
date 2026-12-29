@@ -4,6 +4,7 @@ import app from "../../app";
 import { prisma } from "../../lib/prisma";
 import { playerState } from "./users.service";
 import { protectionUntil } from "./protection";
+import { markPresent } from "../statistics/population";
 import { overview } from "../rifts/overview";
 import { fleetService } from "../fleet/fleet.service";
 import { launch } from "../empire/operations";
@@ -12,6 +13,18 @@ import { jobService } from "../jobs/job.service";
 const hour = 3600000;
 const joined = new Date(Date.now() - hour);
 const expiry = new Date(+joined + 48 * hour);
+it("reports natural expiry once on the next visit, excluding players who already forfeited it", async () => {
+  for (const id of ["alpha", "beta"]) await markPresent(id, new Date(+expiry - 1));
+  await prisma.provocation.create({data:{id:"beta",at:new Date(+joined+hour)}});
+  await Promise.all([markPresent("alpha", expiry),markPresent("alpha", new Date(+expiry+100)),markPresent("beta",expiry)]);
+  const notices=await prisma.message.findMany();
+  expect(notices).toHaveLength(1);
+  expect(notices[0]).toMatchObject({recipientId:"alpha",createdAt:expiry});
+  expect(JSON.parse(notices[0].body)).toEqual({type:"PROTECTION_ENDED",reason:"expired"});
+  await prisma.message.delete({where:{id:notices[0].id}});
+  await markPresent("alpha",new Date(+expiry+hour));
+  expect(await prisma.message.count()).toBe(0);
+});
 beforeEach(async () => {
   await prisma.user.createMany({
     data: ["alpha", "beta", "SYSTEM"].map((id) => ({
@@ -88,6 +101,26 @@ it("covers human launches without running the bot worker and exposes only target
   ).rejects.toThrow("Protected");
   expect(await prisma.fleetMovement.count()).toBe(0);
   expect(await prisma.provocation.count()).toBe(0);
+  expect(await prisma.message.count({ where: { tags: { has: "protection" } } })).toBe(0);
+});
+it("reports a forfeiture once per playthrough, even for simultaneous hostile orders", async () => {
+  await mature();
+  await prisma.provocation.create({ data: { id: "alpha", at: new Date(+joined - 1) } });
+  const notices = () => prisma.message.findMany({ where: { tags: { has: "protection" } } });
+  await expect(
+    fleetService.dispatchFleet("alpha", "from", "target", "ATTACK", { FIGHTER: 25 }),
+  ).rejects.toThrow("Not enough ships");
+  expect(await notices()).toEqual([]);
+  await Promise.all([attack(), fleetService.dispatchFleet("alpha", "wing", "target", "ATTACK", { FIGHTER: 1 })]);
+  const reports = await notices();
+  expect(reports).toHaveLength(1);
+  expect(reports[0].recipientId).toBe("alpha");
+  expect(JSON.parse(reports[0].body)).toEqual({
+    type: "PROTECTION_ENDED",
+    mission: "ATTACK",
+    reason: "hostile",
+    planet: { id: "target", name: "target", x: 12, y: 1 },
+  });
 });
 it("allows neutral targets and scouting unprotected commanders, then drops the entire shield on attack", async () => {
   await fleetService.dispatchFleet("alpha", "from", "neutral", "ATTACK", { FIGHTER: 1 });

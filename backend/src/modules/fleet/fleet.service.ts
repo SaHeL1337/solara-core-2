@@ -10,6 +10,7 @@ import { prisma } from "../../lib/prisma";
 import { MissionType, FleetMovementStatus, SpaceObjectType } from "../../generated/prisma";
 import { getShipConfig } from "../ships/ships.config.service";
 import { getBuildingLevel } from "../buildings/buildings.service";
+import { arrivalOrder, waveDetails } from "./waves";
 
 export class FleetService {
   async dispatchFleet(
@@ -127,7 +128,6 @@ export class FleetService {
             throw new Error("Only reinforce or break an active siege.");
         }
         if (
-          missionType !== "ATTACK" &&
           units.some(
             (s) =>
               !(spec(s.type)?.offense > 0) &&
@@ -149,7 +149,6 @@ export class FleetService {
 
       await checkProtection(tx, userId, targetId, owner, missionType);
       // 3. Deduct ships and calculate fleet speed
-      let totalCapacity = 0;
       let minSpeed = Infinity;
 
       const shipyardLevel = await getBuildingLevel(originId, "SHIPYARD");
@@ -171,9 +170,8 @@ export class FleetService {
           data: { count: { decrement: quantity } },
         });
 
-        // Get ship config for speed and capacity
+        // Raid capacity is determined by the ships that survive combat.
         const config = getShipConfig(shipType, shipyardLevel);
-        totalCapacity += config.capacity * quantity;
         if (config.distancePerSecond < minSpeed) {
           minSpeed = config.distancePerSecond;
         }
@@ -257,7 +255,7 @@ export class FleetService {
           },
         },
       },
-      orderBy: { arrivalTime: "asc" },
+      orderBy: arrivalOrder,
     });
     return fleets.flatMap(({ target, user, siegeId, ...f }) => {
       if (!target) return [];
@@ -266,12 +264,12 @@ export class FleetService {
       if (f.missionType !== "SCAN" && siegeId !== (conquest?.isActive ? conquest.id : null))
         return [];
       return [
-        { ...f, target: planet, commander: f.missionType === "SCAN" ? null : user.displayName },
+        { ...f, ...waveDetails(f.id), target: planet, commander: f.missionType === "SCAN" ? null : user.displayName },
       ];
     });
   }
   async getMovementsForUser(userId: string) {
-    return prisma.fleetMovement.findMany({
+    const movements = await prisma.fleetMovement.findMany({
       where: {
         userId,
         status: {
@@ -289,8 +287,9 @@ export class FleetService {
         ships: { select: { type: true, count: true }, orderBy: { type: "asc" } },
         resources: { select: { type: true, amount: true }, orderBy: { type: "asc" } },
       },
-      orderBy: [{ arrivalTime: "asc" }, { id: "asc" }],
+      orderBy: arrivalOrder,
     });
+    return movements.map((movement) => ({ ...movement, ...waveDetails(movement.id) }));
   }
 }
 

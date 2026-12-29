@@ -1,5 +1,6 @@
 import { command, type CommandTx } from "../../lib/command";
 import { activeOffers, receipt } from "./receipts";
+import { reportTrade } from "./reports";
 import type { MarketOffer } from "../../generated/prisma";
 import { prisma } from "../../lib/prisma";
 import { holdings, lockHoldings, saveStocks, type Tx } from "../empire/holdings";
@@ -182,7 +183,7 @@ export async function acceptOffer(
       where: { id: userId },
       select: { displayName: true },
     });
-    const taken = await tx.marketOffer.updateMany({
+    const [taken] = await tx.marketOffer.updateManyAndReturn({
       where: { id, phase: "OPEN" },
       data: {
         phase: "TRANSIT",
@@ -196,12 +197,13 @@ export async function acceptOffer(
         targetReturn: inbound ? new Date(+arrivesAt + inbound * 1000) : null,
       },
     });
-    if (!taken.count) throw new Error("This offer has already closed.");
+    if (!taken) throw new Error("This offer has already closed.");
     await spend(tx, b, userId, f.want, f.wantAmount, f.give, f.giveAmount, now, false);
     // The maker already paid and booked incoming space when listing. Its
     // outbound materials now leave the warehouse for the first time.
     await saveStocks(tx, [source], now);
     await room(tx, source.id, [[f.give, -f.giveAmount]]);
+    await reportTrade(tx, taken, "TRADE_ACCEPTED");
     return { id, arrivesAt };
   });
 }

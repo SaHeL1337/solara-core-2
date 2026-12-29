@@ -1,6 +1,6 @@
 # Autonomous commanders in First Light
 
-The first human to complete setup starts the trial. The private bot worker runs separately from event settlement and waits for that registration. The first roster contains six casual, five regular and one dedicated account. Setup and the starting grant run through the user service, under the same galaxy lock as human signup. One 32 ly grid cell contains one home system. Natural rifts and field maintenance use the same eligibility for all active commanders.
+The first human to complete setup starts the trial. The private bot worker runs separately from event settlement and waits for that registration. The first roster contains six casual, five regular and one dedicated account. Setup and the starting grant run through the user service, under the same galaxy lock as human signup. Players and bots share the same starting systems. [Home selection](../map/settlement.ts) reserves neutral worlds and checks for missions and intelligence before assigning a planet. Natural rifts and field maintenance use the same eligibility for all active commanders.
 
 Keep `SOLARA_BOTS=1` consistent across the services. Pause decisions through the admin panel or stop just the bots service. Switching the environment flag off would also affect registration, raid eligibility and the legacy market job. Never delete pilot rows to restart a season. A pilot whose last planet falls is permanently retired.
 
