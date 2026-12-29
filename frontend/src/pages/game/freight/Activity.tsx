@@ -24,6 +24,10 @@ export function Lot({ type, amount }: { type: Good; amount: number }) {
   );
 }
 
+function clockOffset(activity: TradingActivity) {
+  return activity.receivedAt ? Date.parse(activity.now) - activity.receivedAt : 0;
+}
+
 // Refresh the selected planet when a leg ends, including on the exchange tab.
 // Allow the worker time to settle an overdue delivery before retrying.
 export function useCargoRefresh(activity?: TradingActivity) {
@@ -31,10 +35,7 @@ export function useCargoRefresh(activity?: TradingActivity) {
   useEffect(() => {
     const next = activity?.entries[0]?.due;
     if (!next) return;
-    const delay =
-      Date.parse(next) -
-      Date.parse(activity.now) -
-      (Date.now() - (activity.receivedAt ?? Date.now()));
+    const delay = Date.parse(next) - (Date.now() + clockOffset(activity));
     const timer = setTimeout(refreshUser, delay <= 0 ? 5000 : delay + 500);
     return () => clearTimeout(timer);
   }, [activity, refreshUser]);
@@ -49,6 +50,7 @@ function Journey({
   returning,
   start,
   end,
+  back,
   now,
   action,
   overview,
@@ -61,6 +63,7 @@ function Journey({
   returning: boolean;
   start?: number;
   end?: number;
+  back?: string | null;
   children: ReactNode;
 }) {
   const anchor = tab + "-" + id;
@@ -82,12 +85,17 @@ function Journey({
       <div className="journey-load">{children}</div>
       <div className="journey-end">
         {!!end && (
-          <span>
-            {end <= now
-              ? "Updating…"
-              : (returning ? "Returns in " : "Arrives in ") +
-                formatTime(Math.ceil((end - now) / 1000))}
-          </span>
+          <div>
+            <span>
+              {end <= now
+                ? "Updating…"
+                : (returning ? "Returns in " : "Arrives in ") +
+                  formatTime(Math.ceil((end - now) / 1000))}
+            </span>
+            {!overview && !returning && back && (
+              <small>Cargo free in {formatTime(Math.ceil((Date.parse(back) - now) / 1000))}</small>
+            )}
+          </div>
         )}
         {action}
         {overview && <ChevronRight />}
@@ -107,7 +115,12 @@ function Journey({
       {content}
     </Link>
   ) : (
-    <article ref={row} id={anchor} className={className}>
+    <article
+      ref={row}
+      id={anchor}
+      className={className}
+      aria-current={hash === "#" + anchor || undefined}
+    >
       {content}
     </article>
   );
@@ -129,13 +142,16 @@ export function MarketRow({ trade: t, ...props }: RowOptions & { trade: Receipt 
       }
       status={
         listed
-          ? "Up to " + duration(t.maxSeconds) + " · No expiry"
+          ? "Up to " +
+            (t.maxSeconds % 3600 === 0 ? t.maxSeconds / 3600 + "h" : duration(t.maxSeconds)) +
+            " · No expiry"
           : returning
             ? "Trade delivered · Returning"
             : "Market delivery"
       }
       start={start ? Date.parse(start) : undefined}
       end={end ? Date.parse(end) : undefined}
+      back={t.back}
     >
       <Lot type={t.send} amount={t.sendAmount} />
       <ArrowRight />
@@ -148,7 +164,9 @@ export function ShipmentRow({ trip: t, ...props }: RowOptions & { trip: Trip }) 
   const launch = Date.parse(t.launchedAt);
   // A recall shortens both legs, so the turn is halfway to the actual return.
   const start = returning ? (launch + Date.parse(t.returnsAt)) / 2 : launch;
-  const load = (["titanium", "silicate", "isotope"] as const)
+  const materials = ["titanium", "silicate", "isotope"] as const;
+  const delivered = materials.filter((k) => t.delivered?.[k]);
+  const load = materials
     .map((type) => ({ type, amount: t.cargo[type] - (returning ? (t.delivered?.[type] ?? 0) : 0) }))
     .filter((item) => item.amount > 0);
   return (
@@ -164,8 +182,14 @@ export function ShipmentRow({ trip: t, ...props }: RowOptions & { trip: Trip }) 
       }
       start={start}
       end={Date.parse(t.dueAt)}
+      back={t.returnsAt}
     >
       {load.length ? load.map((item) => <Lot key={item.type} {...item} />) : "Empty holds"}
+      {!props.overview && returning && delivered.length > 0 && (
+        <small className="journey-delivered">
+          Delivered · {delivered.map((k) => fmt(t.delivered![k]) + " " + label(k)).join(" · ")}
+        </small>
+      )}
     </Journey>
   );
 }
@@ -174,7 +198,7 @@ export function TradeActivity({ activity, now }: { activity: TradingActivity; no
   useCargoRefresh(activity);
   const [expanded, setExpanded] = useState(false);
   const { entries, total } = activity;
-  const serverNow = now + Date.parse(activity.now) - (activity.receivedAt ?? now);
+  const serverNow = now + clockOffset(activity);
   const shown = expanded ? entries : entries.slice(0, 3);
   return (
     <section className="module trade-activity">

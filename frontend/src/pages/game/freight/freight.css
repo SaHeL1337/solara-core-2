@@ -274,7 +274,7 @@
 .fr-active h2 svg {
   color: var(--primary);
 }
-.command .cargo-summary {
+.command .well.cargo-summary {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
   align-items: center;
@@ -337,7 +337,7 @@
   border-radius: 2px;
 }
 @media (max-width: 940px) {
-  .command .cargo-summary {
+  .command .well.cargo-summary {
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
   }

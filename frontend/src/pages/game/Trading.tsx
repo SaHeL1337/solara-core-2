@@ -1,4 +1,4 @@
-import { CargoSummary } from "./freight/CargoSummary";
+import { SelectedCargo } from "./freight/CargoSummary";
 import { useCargoRefresh } from "./freight/Activity";
 import { Market } from "./freight/Market";
 import { Transport } from "./freight/Transport";
@@ -144,12 +144,17 @@ function ExchangePanel() {
   }
   if (!selectedPlanet || !user) return <p>Select a planet first.</p>;
   if (!state)
-    return failed ? (
-      <button className="control" onClick={load}>
-        Retry loading exchange
-      </button>
-    ) : (
-      <p>Loading exchange…</p>
+    return (
+      <>
+        <SelectedCargo now={now} />
+        {failed ? (
+          <button className="control" onClick={load}>
+            Retry loading exchange
+          </button>
+        ) : (
+          <p>Loading exchange…</p>
+        )}
+      </>
     );
   const { costPerFlux: rate, planetResources: stock, maxFlux: max } = state;
   const shortfall = goal ? Math.max(0, goal.cost - user.flux) : undefined;
@@ -163,17 +168,7 @@ function ExchangePanel() {
   const setAmount = (n: number) => setChoice(Math.max(0, Math.min(max, Math.floor(n))));
   return (
     <>
-      {selectedPlanet.trading && (
-        <CargoSummary
-          hub={{
-            ...selectedPlanet.trading,
-            fastFreight: user.researchedNodes.some((t) => t.nodeId === "FAST_FREIGHT"),
-            siege: selectedPlanet.conquest?.isActive,
-          }}
-          name={selectedPlanet.name}
-          now={now}
-        />
-      )}
+      <SelectedCargo now={now} />
       {goal && (
         <div className="well exchange-goal">
           <div>
@@ -219,7 +214,11 @@ function ExchangePanel() {
                 <small>
                   {next
                     ? seconds > 0
-                      ? next.fluxGained + " Flux slots return in " + formatTime(seconds).slice(3)
+                      ? next.fluxGained +
+                        (next.fluxGained === 1
+                          ? " Flux slot returns in "
+                          : " Flux slots return in ") +
+                        formatTime(seconds).slice(seconds >= 3600 ? 0 : 3)
                       : "Updating capacity…"
                     : "Exchange instantly. Slots refill after " +
                       state.tradeDurationSeconds / 60 +

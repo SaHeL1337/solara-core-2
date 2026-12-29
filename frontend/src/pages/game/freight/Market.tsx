@@ -1,4 +1,4 @@
-import { CargoSummary } from "./CargoSummary";
+import { CargoSummary, SelectedCargo } from "./CargoSummary";
 import { MarketRow, Lot, label } from "./Activity";
 import type { Good, HubCapacity, Receipt } from "./activityTypes";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -111,12 +111,6 @@ function NewOffer({
           close();
       }}
     >
-      <div className="fr-line">
-        <h2>New offer</h2>
-        <button type="button" aria-label="Close offer form" onClick={close}>
-          <X />
-        </button>
-      </div>
       <div>
         <div className="fr-line">
           <strong>I give</strong>
@@ -285,12 +279,17 @@ function BoardView({
     }
   };
   if (!d)
-    return failed ? (
-      <button className="control" onClick={load}>
-        Retry loading market
-      </button>
-    ) : (
-      <p>Checking nearby hubs…</p>
+    return (
+      <>
+        <SelectedCargo now={now} />
+        {failed ? (
+          <button className="control" onClick={load}>
+            Retry loading market
+          </button>
+        ) : (
+          <p>Loading market…</p>
+        )}
+      </>
     );
   const offers = d.offers.filter(
     (o) =>

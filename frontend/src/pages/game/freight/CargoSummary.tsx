@@ -1,8 +1,27 @@
+import { useGame } from "@/context/GameContext";
 import { Link } from "react-router-dom";
 import { buildingArt } from "@/lib/buildingArt";
 import { formatNumber as fmt, formatTime } from "@/lib/utils";
 import type { HubCapacity } from "./activityTypes";
 import "./freight.css";
+
+// Keep the panel in place while switching tabs. A custom transport origin
+// must wait for its own quote instead of showing the selected planet's cargo.
+export function SelectedCargo({ now, planetId }: { now: number; planetId?: string }) {
+  const { selectedPlanet, user } = useGame();
+  if (!selectedPlanet?.trading || (planetId && planetId !== selectedPlanet.id)) return null;
+  return (
+    <CargoSummary
+      hub={{
+        ...selectedPlanet.trading,
+        fastFreight: user?.researchedNodes.some((t) => t.nodeId === "FAST_FREIGHT"),
+        siege: selectedPlanet.conquest?.isActive,
+      }}
+      name={selectedPlanet.name}
+      now={now}
+    />
+  );
+}
 
 export function CargoSummary({
   hub,

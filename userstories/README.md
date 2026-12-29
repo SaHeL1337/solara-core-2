@@ -1,4 +1,4 @@
-# Early game, logistics and colony development
+# Early game, logistics, colonies and rival commanders
 
 The [first freight draft](01-freight.md) and [player market](07-player-trade.md) are playable. The other stories are proposals for future development. The in-game wiki describes the live game. All numbers below are starting values for playtests.
 
@@ -17,6 +17,12 @@ A commander with one planet should have a reason to look around the map, use a s
 | 7 | [Player market](07-player-trade.md) | Post a standing offer and swap resources with a neighbour in one click, with Flux optional | Trading Hub freight, cargo reservations and simultaneous settlement |
 
 Freight and signals can be developed independently. Start with one delivery contract and one signal type before expanding either catalog. Automatic balancing, pirate patrols and additional event types can ship separately.
+
+## Rival commanders
+
+[10 · Autonomous commanders](10-bots.md) describes how to populate a playtest universe with independent rivals who start from registration, play in sessions and can lose everything. It covers fair access to information and actions, economic and military choices, the existing NPCs, rollout decisions and acceptance tests. This is a proposal. Today's seeded empires and starter market offers are separate systems.
+
+For each new gameplay story, describe [how bots can use it](10-bots.md#when-the-game-changes), what happens if it goes away during a decision, and what the [decision journal](10-bots.md#decision-journal) should show. Reuse an existing activity module when the new content has familiar effects.
 
 ## Colony experiments
 

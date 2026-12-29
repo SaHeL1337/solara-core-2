@@ -1,4 +1,4 @@
-import { CargoSummary } from "./CargoSummary";
+import { CargoSummary, SelectedCargo } from "./CargoSummary";
 import { ShipmentRow } from "./Activity";
 import type { HubCapacity, Trip } from "./activityTypes";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -178,12 +178,17 @@ function RouteForm({
   }
   if (!user) return null;
   if (!data)
-    return failed ? (
-      <button className="control" onClick={load}>
-        Retry loading transport
-      </button>
-    ) : (
-      <p>Loading Trading Hubs…</p>
+    return (
+      <>
+        <SelectedCargo now={now} planetId={from} />
+        {failed ? (
+          <button className="control" onClick={load}>
+            Retry loading transport
+          </button>
+        ) : (
+          <p>Loading transport…</p>
+        )}
+      </>
     );
   const { origin: a, destination: b, seconds } = data;
   const unlocked = user.researchedNodes.some((t) => t.nodeId === "AUTO_FREIGHT");
