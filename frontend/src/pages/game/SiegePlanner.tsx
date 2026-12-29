@@ -315,11 +315,12 @@ export function PirateForecast({
   config: Specs;
   flight: number;
 }) {
-  const defenders = { FIGHTER: site.fighters, SENTINEL: site.sentinels };
+  const defenders = { FIGHTER: site.fighters, SENTINEL: site.sentinels, BULWARK: site.bulwarks??0 };
   const reply = useSimulation(
     sum(selected)
       ? JSON.stringify({
           mission: "ATTACK",
+          pirate: true,
           active: false,
           neutral: true,
           lastStand: false,
@@ -389,7 +390,14 @@ function Forecast({
         ["Enemy losses", fmt(enemyLosses) + " / " + fmt(opposed)],
       ]
     : [];
-  if (mission === "ATTACK") {
+  if (r.raid) {
+    stats.push(
+      ["Round trip", duration(2 * flight)],
+      ["Cargo home", fmt(sum(r.loot ?? {}))],
+      ["Replacements", fmt(r.raid.replacement)],
+      ["Est. profit", fmt(r.raid.profit)],
+    );
+  } else if (mission === "ATTACK") {
     stats.push(["Cargo room", fmt(r.cargo)]);
     if (r.loot) stats.push(["Est. loot", fmt(sum(r.loot))]);
   }
@@ -422,10 +430,19 @@ function Forecast({
         {stats.map(([label, amount]) => (
           <div key={label}>
             <dt>{label}</dt>
-            <dd>{amount}</dd>
+            <dd className={label === "Est. profit" && r.raid ? (r.raid.profit < 0 ? "text-red-300" : "text-teal-300") : undefined}>{amount}</dd>
           </div>
         ))}
       </dl>
+      {r.raid && (
+        <small>
+          {r.raid.field
+            ? `Public wreck · ${fmt(r.raid.field)} materials, excluded from profit`
+            : r.raid.salvage
+              ? `Cargo includes ${fmt(r.raid.salvage)} salvaged materials.`
+              : r.attackerWon ? "Spare cargo space can recover salvage." : "No cargo recovered."}
+        </small>
+      )}
       {battle && (
         <details>
           <summary>

@@ -1,4 +1,5 @@
 import { siteDetails } from "../frontier/sites";
+import { regionSummary } from "../frontier/regions";
 import {profileKey} from "../users/names";
 import { protectionUntil } from "../users/protection";
 import { prisma } from "../../lib/prisma";
@@ -111,6 +112,7 @@ export const getObjectsInBounds = async (req: Request, res: Response) => {
         star: primary
           ? {
               stellarClass: primary.stellarClass,
+              region: regionSummary(primary.development),
               legacy: primary.legacy,
               planets: planets.length,
               inhabited: inhabited.length,
@@ -165,7 +167,7 @@ export const getTargetInfo = async (req: Request, res: Response) => {
       return res.status(400).json({ error: "Invalid parameters" });
     }
 
-    const { targetObject: obj, distance } = await mapService.getTargetInfo(x, y, originPlanetId);
+    const { targetObject: obj, distance } = await mapService.getTargetInfo(x, y, originPlanetId, (req as any).auth.userId);
 
     let mappedType = "planet";
     switch (obj.type) {
@@ -240,7 +242,7 @@ export const getSpaceObjectResources = async (req: Request, res: Response) => {
       return res.status(400).json({ error: "Missing space object ID" });
     }
 
-    const resources = await mapService.getSpaceObjectResources(id);
+    const resources = await mapService.getSpaceObjectResources(id, (req as any).auth.userId);
     return res.status(200).json({
       message: "Resources fetched successfully",
       data: resources,

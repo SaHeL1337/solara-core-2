@@ -28,6 +28,7 @@ export type Prediction = WaveResult & {
   projectedDefenders?: Counts;
   endedBeforeArrival?: boolean;
   loot?: Stock;
+  raid?: { profit: number; replacement: number; salvage: number; field?: number };
   siege?: {
     failing: boolean;
     estimatedMinutesRemaining: number;

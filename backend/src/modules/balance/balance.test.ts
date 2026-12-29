@@ -224,7 +224,7 @@ it("replays the same seed across time horizons and conserves resources", () => {
   expect(a.returns).toBeGreaterThan(0);
   const last = a.history.slice(-1)[0]!;
   for (const k of materials) {
-    expect(standard.values["start." + k] + a.produced[k] + a.mined[k]).toBe(
+    expect(standard.values["start." + k] + a.produced[k] + a.mined[k]+a.raided[k]).toBe(
       last[k] + a.wasted[k] + a.spent[k],
     );
     expect(last[k]).toBeGreaterThanOrEqual(0);
@@ -280,6 +280,7 @@ it("requires complete, bounded numeric settings and supported simulation inputs"
 });
 it("restricts the simulator and version library to admins and only persists explicit saves", async () => {
   await request(app).get(url).expect(403);
+  await request(app).get(url + "/regions").expect(403);
   await request(app)
     .post(url + "/run")
     .send({})

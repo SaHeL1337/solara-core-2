@@ -1,6 +1,7 @@
 import { memo, useMemo } from "react";
 import { SVGOverlay, useMap } from "react-leaflet";
 import { Focus, X } from "lucide-react";
+import WikiLink from "@/wiki/WikiLink";
 import type { SpaceObject } from "./MapContextMenu";
 
 export const stellarNames = {
@@ -11,6 +12,7 @@ export const stellarNames = {
   NEUTRON_STAR: "Neutron star",
 };
 export type StarInfo = {
+  region?: { name: string; ore: number };
   stellarClass: keyof typeof stellarNames;
   planets: number;
   inhabited: number;
@@ -38,6 +40,12 @@ export function StarDetails({ object, onClose }: { object: SpaceObject; onClose:
         </button>
       </header>
       <div className="selection-body star-stats">
+        {star.region && (
+          <span className="star-region">
+            <strong>{star.region.name}</strong>Ore ×{star.region.ore}
+            <WikiLink topic="map" section="regional-development" />
+          </span>
+        )}
         <span>
           <strong>{star.planets}</strong>Planets
         </span>
@@ -109,7 +117,10 @@ export const Orbits = memo(function Orbits({
               [y + size, x + size],
             ]}
             interactive={false}
-            attributes={{ viewBox: `${-size} ${-size} ${size * 2} ${size * 2}`, class: "orbit-overlay" }}
+            attributes={{
+              viewBox: `${-size} ${-size} ${size * 2} ${size * 2}`,
+              class: "orbit-overlay",
+            }}
           >
             <g transform="scale(1 .8)" opacity={legacy ? 0.6 : 1}>
               {showOrbits &&
@@ -128,7 +139,9 @@ export const Orbits = memo(function Orbits({
                         strokeWidth="1"
                       />
                       <g className="orbit-tracer" style={{ animationDuration: 54 + r * 5 + "s" }}>
-                        <g transform={`rotate(35) translate(${planet.x - x} ${(y - planet.y) / 0.8})`}>
+                        <g
+                          transform={`rotate(35) translate(${planet.x - x} ${(y - planet.y) / 0.8})`}
+                        >
                           <circle r=".11" fill="#ffedbc" />
                           <circle r=".22" fill="#ffdf8a33" />
                         </g>

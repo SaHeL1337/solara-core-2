@@ -1,4 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+<svg id="spin" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <style>
+    @media (prefers-reduced-motion: no-preference) {
+      @keyframes turn { to { transform: rotate(360deg); } }
+      #spin:target .surface { transform-origin: 64px 64px; animation: turn 96s linear infinite; }
+      #spin:target .clouds { transform-origin: 64px 64px; animation: turn 62s linear infinite; }
+    }
+  </style>
   <defs>
     <clipPath id="disc"><circle cx="64" cy="64" r="56"/></clipPath>
     <radialGradient id="ocean" cx=".28" cy=".2" r=".78">
@@ -11,16 +18,20 @@
   </defs>
   <g clip-path="url(#disc)">
     <circle cx="64" cy="64" r="56" fill="url(#ocean)"/>
-    <g fill="#72b99e" stroke="#90eed5" stroke-width="1">
-      <path d="M7 39 25 20 52 11 63 13 61 19 46 20 47 28 34 31 39 39 53 33 60 36 54 46 42 46 36 54 30 55 30 64 41 68 48 65 65 72 69 84 57 90 55 98 43 106 39 99 40 86 31 76 31 68 24 61 21 51 9 54Z"/>
-      <path d="M79 12 82 20 72 28 79 32 72 41 78 47 91 45 94 50 79 56 74 66 88 71 91 89 99 92 110 76 128 66 121 29Z"/>
+    <g class="surface">
+      <g fill="#72b99e" stroke="#90eed5" stroke-width="1">
+        <path d="M7 39 25 20 52 11 63 13 61 19 46 20 47 28 34 31 39 39 53 33 60 36 54 46 42 46 36 54 30 55 30 64 41 68 48 65 65 72 69 84 57 90 55 98 43 106 39 99 40 86 31 76 31 68 24 61 21 51 9 54Z"/>
+        <path d="M79 12 82 20 72 28 79 32 72 41 78 47 91 45 94 50 79 56 74 66 88 71 91 89 99 92 110 76 128 66 121 29Z"/>
+      </g>
+      <path fill="#dec185" d="M39 71 48 69 62 76 53 86 51 93 47 82ZM87 56 99 54 110 65 95 72 78 65ZM13 41 33 29 28 42 20 45Z"/>
     </g>
-    <path fill="#dec185" d="M39 71 48 69 62 76 53 86 51 93 47 82ZM87 56 99 54 110 65 95 72 78 65ZM13 41 33 29 28 42 20 45Z"/>
-    <g fill="#edffff">
-      <path d="M19 32Q39 9 68 10L78 15 64 16 70 19 47 17 42 22Z"/>
-      <path opacity=".86" d="M5 57Q42 47 53 50T98 33Q82 53 41 54L50 57Q23 54 6 64ZM27 91Q36 90 51 90T89 79Q78 91 52 94L70 96 37 97Z"/>
-      <path opacity=".77" d="M61 35C58 17 108 17 94 30S65 28 85 25C55 25 78 44 99 30Q88 42 68 36L53 42Z"/>
-      <path opacity=".75" d="M10 72Q24 77 40 72L35 76Q67 70 76 57Q57 78 15 82ZM87 108 62 105 27 109 46 123 82 117Z"/>
+    <g class="clouds">
+      <g fill="#edffff">
+        <path d="M19 32Q39 9 68 10L78 15 64 16 70 19 47 17 42 22Z"/>
+        <path opacity=".86" d="M5 57Q42 47 53 50T98 33Q82 53 41 54L50 57Q23 54 6 64ZM27 91Q36 90 51 90T89 79Q78 91 52 94L70 96 37 97Z"/>
+        <path opacity=".77" d="M61 35C58 17 108 17 94 30S65 28 85 25C55 25 78 44 99 30Q88 42 68 36L53 42Z"/>
+        <path opacity=".75" d="M10 72Q24 77 40 72L35 76Q67 70 76 57Q57 78 15 82ZM87 108 62 105 27 109 46 123 82 117Z"/>
+      </g>
     </g>
     <circle cx="64" cy="64" r="56" fill="url(#night)" stroke="url(#air)" stroke-width="4"/>
   </g>

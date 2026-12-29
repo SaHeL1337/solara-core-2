@@ -3,6 +3,8 @@ import { prisma } from "../../lib/prisma";
 import { fields, current, builtins, validate, base } from "../../config/balance";
 import { classes, hours, strategies, visits, parse } from "./scenarios";
 import { execute } from "./runner";
+import { regionReport } from "./regionReport";
+import { regions } from "../frontier/regions";
 
 const router = Router();
 function stored(handler: (req: Request, res: Response) => Promise<unknown>): RequestHandler {
@@ -13,7 +15,23 @@ function stored(handler: (req: Request, res: Response) => Promise<unknown>): Req
     });
   };
 }
-export const catalog = { fields, current, builtins, base, classes, hours, strategies, visits };
+export const catalog = {
+  fields,
+  current,
+  builtins,
+  base,
+  classes,
+  hours,
+  strategies,
+  visits,
+  regions,
+};
+router.get(
+  "/regions",
+  stored(async (_req, res) => {
+    res.set("Cache-Control", "no-store").json(await regionReport());
+  }),
+);
 router.get(
   "/",
   stored(async (_req, res) => {

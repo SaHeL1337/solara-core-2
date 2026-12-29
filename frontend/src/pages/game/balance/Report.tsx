@@ -24,6 +24,8 @@ const metrics: Record<string, string> = {
   defVsFighter: "Defense vs Fighters",
   defVsBattleship: "Defense vs Battleships",
   mined: "Ore mined",
+  raided: "Pirate loot returned",
+  scans: "Signals decoded",
   earned: "Flux earned",
   spentFlux: "Flux spent",
   flux: "Flux balance",
@@ -211,8 +213,8 @@ function Curves({ data }: Pick<Props, "data">) {
         : type === "PLANETARY_DEFENSE"
           ? "Siege damage"
           : type === "SHIELD_GENERATOR"
-          ? "Stock protected (%)"
-          : "Base / h";
+            ? "Stock protected (%)"
+            : "Base / h";
   const rows = tech
     ? Object.keys(table.research)
     : Array.from({ length: (building || ship).length - 1 }, (_, i) => i + 1);
@@ -447,10 +449,34 @@ export default function Report({ data, runs, tab, hours, seed }: Props) {
               rows={materials.flatMap<Line>((k) => [
                 [label(k) + " produced", (r) => r.produced[k]],
                 ["Mined " + k, (r) => r.mined[k]],
+                ["Raided " + k, (r) => r.raided[k]],
                 ["Spent " + k, (r) => r.spent[k]],
                 ["Lost " + k, (r) => r.wasted[k]],
                 ["Final " + k, (r) => final(r)[k]],
               ])}
+            />
+            <Stats
+              title="Expeditions"
+              data={data}
+              rows={[
+                ["Pirate raids launched", (r) => r.encounters.raids],
+                ["Victories", (r) => r.encounters.wins],
+                ["Fighters lost", (r) => r.encounters.losses],
+                ["Raid cargo", (r) => sum(r.raided)],
+                ["Leads found", (r) => r.encounters.leads],
+                ["Surveys launched", (r) => r.encounters.scans],
+                ["Signals decoded", (r) => r.encounters.decoded],
+                ["Survey and raid Flux", (r) => r.encounters.flux],
+                ["Lost races", (r) => r.encounters.misses],
+                ["Contested mining trips", (r) => r.encounters.contested],
+                [
+                  "Active income share",
+                  (r) =>
+                    (sum(r.raided) + sum(r.mined)) /
+                    Math.max(1, sum(r.produced) + sum(r.mined) + sum(r.raided)),
+                  "percent",
+                ],
+              ]}
             />
             <Stats
               title="Flux"
@@ -499,7 +525,8 @@ export default function Report({ data, runs, tab, hours, seed }: Props) {
                 ["Ore hauled", (r) => sum(r.mined)],
                 [
                   "Overflow share",
-                  (r) => sum(r.wasted) / Math.max(1, sum(r.produced) + sum(r.mined)),
+                  (r) =>
+                    sum(r.wasted) / Math.max(1, sum(r.produced) + sum(r.mined) + sum(r.raided)),
                   "percent",
                 ],
               ]}

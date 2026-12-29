@@ -1,4 +1,6 @@
 import { validateSite } from "../frontier/sites";
+import { visibleTo } from "../frontier/visibility";
+import { reinforced } from "../frontier/encounters";
 import { checkProtection } from "../users/protection";
 import { command, type CommandTx } from "../../lib/command";
 import { licenses } from "../empire/licenses";
@@ -23,6 +25,7 @@ export class FleetService {
     scanMode: unknown = "STANDARD",
     expectedSiege?: string | null,
     outer?: CommandTx,
+    expectedOutpost?:string,
   ) {
     return command(outer, async (tx: any) => {
       await tx.$queryRaw`SELECT id FROM "Planet" WHERE id=${originId} FOR UPDATE`;
@@ -38,7 +41,7 @@ export class FleetService {
 
       // 2. Validate target
       const targetObject = await tx.spaceObject.findUnique({
-        where: { id: targetId },
+        where: { id: targetId, ...visibleTo(userId) },
         include: {
           planet: true,
           wormhole: true,
@@ -191,6 +194,10 @@ export class FleetService {
 
       const startTime = new Date();
       const arrivalTime = new Date(startTime.getTime() + (travelTimeSec + scanSeconds) * 1000);
+      if (targetObject.siteKind === "PIRATE" && expectedOutpost !== undefined) {
+        const next=targetObject.reinforceAt && arrivalTime>=targetObject.reinforceAt ? reinforced(targetObject):undefined;
+        if((next?.name??targetObject.name)!==expectedOutpost) throw Error("Pirate reinforcements changed the forecast. Review the raid.");
+      }
 
       if (targetObject.siteEnds && arrivalTime >= targetObject.siteEnds) throw Error("This site closes before you arrive.");
       if (expiresAt && arrivalTime >= expiresAt)
@@ -203,6 +210,8 @@ export class FleetService {
           targetId,
           targetX: targetObject.x,
           targetY: targetObject.y,
+          encounter: targetObject.siteKind ?? (missionType === "MINE" ? "FIELD" : null),
+          encounterStage: targetObject.regionStage,
           missionType,
           siegeId: siege?.id,
           targetOwner: owner,

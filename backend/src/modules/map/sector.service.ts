@@ -2,6 +2,7 @@ import { botsEnabled } from "../bots/universe";
 import { settleExisting } from "./settlement";
 import { rules } from "../../config/balance";
 import { deposit, idleExpiry } from "../mining/rules";
+import { stageOf } from "../frontier/regions";
 import { randomInt, randomUUID } from "node:crypto";
 import { PlanetType, Prisma } from "../../generated/prisma";
 import { generateSector, starterHome, type Body, type Point } from "./map.generator";
@@ -55,7 +56,14 @@ export async function recreateHome(
     silicate: 0,
     isotope: 0,
   }));
-  await populate(tx, userId, home, [{ systemId: site.systemId, bodies: [home, ...fields] }]);
+  const system = await tx.solarSystem.findUniqueOrThrow({ where: { id: site.systemId } });
+  await populate(
+    tx,
+    userId,
+    home,
+    [{ systemId: site.systemId, bodies: [home, ...fields] }],
+    stageOf(system.development),
+  );
 }
 
 async function populate(
@@ -63,6 +71,7 @@ async function populate(
   userId: string,
   home: Body,
   groups: { systemId: string | null; bodies: Body[] }[],
+  regionStage = 0,
 ) {
   function member(body: Body, systemId: string | null) {
     const { ships, buildings, ...fields } = body;
@@ -88,8 +97,13 @@ async function populate(
   const fields = members
     .filter((m) => m.object.type === "ASTEROID")
     .map((m) => {
-      const { name, titanium, silicate, isotope, ...field } = deposit();
-      Object.assign(m.object, { name, titanium, silicate, isotope });
+      const { name, titanium, silicate, isotope, ...field } = deposit(
+        Math.random,
+        false,
+        rules,
+        regionStage,
+      );
+      Object.assign(m.object, { name, titanium, silicate, isotope, regionStage });
       return { id: m.object.id, ...field, expiresAt: idleExpiry(new Date()) };
     });
   await tx.spaceObject.createMany({ data: members.map((m) => m.object) });

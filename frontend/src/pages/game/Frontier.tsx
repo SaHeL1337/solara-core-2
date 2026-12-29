@@ -4,11 +4,12 @@ import { Radio, Swords, X } from "lucide-react";
 import { toast } from "sonner";
 import { useGame } from "@/context/GameContext";
 import api from "@/lib/api";
-import { duration } from "@/lib/utils";
+import { duration, formatNumber as fmt } from "@/lib/utils";
 import { shipArt } from "@/lib/shipArt";
 import { TitaniumIcon, SilicateIcon, IsotopeIcon } from "@/components/ui/icons";
 import WikiLink from "@/wiki/WikiLink";
 import type { MapDetailPanelProps } from "./MapContextMenu";
+import { useSurveySlots } from "./useSurveySlots";
 import { MissionDialog } from "./MissionDialog";
 
 export type FrontierSite = {
@@ -16,7 +17,17 @@ export type FrontierSite = {
   ends: string;
   fighters: number;
   sentinels: number;
+  bulwarks?: number;
+  region?: string;
+  name?: string;
+  reinforcement?: Omit<FrontierSite, "reinforcement" | "kind" | "ends"> & {
+    at: string;
+    name: string;
+  };
   suggestion?: number;
+  publicAt?: string;
+  fluxChance?: number;
+  plan?: { count: number; losses: number; replacement: number; profit: number; salvage: number };
   loot?: { titanium: number; silicate: number; isotope: number };
 };
 type Hangar = {
@@ -45,15 +56,21 @@ export function FrontierPanel({
   const seconds = Math.ceil(distance / (inventory?.available[ship]?.distancePerSecond || 1));
   const remaining = (Date.parse(site.ends) - now) / 1000;
   const known = user?.researchedNodes.some((t) => t.nodeId === "PROSPECTING");
+  const slots = useSurveySlots(!pirate && known ? o.id : undefined);
   const inbound = movements.find((f) => f.status === "EN_ROUTE");
-  const loot = site.loot;
+  const next = site.reinforcement;
+  const eta = inbound ? Date.parse(inbound.arrivalTime) : now + seconds * 1000;
+  const forecast = next && eta >= Date.parse(next.at) ? next : site;
+  const { loot, plan } = forecast;
+  const exclusive = site.publicAt ? (Date.parse(site.publicAt) - now) / 1000 : 0;
   const guards = [
-    ["FIGHTER", site.fighters],
-    ["SENTINEL", site.sentinels],
+    ["FIGHTER", forecast.fighters, "Fighter"],
+    ["SENTINEL", forecast.sentinels, "Sentinel"],
+    ["BULWARK", forecast.bulwarks ?? 0, "Bulwark"],
   ] as const;
   const intel = guards
     .filter(([, n]) => n)
-    .map(([k, n]) => n + " × " + (k === "FIGHTER" ? "Fighter" : "Sentinel"))
+    .map(([, n, label]) => n + " × " + label)
     .join(" · ");
   useEffect(() => {
     const interval = setInterval(() => setNow(Date.now()), 1000);
@@ -72,7 +89,7 @@ export function FrontierPanel({
     return () => controller.abort();
   }, [p?.id, refreshTrigger]);
   async function survey() {
-    if (!p || busy) return;
+    if (!p || busy || slots.blocked) return;
     setBusy(true);
     try {
       await api.post("/fleet/dispatch", {
@@ -86,6 +103,7 @@ export function FrontierPanel({
     } catch (error: any) {
       toast.error(error.response?.data?.error ?? "Survey failed");
     } finally {
+      slots.reload();
       setBusy(false);
     }
   }
@@ -96,29 +114,43 @@ export function FrontierPanel({
         <div>
           <h2 className={pirate ? "text-orange-300" : "text-cyan-200"}>{o.name}</h2>
           <span>
-            [{o.x}, {o.y}] · {distance.toFixed(1)} ly
+            [{o.x}, {o.y}] · {distance.toFixed(1)} ly · {site.region}
           </span>
         </div>
-        <WikiLink topic="map" />
+        <WikiLink topic="map" section={pirate ? "pirate-raids" : "signals-and-pirates"} />
         <button aria-label="Close map details" onClick={onClose}>
           <X size={18} />
         </button>
       </header>
       <div className="selection-body mine-sheet space-y-3">
+        {exclusive > 0 && (
+          <strong className="text-teal-300">Your lead · public in {duration(exclusive)}</strong>
+        )}
         <div className="intel-row">
           <span>{remaining > 0 ? "Disperses in" : "Site expired"}</span>
           <b>{remaining > 0 && duration(remaining)}</b>
         </div>
         {pirate && loot ? (
           <>
-            <div className="flex items-center gap-4">
+            {next && (
+              <p className="text-sm text-amber-300">
+                {next.name}{" "}
+                {Date.parse(next.at) > now
+                  ? "in " + duration((Date.parse(next.at) - now) / 1000)
+                  : "reinforced"}
+                {forecast === next
+                  ? " · Showing reinforced fleet at arrival"
+                  : ` · ${next.suggestion} Fighters then`}
+              </p>
+            )}
+            <div className="flex flex-wrap items-center gap-3">
               {guards.map(
-                ([k, n]) =>
+                ([k, n, label]) =>
                   n > 0 && (
                     <div className="flex items-center gap-1" key={k}>
                       <img className="w-12" src={shipArt(k)} alt="" />
                       <b>
-                        {n} × {k === "FIGHTER" ? "Fighter" : "Sentinel"}
+                        {n} × {label}
                       </b>
                     </div>
                   ),
@@ -138,30 +170,52 @@ export function FrontierPanel({
                 {loot.isotope}
               </span>
             </div>
-            <p>
-              {site.suggestion && (
-                <>
-                  Send <strong>{site.suggestion} Fighters</strong> to carry all loot after
-                  losses.{" "}
-                </>
-              )}
-              Raiding pirates keeps your attack protection.
+            {plan && (
+              <div className="space-y-1">
+                <div className="intel-row">
+                  <strong className="text-primary">{plan.count} Fighters for full loot</strong>
+                  <span>{plan.losses ? plan.losses + " lost" : "No losses"}</span>
+                </div>
+                <div className="intel-row">
+                  <span>Est. profit</span>
+                  <strong className={plan.profit < 0 ? "text-red-300" : "text-teal-300"}>
+                    {fmt(plan.profit)} materials
+                  </strong>
+                </div>
+                <div className="text-sm text-muted-foreground">
+                  {fmt(loot.titanium + loot.silicate + loot.isotope)} loot
+                  {plan.salvage > 0 && ` + ${fmt(plan.salvage)} salvage`}
+                  {plan.replacement > 0 && ` − ${fmt(plan.replacement)} replacements`}
+                </div>
+              </div>
+            )}
+            <p className="text-sm">
+              {forecast.fluxChance}% chance of 1 Flux · Keeps starter protection.
             </p>
           </>
         ) : (
           <p>
-            The first Scanner to arrive decodes this signal. Find ancient data or reveal a shared
-            target for miners or warships.
+            {known
+              ? "First arrival decodes the signal. If a rival wins, your slot reopens immediately."
+              : "Send a Scanner to find ancient data or reveal a shared target for miners or warships."}
           </p>
         )}
+        {!pirate && known && <p className="text-sm text-cyan-200">{slots.label}</p>}
         {failed && <p role="alert">Couldn’t load ships. Reopen this site to retry.</p>}
         {inventory && (
           <div className="intel-row">
             <span>
               {count} {pirate ? "Fighters" : "Scanners"} idle
             </span>
-            <strong>{duration(seconds)} one way</strong>
+            <strong>
+              {pirate ? duration(seconds * 2) + " round trip" : duration(seconds) + " one way"}
+            </strong>
           </div>
+        )}
+        {pirate && inventory && remaining > 0 && seconds >= remaining && (
+          <p className="text-amber-300">
+            Fighters will arrive too late. Try a faster ship or a closer planet.
+          </p>
         )}
         {inbound && (
           <div className="intel-row">
@@ -189,15 +243,17 @@ export function FrontierPanel({
         ) : (
           <button
             className="main-action"
-            disabled={!count || busy || !!inbound || seconds >= remaining}
+            disabled={!count || slots.blocked || busy || !!inbound || seconds >= remaining}
             onClick={survey}
           >
             <Radio size={16} />
-            {inbound
+            {inbound || slots.duplicate
               ? "Survey in progress"
               : seconds >= remaining
                 ? "Too far away"
-                : "Survey · 1 Scanner"}
+                : slots.blocked
+                  ? "No slot available"
+                  : "Survey · 1 Scanner"}
           </button>
         )}
       </footer>
@@ -206,7 +262,7 @@ export function FrontierPanel({
           object={o}
           distance={distance}
           mission="ATTACK"
-          intel={intel}
+          intel={next ? "Arrival forecast depends on fleet speed" : intel}
           onClose={() => setDialog(false)}
           onSent={() => {
             setDialog(false);

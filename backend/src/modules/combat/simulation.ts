@@ -9,6 +9,7 @@ import {
 import { empty, materials, total, type Ore } from "../mining/rules";
 import { spec } from "../rifts/rules";
 import { raidLoot, resolveBattle, type Unit } from "./engine";
+import { raidReturn } from "../frontier/pirates";
 
 type Counts = Record<string, number>;
 type Plan = {
@@ -20,6 +21,7 @@ type Plan = {
   defenseLevel: number;
   shieldLevel: number;
   stock?: Ore;
+  pirate?: boolean;
   active?: boolean;
   neutral?: boolean;
   lastStand?: boolean;
@@ -56,6 +58,7 @@ function manifest(v: Counts, mission: Plan["mission"]) {
 export function validPlan(p: Plan) {
   return (
     !!p &&
+    (p.pirate === undefined || (p.pirate === true && p.mission === "ATTACK" && !!p.stock && !p.waves)) &&
     ["ATTACK", "CONQUER", "HOLD", "SUPPORT"].includes(p.mission) &&
     [p.suggest, p.active, p.neutral, p.lastStand].every(
       (v) => v === undefined || typeof v === "boolean",
@@ -124,6 +127,11 @@ function predict(p: Plan, selected: Counts, defenders: Counts, now: Date) {
           units(occupying),
         )
       : undefined;
+  if (p.pirate && p.stock) {
+    const { cargo, salvage, replacement, profit, field } =
+      raidReturn(p.stock, units(selected), units(defenders), battle);
+    return { ...battle, loot: cargo, siege, raid: { salvage: total(salvage), replacement, profit, field: field && total(field) } };
+  }
   return { ...battle, loot, siege };
 }
 

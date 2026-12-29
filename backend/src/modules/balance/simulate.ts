@@ -16,7 +16,8 @@ import {
   settledSlots,
   wildSlots,
   deposit,
-  analyze, discovery,
+  analyze,
+  discovery,
   empty,
   equipment,
   materials,
@@ -27,6 +28,7 @@ import {
 import { quote } from "../trading/quote";
 import { curves } from "./curves";
 import { plan, visits, strategies, type Scenario } from "./scenarios";
+import { expeditions } from "./expeditions";
 
 // Separate random streams keep identical field sequences even when the number
 // of discovery rolls changes between two economies.
@@ -74,6 +76,11 @@ function run(
   compiled: ReturnType<typeof curves>,
 ) {
   const { resourcesPerPoint, fluxValue } = r.rules;
+  const stage = s.stage ?? 0,
+    rivals = s.rivals ?? 0;
+  const frontier = expeditions(r, stage, rivals, random(seed ^ 712384));
+  const competition = random(seed ^ 909173);
+  let contested = 0;
   const seams = random(seed ^ 726);
   const table = { ...compiled, warnings: [...compiled.warnings] },
     start = r.game.newPlayerSetup;
@@ -87,9 +94,11 @@ function run(
   const ship = (k: string) => r.ships[k as keyof Rules["ships"]];
   const tech = (k: string) => r.tech[k as keyof Rules["tech"]];
   const policy = plan(s.strategy);
-  const priorities = r.rules.independentQueue
-    ? ["QUEUE_1", ...policy.tech.slice(0, 2), "QUEUE_2", ...policy.tech.slice(2), "QUEUE_3"]
-    : policy.tech;
+  const priorities = (
+    r.rules.independentQueue
+      ? ["QUEUE_1", ...policy.tech.slice(0, 2), "QUEUE_2", ...policy.tech.slice(2), "QUEUE_3"]
+      : policy.tech
+  ).filter((k) => !!r.tech[k]);
   const researchOrder = [...new Set([...priorities, ...Object.keys(r.tech)])].filter((k) => {
     const allowed: string[] = tech(k).classes;
     return !allowed.length || allowed.includes(s.playerClass);
@@ -133,7 +142,7 @@ function run(
       ready: 0,
       field: undefined as ReturnType<typeof deposit> | undefined,
     }));
-  const sites = slotsForMining(settledSlots(layout, r.game.asteroidsPerPlayer), true);
+  const sites = slotsForMining(settledSlots(layout, r.game.asteroidsPerPlayer, 1 + rivals), true);
   for (let i = 0; i < 6; i++)
     sites.push(...slotsForMining(wildSlots(layout, r.rules.wildChance), false));
   sites.sort((a, b) => a.distance - b.distance);
@@ -142,7 +151,8 @@ function run(
   let t = 0,
     events = 0,
     visitsMade = 0,
-    study = analyze(0,0), progress = 0,
+    study = analyze(0, 0),
+    progress = 0,
     returns = 0,
     nextField = 0;
   const record = (message: string) => {
@@ -181,6 +191,21 @@ function run(
     free -= (c.population || 0) * n;
   }
   function complete() {
+    const event = frontier.settle(t);
+    if (event.lost) {
+      fleet.FIGHTER -= event.lost;
+      free += event.lost * ship("FIGHTER").cost.population;
+    }
+    if (event.bonus) {
+      foundFlux += event.bonus;
+      flux += event.bonus;
+      record("Frontier discovery · +" + event.bonus + " Flux");
+    }
+    if (event.returned && total(event.returned)) {
+      for (const k of materials) collect(k, event.returned[k]);
+      reached("First pirate loot");
+      record("Pirate raid · " + total(event.returned) + " cargo returned");
+    }
     let changed = false;
     while (queue.length && queue[0].at === t) {
       const { type, level } = queue.shift()!;
@@ -196,7 +221,7 @@ function run(
         flux += find.flux;
         foundFlux += find.flux;
         produced[find.material] += find.amount;
-        collect(find.material,find.amount);
+        collect(find.material, find.amount);
       }
       reached("First upgrade");
       record(row.name + " " + level);
@@ -232,7 +257,7 @@ function run(
         r.rules.discoveryThreshold,
       );
       progress = d.points;
-      study = analyze(study.stage,study.points,total(trip.load)*trip.weight);
+      study = analyze(study.stage, study.points, total(trip.load) * trip.weight);
       d.flux += study.flux;
       flux += d.flux;
       foundFlux += d.flux;
@@ -257,7 +282,7 @@ function run(
   function dispatch() {
     if (
       trip ||
-      nextField > t ||
+      (nextField > t && !frontier.caches.length) ||
       (!fleet.MINER && !fleet.EXCAVATOR) ||
       materials.every((k) => stock[k] >= cap())
     )
@@ -269,17 +294,33 @@ function run(
       fleet.MINER ? eq.MINER.speed : Infinity,
       fleet.EXCAVATOR ? eq.EXCAVATOR.speed : Infinity,
     );
+    const cache = frontier.caches.find((c) => t + Math.ceil(c.distance / slowest) < c.expires);
     const site = sites.find((s) => s.ready <= t);
-    if (!site) {
+    if (!site && !cache) {
       nextField = Math.min(...sites.map((s) => s.ready));
       return;
     }
-    const field = (site.field ??= deposit(fields, false, r.rules));
-    const flight = Math.ceil(site.distance / slowest);
-    const load = take(field, Math.min(hold, total(field) - field.reserve));
-    const extracted = t + flight + Math.ceil((60 * total(load)) / speed);
+    const field = cache ? undefined : (site!.field ??= deposit(fields, false, r.rules, stage));
+    const source = cache?.stock ?? field!;
+    const flight = Math.ceil((cache ?? site!).distance / slowest);
+    const rate = cache?.salvage && done.includes("SALVAGE") ? Math.round(speed * 1.5) : speed;
+    const available = total(source) - (field?.reserve ?? 0);
+    const shared =
+      rivals && (!cache || t + flight >= cache.privateUntil) && competition() < 1 - 0.7 ** rivals;
+    if (shared) contested++;
+    const share = shared ? Math.ceil(available / (1 + rivals)) : available;
+    const load = take(
+      source,
+      Math.min(
+        hold,
+        share,
+        cache ? Math.floor(((cache.expires - t - flight) * rate) / 60) : Infinity,
+      ),
+    );
+    if (shared) take(source, Math.min(available - total(load), rivals * total(load)));
+    const extracted = t + flight + Math.ceil((60 * total(load)) / rate);
     trip = { at: extracted + flight, load, weight: done.includes("ANALYSIS") ? 3 : 2 };
-    if (nearlyEmpty(field, field)) {
+    if (site && field && nearlyEmpty(field, field)) {
       site.ready = extracted + Math.ceil(delay(field.rarity, fields, r.rules) / 1000);
       site.field = undefined;
     }
@@ -336,7 +377,7 @@ function run(
       }
       let n = Math.min(quantity, Math.floor(free / cost.population), 50);
       for (const k of materials) if (cost[k]) n = Math.min(n, Math.floor(stock[k] / cost[k]));
-      const seconds = productionSeconds(table.ships[type][levels[yard]],done.includes("ASSEMBLY"));
+      const seconds = productionSeconds(table.ships[type][levels[yard]], done.includes("ASSEMBLY"));
       pay(cost, n);
       batch = { type, at: t + seconds, seconds, left: n };
       desired = undefined;
@@ -375,7 +416,12 @@ function run(
         break;
       }
       pay(c.cost);
-      const seconds = constructionSeconds(c.seconds, planned.GOVERNMENT_BUILDING, r, done.includes("INDUSTRIAL"));
+      const seconds = constructionSeconds(
+        c.seconds,
+        planned.GOVERNMENT_BUILDING,
+        r,
+        done.includes("INDUSTRIAL"),
+      );
       const at = (queue[queue.length - 1]?.at ?? t) + seconds;
       queue.push({ type, level: ++planned[type], at });
     }
@@ -421,6 +467,7 @@ function run(
       spentFlux += node.costFlux;
       lab = { type: next, at: t + node.buildTimeInSeconds };
     }
+    frontier.launch(t, fleet, done.includes("PROSPECTING"));
     dispatch();
   }
   function sample() {
@@ -455,6 +502,8 @@ function run(
       earned: foundFlux + traded,
       spentFlux,
       mined: total(mined),
+      raided: total(frontier.cargo),
+      scans: frontier.stats.decoded,
       wasted: total(wasted),
       points: buildings + units + research,
       buildings,
@@ -484,7 +533,7 @@ function run(
     onlineUntil = 0,
     decision = 0;
   while (true) {
-    if (++events > 100000)
+    if (++events > 300000)
       throw new Error("Too many decisions. Shorten this run or increase cooldowns.");
     if (t === decision) {
       complete();
@@ -503,6 +552,7 @@ function run(
         wake = Infinity;
       }
       decision = Math.min(
+        frontier.next(t),
         nextVisit,
         onlineUntil > t ? onlineUntil : Infinity,
         queue[0]?.at ?? Infinity,
@@ -547,6 +597,8 @@ function run(
     visitsMade,
     returns,
     produced,
+    raided: frontier.cargo,
+    encounters: { ...frontier.stats, contested },
     mined,
     wasted,
     spent,

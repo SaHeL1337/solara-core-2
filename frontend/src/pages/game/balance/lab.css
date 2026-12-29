@@ -38,7 +38,7 @@
   gap: 14px;
 }
 .lab-run {
-  grid-template-columns: 30px 1.25fr 1fr 1fr 1fr;
+  grid-template-columns: 30px 1.25fr 1fr 1fr 1fr 1.2fr .8fr;
   padding: 14px var(--pad);
 }
 .lab-run + .lab-run,
@@ -261,7 +261,7 @@
 .balance-lab input:invalid {
   border-color: var(--destructive);
 }
-@container (max-width:780px) {
+@container (max-width:1040px) {
   .lab-pair:not(.lab-chart .lab-pair) {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -270,7 +270,7 @@
     gap: 10px;
   }
   .lab-mark {
-    grid-row: span 2;
+    grid-row: span 3;
     align-self: stretch;
     padding-left: 5px;
   }

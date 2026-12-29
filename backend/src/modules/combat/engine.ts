@@ -1,5 +1,5 @@
 import { empty, materials, split, take, type Ore } from "../mining/rules";
-import { spec } from "../rifts/rules";
+import { spec as liveSpec } from "../rifts/rules";
 
 export type Unit = { type: string; count: number };
 export const defensePercent = (level: number) => 1.5 * Math.max(0, Math.min(20, level));
@@ -14,7 +14,7 @@ export function raidLoot(stock: Ore, capacity: number, shieldLevel = 0): Ore {
 
 // Round casualties once for the whole side, then apportion hulls across types
 // and finally across allied rows. Splitting a fleet never changes total losses.
-function survivors(rows: Unit[], won: boolean, fraction: number, attacking: boolean) {
+function survivors(rows: Unit[], won: boolean, fraction: number, attacking: boolean, spec: typeof liveSpec) {
   const remaining: Record<string, number> = {};
   const survivors = rows.map(() => 0);
   if (!won) return { remaining, survivors };
@@ -68,7 +68,7 @@ function survivors(rows: Unit[], won: boolean, fraction: number, attacking: bool
   return { remaining, survivors };
 }
 
-export function resolveBattle(attackers: Unit[], defenders: Unit[], defenseLevel = 0) {
+export function resolveBattle(attackers: Unit[], defenders: Unit[], defenseLevel = 0, spec = liveSpec) {
   let light = 0,
     heavy = 0,
     vsLight = 0,
@@ -100,8 +100,8 @@ export function resolveBattle(attackers: Unit[], defenders: Unit[], defenseLevel
   const draw = Math.abs(ratio - 1) < 1e-10;
   const attackerWon = !draw && ratio > 1;
   const fraction = undefended ? 0 : (attackerWon ? 1 / ratio : ratio) ** 1.5;
-  const attack = survivors(attackers, attackerWon, fraction, true);
-  const defense = survivors(defenders, !draw && !attackerWon, fraction, false);
+  const attack = survivors(attackers, attackerWon, fraction, true, spec);
+  const defense = survivors(defenders, !draw && !attackerWon, fraction, false, spec);
   let cargo = 0,
     occupation = 0;
   for (const [type, count] of Object.entries(attack.remaining)) {

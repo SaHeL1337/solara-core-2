@@ -184,6 +184,10 @@ export function resetPlayer(userId: string, expectedStart: string) {
       });
       await retirePlanets(tx, ids, site?.objects ?? []);
       await tx.frontierReward.deleteMany({ where: { userId } });
+      await tx.spaceObject.updateMany({
+        where: { leadOwnerId: userId },
+        data: { leadOwnerId: null, publicAt: null },
+      });
       await tx.fluxTrade.deleteMany({ where: { userId } });
       await tx.highscore.deleteMany({ where: { userId } });
       await tx.message.deleteMany({ where: { recipientId: userId } });

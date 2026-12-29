@@ -1,4 +1,5 @@
 import { live, rules as defaults } from "../../config/balance";
+import { regions } from "../frontier/regions";
 export const materials = ["titanium", "silicate", "isotope"] as const;
 export type Ore = Record<(typeof materials)[number], number>;
 export const total = (s: Ore) => s.titanium + s.silicate + s.isotope;
@@ -21,7 +22,7 @@ export function wildSlots(random: () => number, chance: number) {
   for (let i = 0; i < 5; i++) if (random() * 100 < chance) count++;
   return count;
 }
-export function deposit(random = Math.random, belt = false, rules = defaults) {
+export function deposit(random = Math.random, belt = false, rules = defaults, stage = 0) {
   const roll = random() * 100;
   const odds = rules.rareScale / 100;
   const rarity = belt
@@ -47,11 +48,22 @@ export function deposit(random = Math.random, belt = false, rules = defaults) {
             ? 2
             : 3;
   const composition = compositions[kind];
-  const size =
-    (rules.fieldMinimum + Math.floor(random() * rules.fieldSpread)) *
-    [1, 2, 4, 8, 20, rules.beltSize][rarity] *
-    (kind === 4 && !belt ? 2 : 1);
-  const weights = materials.map((_, i) => (i === kind ? 7 : kind === 3 && i === 2 ? 1 : kind >= 3 ? 3 : 1) + random() * 2);
+  // Split the Common interval itself so changing development in a seeded
+  // comparison doesn't also change every later rarity and composition roll.
+  const small = rarity === 0 && roll < (100 - 40 * odds) / 10;
+  const scale = small ? 1 : regions[stage].ore;
+  const size = Math.min(
+    2147483647,
+    Math.round(
+      (rules.fieldMinimum + Math.floor(random() * rules.fieldSpread)) *
+        [1, 2, 4, 8, 20, rules.beltSize][rarity] *
+        (kind === 4 && !belt ? 2 : 1) *
+        scale,
+    ),
+  );
+  const weights = materials.map(
+    (_, i) => (i === kind ? 7 : kind === 3 && i === 2 ? 1 : kind >= 3 ? 3 : 1) + random() * 2,
+  );
   const [titanium, silicate, isotope] = split(size, weights);
   return {
     name: belt ? "Massive Asteroid Belt" : composition + " Asteroid",
@@ -96,7 +108,9 @@ export function equipment(tech: string[], playerClass?: string | null, balance =
   return {
     MINER: {
       rate: Math.round(rules.minerRate * speed),
-      capacity: Math.round(ships.MINER.capacity * capacity * (tech.includes("CARGO_RACKS") ? 1.1 : 1)),
+      capacity: Math.round(
+        ships.MINER.capacity * capacity * (tech.includes("CARGO_RACKS") ? 1.1 : 1),
+      ),
       speed: ships.MINER.distancePerSecond,
     },
     EXCAVATOR: {

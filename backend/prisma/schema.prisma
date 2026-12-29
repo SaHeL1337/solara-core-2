@@ -144,11 +144,18 @@ enum StellarClass {
 
 // A system shares its primary star's ID. Deep-space objects have no system.
 model SolarSystem {
+  development Float @default(0)
+  sampledAt DateTime?
   id           String       @id
   star         SpaceObject  @relation("PrimaryStar", fields: [id], references: [id], onDelete: Cascade)
   stellarClass StellarClass
   legacy       Boolean      @default(false)
   members      SpaceObject[] @relation("SystemMembers")
+}
+
+model RegionSample {
+  at DateTime @id
+  production Float
 }
 
 model Asteroid {
@@ -165,6 +172,13 @@ model Asteroid {
 }
 
 model SpaceObject {
+  regionStage Int @default(0)
+  reinforceAt DateTime?
+  bulwarks Int @default(0)
+  @@index([reinforceAt])
+  // A lead reserves one discovery per commander until the site retires.
+  leadOwnerId String? @unique
+  publicAt DateTime?
   siteKind String?
   siteEnds DateTime?
   siteSlot String? @unique
@@ -253,6 +267,9 @@ enum FleetMovementStatus {
 }
 
 model FleetMovement {
+  encounter String?
+  encounterStage Int @default(0)
+  encounterFlux Int?
   @@index([startTime])
   @@index([userId,missionType,status])
   @@index([originId,status])

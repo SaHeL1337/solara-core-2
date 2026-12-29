@@ -1,3 +1,5 @@
+import { surveyStatus } from "../frontier/surveys";
+import { prisma } from "../../lib/prisma";
 import { simulate, validPlan } from "../combat/simulation";
 import { defenseAlerts } from "./alerts";
 import { recallMining } from "../mining/mining.service";
@@ -14,6 +16,14 @@ router.post("/simulate", (req, res) => {
 });
 
 router.post("/dispatch", (req, res) => fleetController.dispatch(req, res));
+router.get("/surveys", async (req, res, next) => {
+  try {
+    const status = await surveyStatus(prisma, (req as any).auth.userId);
+    res.set("Cache-Control", "no-store").json(status);
+  } catch (error) {
+    next(error);
+  }
+});
 router.get("/alerts", async (req, res) => {
   try {
     res.json(await defenseAlerts((req as any).auth.userId));

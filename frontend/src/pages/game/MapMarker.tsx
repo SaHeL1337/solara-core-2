@@ -144,6 +144,7 @@ export const MapMarker = memo(function MapMarker({
           " ore"
       : object.name,
     object.star && stellarNames[object.star.stellarClass],
+    object.site?.suggestion && object.site.suggestion + " Fighters for full loot",
     object.commander ? object.commander.name : control && ownershipLabels[control],
     closed ? "Closed" : object.wormhole && "Threat " + object.wormhole.threatLevel + "/5",
     siege && "Under conquest",
@@ -205,6 +206,7 @@ export const MapMarker = memo(function MapMarker({
               : 184
       : Math.round(diameter * scale * (legacy ? 0.78 : 1));
     const hit = Math.max(42, object.star ? Math.round(size * 0.62) : size);
+    const image = `/assets/map/${art}.svg`;
     const rotation = object.type === "asteroid" ? (variant(object) % 70) - 35 : 0;
     const classes = [
       "celestial",
@@ -231,12 +233,23 @@ export const MapMarker = memo(function MapMarker({
           data-threat={object.wormhole?.threatLevel}
           style={{ width: size, height: size }}
         >
-          <img
-            src={`/assets/map/${art}.svg`}
-            alt={details}
-            style={{ transform: `rotate(${rotation}deg)` }}
-          />
+          {object.type === "planet" ? (
+            <picture>
+              {/* #spin targets the surface animation. A distinct URL keeps its
+                  animation clock separate from cached stills in other views. */}
+              <source
+                media="(prefers-reduced-motion: no-preference)"
+                srcSet={`${image}?motion=1#spin`}
+              />
+              <img src={image} alt={details} />
+            </picture>
+          ) : (
+            <img src={image} alt={details} style={{ transform: `rotate(${rotation}deg)` }} />
+          )}
           {object.field && art !== "wreck" && <OreMark field={object.field} />}
+          {zoom >= 5 && object.site?.suggestion && (
+            <span className="threat-mark" aria-hidden="true">{object.site.suggestion}</span>
+          )}
           {object.wormhole && !closed && object.wormhole.threatLevel >= 4 && (
             <span className="threat-mark">!</span>
           )}

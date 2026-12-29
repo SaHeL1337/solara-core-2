@@ -1,4 +1,5 @@
 import { eligibleOwner } from "../bots/universe";
+import { stageOf } from "../frontier/regions";
 import { rules } from "../../config/balance";
 import { asteroidSlots } from "../map/map.generator";
 import { prisma } from "../../lib/prisma";
@@ -29,19 +30,30 @@ export async function maintainFields(now = new Date()) {
           x: true,
           y: true,
           type: true,
+          primaryOf: { select: { development: true } },
           systemId: true,
           asteroid: { select: { rarity: true } },
         },
       });
       const used: Point[] = [...objects];
-      async function place(center: Point, systemId: string | null, belt = false) {
+      async function place(
+        center: Point & { primaryOf?: { development: number } | null },
+        systemId: string | null,
+        belt = false,
+      ) {
         for (let i = 0; i < 100; i++) {
           const angle = Math.random() * 2 * Math.PI;
           const radius = belt ? 25 + Math.random() * 18 : 11 + Math.random() * (i < 60 ? 4 : 10);
           const x = center.x + Math.round(Math.cos(angle) * radius),
             y = center.y + Math.round(Math.sin(angle) * radius * 0.8);
           if (used.some((p) => Math.max(Math.abs(x - p.x), Math.abs(y - p.y)) < 4)) continue;
-          const { name, titanium, silicate, isotope, ...meta } = deposit(Math.random, belt);
+          const regionStage = stageOf(center.primaryOf?.development ?? 0);
+          const { name, titanium, silicate, isotope, ...meta } = deposit(
+            Math.random,
+            belt,
+            rules,
+            regionStage,
+          );
           const field = await tx.spaceObject.create({
             data: {
               name,
@@ -49,6 +61,7 @@ export async function maintainFields(now = new Date()) {
               y,
               type: "ASTEROID",
               systemId,
+              regionStage,
               titanium,
               silicate,
               isotope,

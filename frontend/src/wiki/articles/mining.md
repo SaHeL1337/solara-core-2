@@ -10,7 +10,9 @@ At Galaxy zoom, only massive regional belts appear among mining targets. Zoom in
 
 A settled system has one ordinary field per distinct commander, including bots. About 30% of systems have one extra site. The limit is six fields. Owning several planets around the same star does not create extra fields. In uninhabited systems each of five possible sites has a 10% chance of holding a field. About 41% of those systems have at least one site.
 
-Common fields contain 2,400–5,999 ore before the debris reserve. Richer grades hold more. Once a field runs out, try another while you wait for a replacement. The grade of the depleted field determines the wait. An inbound recovery fleet can delay replacement.
+Common fields on the Frontier contain 2,400–5,999 ore before the debris reserve. Richer grades hold more. [Regional development](map.md#regional-development) increases ore in new fields and massive belts by up to 15×. One in ten Common rolls keeps its original size so small fleets still have quick targets.
+
+Once a field runs out, try another while you wait for a replacement. The grade of the depleted field determines the wait. An inbound recovery fleet can delay replacement.
 
 - Common (80%) takes 30–60 minutes.
 - Uncommon (12.5%) takes 1–2 hours.
@@ -48,7 +50,9 @@ Each mine type awards 1 Flux at level 3 and another at level 9. Level 6 yields 2
 
 ## Shipwrecks
 
-Planetary and pirate battles that destroy at least 400 materials worth of ships can leave a wreck near the fight. A wreck contains 20% of the lost construction materials, up to 30,000. Colony ships are excluded. Anyone can recover it with mining ships. Wrecks and [survey finds](map.md#signals-and-pirates) expire after 45 minutes and have no late-arrival debris reserve.
+Battles can leave **20% of destroyed ship materials** as salvage, up to 30,000. Colony ships are excluded. At least 1,000 salvage is needed to form a public wreck near the fight. Anyone can recover it with mining ships. After smaller [pirate raids](map.md#pirate-raids), survivors load what fits in their remaining cargo space instead.
+
+Wrecks and [survey finds](map.md#signals-and-pirates) expire after 45 minutes and have no late-arrival debris reserve. **Salvage** research speeds up wreck extraction by 50%.
 
 ## Delivery
 

@@ -121,7 +121,13 @@
   pointer-events: none;
   transition: scale 0.18s;
 }
-.celestial > img {
+.celestial > picture {
+  position: relative; /* Keep the atmosphere glow behind the surface. */
+}
+.celestial > img,
+.celestial > picture,
+.celestial > picture > img {
+  display: block;
   width: 100%;
   height: 100%;
   max-width: none;
@@ -809,11 +815,18 @@ img.NEUTRON_STAR {
   font-weight: 600;
 }
 .star-stats {
-  display: flex;
-  justify-content: space-around;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
   gap: 12px;
   text-align: center;
   color: var(--muted-foreground);
+}
+.star-region {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  grid-column: 1 / -1;
 }
 .star-stats strong {
   display: block;

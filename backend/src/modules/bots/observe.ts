@@ -2,6 +2,8 @@ import { prisma } from "../../lib/prisma";
 import { holdings } from "../empire/holdings";
 import { licenses } from "../empire/licenses";
 import { getObjectsInBounds } from "../map/map.service";
+import { surveyStatus } from "../frontier/surveys";
+import { reinforced } from "../frontier/encounters";
 import { fieldInfo, visibleStock } from "../mining/mining.service";
 import { defenseAlerts } from "../fleet/alerts";
 import { conquestService } from "../conquest/conquest.service";
@@ -38,7 +40,11 @@ export function project(
     worlds = [];
   for (const o of objects) {
     const pos = { id: o.id, name: o.name, x: o.x, y: o.y };
-    if(o.type === "SITE" && o.siteEnds) sites.push({...pos,kind:o.siteKind,ends:+o.siteEnds,fighters:o.fighters,sentinels:o.sentinels});
+    if (o.type === "SITE" && o.siteEnds) sites.push({
+      ...pos, kind: o.siteKind, ends: +o.siteEnds, fighters: o.fighters, sentinels: o.sentinels,
+      titanium: o.titanium, silicate: o.silicate, isotope: o.isotope,
+      bulwarks:o.bulwarks,reinforceAt:o.reinforceAt?.getTime(),next:reinforced(o),
+    });
     if (o.asteroid)
       fields.push({
         ...pos,
@@ -143,7 +149,7 @@ export async function observe(bot: BotPilot, policy: Policy, now: number) {
   const inspect = [...alerts.sieges, ...alerts.operations.filter((s) => s.failing)]
     .sort((a, b) => +a.resolutionAt - +b.resolutionAt)
     .slice(0, 4);
-  const [map, flights, market, freight, rifts, messages, occupations] = await Promise.all([
+  const [map, flights, market, freight, rifts, messages, occupations, surveys] = await Promise.all([
     optional("Map", () =>
       getObjectsInBounds(p.x - range, p.x + range, p.y - range, p.y + range, id),
     ),
@@ -186,6 +192,9 @@ export async function observe(bot: BotPilot, policy: Policy, now: number) {
         }),
       ),
     ),
+    research.researched.includes("PROSPECTING")
+      ? optional("Surveys", () => surveyStatus(prisma, id, now))
+      : undefined,
   ]);
   const battles = messages.flatMap((m) => {
     try {
@@ -228,6 +237,7 @@ export async function observe(bot: BotPilot, policy: Policy, now: number) {
     maxBuildQueue,
     battles,
     ...project(map ?? [], id, now),
+    surveyAvailable: !!surveys && surveys.slots.length < surveys.limit,
     flights,
     market,
     freight,

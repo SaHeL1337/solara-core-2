@@ -1,13 +1,25 @@
+import game from "../../config/game.json";
 import { it, expect } from "vitest";
 import { prisma } from "../../lib/prisma";
 import { player, button, fits } from "./game";
 import { colony, launch, movement } from "./universe";
+import { outpost } from "../../modules/frontier/pirates";
+import { resolveSite } from "../../modules/frontier/sites";
 it("surveys an unknown signal on mobile and plans a pirate raid from the map", async () => {
-  await colony("Helios", "Aster", 10, { FIGHTER: 12, SCANNER: 1 });
+  await colony("Helios", "Aster", 10, { FIGHTER: 12, SCANNER: 3 });
   await prisma.researchedNode.create({ data: { userId: "Aster", nodeId: "PROSPECTING" } });
   const siteEnds = new Date(Date.now() + 3600000);
   await prisma.spaceObject.createMany({
     data: [
+      ...[1, 2].map((n) => ({
+        type: "SITE" as const,
+        siteKind: "SIGNAL",
+        siteEnds,
+        id: "other" + n,
+        x: 22 + n * 6,
+        y: 10,
+        name: "Unknown signal",
+      })),
       {
         type: "SITE",
         siteKind: "SIGNAL",
@@ -19,13 +31,11 @@ it("surveys an unknown signal on mobile and plans a pirate raid from the map", a
       },
       {
         type: "SITE",
-        siteKind: "PIRATE",
+        ...outpost("camp"),
         siteEnds,
         id: "camp",
         x: 15,
         y: 16,
-        name: "Pirate camp",
-        fighters: 1,
       },
     ],
   });
@@ -33,16 +43,109 @@ it("surveys an unknown signal on mobile and plans a pirate raid from the map", a
   await page.goto("/map?x=22&y=10&intel=signal");
   await button(page, "Survey · 1 Scanner").waitFor();
   await fits(page);
+  await page.getByText(/2\/2 survey slots free/).waitFor();
   const survey = await launch(page, "Survey · 1 Scanner");
   expect(await movement(survey)).toMatchObject({ missionType: "EXPLORE", targetId: "signal" });
+  await page.goto("/map?x=28&y=10&intel=other1");
+  await page.getByText(/1\/2 survey slots free/).waitFor();
+  await launch(page, "Survey · 1 Scanner");
+  await page.goto("/map?x=34&y=10&intel=other2");
+  await page.getByText(/0\/2 survey slots free · Next in/).waitFor();
+  expect(await button(page, "No slot available").isDisabled()).toBe(true);
+  await fits(page);
   await page.setViewportSize({ width: 1366, height: 900 });
   await page.goto("/map?x=15&y=16&intel=camp");
   await button(page, "Plan raid").click();
   const dialog = page.getByRole("dialog");
   await dialog.getByText("Fighter", { exact: true }).first().waitFor();
   await fits(page);
+  await dialog.getByRole("button", { name: "Use 4 Fighters for full loot" }).click();
+  await dialog.getByText("Est. profit").waitFor();
+  await dialog.getByText(/Cargo includes 100 salvaged/).waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await fits(page);
   await dialog.locator('input[type="number"]').first().fill("8");
-  await dialog.getByText("Your losses").waitFor();
+  await dialog.getByText(/Cargo includes 188 salvaged/).waitFor();
   const raid = await launch(page);
   expect(await movement(raid)).toMatchObject({ missionType: "ATTACK", targetId: "camp" });
+  const f = await prisma.fleetMovement.update({
+    where: { id: raid },
+    data: { arrivalTime: new Date(), status: "RETURNING" },
+    include: { ships: true },
+  });
+  const rolls = [0.8, 0.1, 0.7];
+  await prisma.$transaction((tx) => resolveSite(tx, f, () => rolls.shift() ?? 1));
+  await page.goto("/messages");
+  await page.getByRole("button", { name: /Pirates defeated · New lead/ }).click();
+  await page.getByText("Salvage aboard").waitFor();
+  await fits(page);
+  await page.getByRole("link", { name: /Pirate hideout/ }).click();
+  await page.getByText(/Your lead · public in/).waitFor();
+  await page.getByText("7 Fighters for full loot").waitFor();
+  await fits(page);
+});
+
+it("forecasts the reinforced fleet on mobile and compares regions in the admin lab", async () => {
+  await colony("Helios", "Aster", 10, { FIGHTER: 200 });
+  await prisma.spaceObject.create({
+    data: {
+      ...outpost("base"),
+      id: "rising",
+      x: 21,
+      y: 10,
+      type: "SITE",
+      regionStage: 3,
+      siteEnds: new Date(Date.now() + 3600000),
+      reinforceAt: new Date(Date.now() + 90000),
+    },
+  });
+  const page = await player("Aster", 390);
+  await page.goto("/map?x=21&y=10&intel=rising");
+  await page.getByText("160 Fighters for full loot").waitFor();
+  await page.getByText(/Showing reinforced fleet/).waitFor();
+  await fits(page);
+  await button(page, "Plan raid").click();
+  await button(page, "Use 160 Fighters for full loot").click();
+  await page
+    .getByRole("dialog")
+    .getByText(/At arrival · Pirate station/)
+    .waitFor();
+  await page.getByRole("dialog").getByText("Est. profit").waitFor();
+  await fits(page);
+  const id = await launch(page);
+  expect(await movement(id)).toMatchObject({ encounter: "PIRATE", encounterStage: 3 });
+  await prisma.spaceObject.create({
+    data: {
+      id: "sol",
+      type: "STAR",
+      x: 15,
+      y: 7,
+      name: "Sol",
+      primaryOf: { create: { stellarClass: "YELLOW_DWARF", development: 23.45 } },
+    },
+  });
+  game.gameAdmins.push("Aster");
+  try {
+    await page.goto("/admin/balance");
+    await page.getByText(/Live universe · Regional activity/).click();
+    await page.getByText("Public targets now").waitFor();
+    await button(page, "Run comparison").first().waitFor();
+    await page.locator(".lab-run").first().getByLabel("Region").selectOption("4");
+    await page.locator(".lab-run").first().getByLabel("Local rivals").selectOption("3");
+    await button(page, "Run comparison").first().click();
+    await button(page, "Economy").click();
+    await page.getByText("Active income share").waitFor({ timeout: 15000 });
+    await fits(page);
+    await page.getByRole("link", { name: /Sol · 23.45/ }).click();
+    await page
+      .locator(".sector-marker")
+      .filter({ has: page.locator(".YELLOW_DWARF") })
+      .click();
+    await page.locator(".star-region").getByText("Prosperous").waitFor();
+    await fits(page);
+    await page.locator(".star-region a").click();
+    await page.getByRole("heading", { name: "Regional development" }).waitFor();
+  } finally {
+    game.gameAdmins.pop();
+  }
 });

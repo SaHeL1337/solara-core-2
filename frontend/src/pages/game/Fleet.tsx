@@ -1,3 +1,4 @@
+import { useSurveySlots } from "./useSurveySlots";
 import { Commander, confirmHostility } from "./Commander";
 import { Planner } from "./empire/Planner";
 import { License } from "./empire/shared";
@@ -67,6 +68,16 @@ function FleetForm({ order }: { order?: MapOrder }) {
   const [dispatchSuccess, setDispatchSuccess] = useState(false);
   const [searchParams] = useSearchParams();
 
+  const survey = targetInfo?.site?.kind === "SIGNAL";
+  const next=targetInfo?.site?.reinforcement;
+  const [,tick]=useState(0);
+  useEffect(()=>{
+    if(!next)return;
+    const timer=setInterval(()=>tick(t=>t+1),1000);
+    return ()=>clearInterval(timer);
+  },[next]);
+  const needsSurvey = survey && !user?.researchedNodes.some(t=>t.nodeId==="PROSPECTING");
+  const slots = useSurveySlots(survey && !needsSurvey ? targetInfo?.id : undefined);
   const embedded = !!order;
   useEffect(() => {
     if (embedded) return;
@@ -205,6 +216,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
         targetId: targetInfo?.id || "",
         missionType,
         expectedSiege: targetInfo?.conquest?.id ?? null,
+        expectedOutpost:pirate?arrivalSite?.name:undefined,
         ships: Object.fromEntries(dispatchShips),
       });
       void refreshUser();
@@ -219,6 +231,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
     } catch (err: any) {
       setDispatchError(err.response?.data?.error || "Dispatch failed");
     } finally {
+      if (survey) slots.reload();
       setIsDispatching(false);
     }
   };
@@ -234,7 +247,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
      missionType === "HOLD" || missionType === "SUPPORT");
   const operation = targetInfo?.type === "wormhole";
   const pirate = targetInfo?.site?.kind==="PIRATE";
-  const survey = targetInfo?.site?.kind==="SIGNAL";
+  const readyFighters = currentShips.find((s) => s.type === "FIGHTER")?.count ?? 0;
   const mining = targetInfo?.type === "asteroid";
   const choices = currentShips.filter(({ type, count }) => {
     if (count < 1) return false;
@@ -263,6 +276,11 @@ function FleetForm({ order }: { order?: MapOrder }) {
   const etaSeconds = targetInfo && minSpeed !== Infinity
     ? Math.ceil(Math.hypot(targetInfo.x - selectedPlanet.x, targetInfo.y - selectedPlanet.y) / minSpeed)
     : 0;
+  const fighterSeconds=targetInfo && availableShips.FIGHTER
+    ? Math.ceil(Math.hypot(targetInfo.x-selectedPlanet.x,targetInfo.y-selectedPlanet.y)/availableShips.FIGHTER.distancePerSecond):0;
+  const atArrival=(seconds:number)=> next && Date.now()+seconds*1000>=Date.parse(next.at) ? {...targetInfo!.site!,...next}:targetInfo?.site;
+  const arrivalSite=atArrival(etaSeconds||fighterSeconds);
+  const suggested=pirate?atArrival(fighterSeconds)?.suggestion:undefined;
   const own = user?.planets.some((p) => p.id === targetInfo?.id);
   const hostile = targetInfo?.type === "planet";
   const safe = hostile && !own && targetInfo?.protected;
@@ -304,8 +322,8 @@ function FleetForm({ order }: { order?: MapOrder }) {
     targetInfo?.type === "planet" &&
     selectedShips.COLONY_SHIP !== 1;
   const tooLate = targetInfo?.site && Date.now()+etaSeconds*1000 >= Date.parse(targetInfo.site.ends);
-  const needsSurvey = survey && !user?.researchedNodes.some(t=>t.nodeId==="PROSPECTING");
   const canSend =
+    !(survey && slots.blocked) &&
     !tooLate && !needsSurvey &&
     targetInfo &&
     validMission &&
@@ -432,21 +450,30 @@ function FleetForm({ order }: { order?: MapOrder }) {
             </button>
           )}
         </h2>
+        {survey && !needsSurvey && <p className="text-sm text-cyan-200">{slots.duplicate ? "Survey in progress · " : ""}{slots.label}</p>}
         {needsSurvey && (
           <Link to="/techtree" state={{ reviewNodeId: "PROSPECTING" }}>
             Research Prospecting first →
           </Link>
         )}
         {tooLate && <p role="alert">This site expires before arrival.</p>}
-        {pirate && targetInfo?.site && (
-          <p>
-            Outpost · {targetInfo.site.fighters} Fighters · {targetInfo.site.sentinels} Sentinels ·{" "}
-            {targetInfo.site.suggestion} Fighters suggested for full loot
-          </p>
+        {next && arrivalSite && <p className="text-amber-300 text-sm">
+          At arrival · {arrivalSite.name} · {arrivalSite.fighters} Fighters · {arrivalSite.sentinels} Sentinels
+          {!!arrivalSite.bulwarks && ` · ${arrivalSite.bulwarks} Bulwarks`}
+        </p>}
+        {suggested && arrivalSite && (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <button type="button" className="rounded border border-primary/60 px-3 py-2 text-primary disabled:opacity-60"
+              onClick={() => setSelectedShips({ FIGHTER: suggested })}
+              disabled={suggested > readyFighters}>
+              {suggested > readyFighters ? `${suggested} Fighters for full loot · ${readyFighters} idle` : `Use ${suggested} Fighters for full loot`}
+            </button>
+            <span>{arrivalSite.fluxChance}% chance of 1 Flux</span>
+          </div>
         )}
-        {pirate && targetInfo?.site && (
+        {pirate && arrivalSite && (
           <PirateForecast
-            site={targetInfo.site}
+            site={arrivalSite}
             selected={Object.fromEntries(dispatchShips)}
             config={availableShips}
             flight={etaSeconds}

@@ -64,6 +64,11 @@ type Data = Queue &
     attack?: (Ships[number] & {left:number})[];
     defense?: (Ships[number] & {left:number})[];
     loot?: Goods;
+    salvage?: Goods;
+    profit?: number;
+    replacement?: number;
+    lead?: Point & { publicAt: string; siteEnds: string; materials: number; miners: boolean; suggestion?: number };
+    wreckage?: Point & { siteEnds: string };
     minutes?: number;
     losses?: number;
     stock?: number[];
@@ -515,7 +520,29 @@ export function Report({ d, tags, createdAt }: { d: Data; tags: string[]; create
               ),
           )}
           <Amounts title="Loot" goods={d.loot} />
+          <Amounts title="Salvage aboard" goods={d.salvage} />
           <Amounts title="Discovery" goods={{ flux: d.flux }} />
+          {d.profit != null && (
+            <p>
+              Replacements · {fmt(d.replacement ?? 0)} materials ·{" "}
+              <strong className={d.profit < 0 ? "text-red-300" : "text-teal-300"}>
+                Net {d.profit > 0 ? "+" : ""}{fmt(d.profit)}
+              </strong>
+            </p>
+          )}
+          {d.wreckage && (
+            <p>Public salvage · <Place point={d.wreckage} /> · Until {time(d.wreckage.siteEnds)}</p>
+          )}
+          {d.lead && (
+            <section className="space-y-1 rounded border border-teal-500/40 bg-teal-500/5 p-3">
+              <strong className="text-teal-300">Recovered coordinates</strong>
+              <div><Place point={d.lead} /> · {fmt(d.lead.materials)} materials</div>
+              <p>{d.lead.miners ? "Send mining ships" : `${d.lead.suggestion} Fighters for full loot`}</p>
+              <p className="text-sm text-muted-foreground">
+                Public from {time(d.lead.publicAt)} · Expires {time(d.lead.siteEnds)}
+              </p>
+            </section>
+          )}
         </>
       )}
       {d.type === "QUEUE_COMPLETE" && <CompletedQueue d={d} />}

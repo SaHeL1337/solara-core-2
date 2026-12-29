@@ -1,5 +1,4 @@
-import { resolveBattle } from "../combat/engine";
-import { guards } from "../frontier/sites";
+import { fighterPlan } from "../frontier/pirates";
 import { mines, trading } from "../../config/balance";
 import { materials, equipment, total, empty } from "../mining/rules";
 import { isGood } from "../market/rules";
@@ -508,11 +507,12 @@ export const frontier: Propose = (v, out) => {
     if (v.now + seconds * 1000 >= site.ends) continue;
     let n = 1;
     if (survey) {
-      if (!v.research.researched.includes("PROSPECTING")) continue;
+      if (!v.surveyAvailable) continue;
     } else {
-      n = Math.min(available, site.sentinels ? 12 : 4);
-      const battle = resolveBattle([{ type, count: n }], guards(site), 0);
-      if (!battle.attackerWon || battle.attackerSurvivors[0] < n * 0.75) continue;
+      const forecast = site.next && site.reinforceAt && site.reinforceAt <= v.now + seconds*1000 ? site.next : site;
+      const plan = fighterPlan(forecast, available);
+      if (!plan || plan.profit <= 0 || plan.losses > plan.count * 0.25) continue;
+      n = plan.count;
     }
     out.push({
       activity: survey ? "Scan" : "Raid",

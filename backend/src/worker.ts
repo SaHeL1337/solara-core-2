@@ -10,6 +10,7 @@ import { writeFile } from "node:fs/promises";
 import { automate } from "./modules/empire/orders";
 import { initializeFieldTimers } from "./modules/mining/mining.service";
 import { maintainSites } from "./modules/frontier/sites";
+import { sampleRegions } from "./modules/frontier/development";
 import { maintainFields } from "./modules/mining/spawn";
 import { advanceRifts, spawnRifts } from "./modules/rifts/events";
 import { jobService } from "./modules/jobs/job.service";
@@ -25,6 +26,7 @@ async function startWorker() {
     console.error("Asteroid timer initialization failed", error),
   );
   let nextFieldCheck = 0;
+  let nextRegionCheck = 0;
   let nextPopulationCheck = 0;
   let nextSpawnCheck = 0;
   // Keep economic batches independent from combat and mining ticks.
@@ -100,6 +102,10 @@ async function startWorker() {
         console.error("Worker error processing conquest ticks:", error);
       }
       const now = new Date();
+      if (+now >= nextRegionCheck) {
+        nextRegionCheck = +now + 60000;
+        await sampleRegions(now).catch(error=>console.error("Region sampling failed",error));
+      }
       if (+now >= nextPopulationCheck) {
         nextPopulationCheck = +now + 15000;
         await samplePopulation(now).catch((error) =>

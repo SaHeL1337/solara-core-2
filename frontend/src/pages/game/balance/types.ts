@@ -1,6 +1,8 @@
 export type Numbers = Record<string, number>;
 export type Preset = { schema: number; base: string; name: string; values: Numbers };
 export type Scenario = {
+  stage: number;
+  rivals: number;
   preset: Preset;
   strategy: string;
   activity: string;
@@ -9,6 +11,7 @@ export type Scenario = {
 };
 export type Revision = { name: string; id: string; revision: number; createdAt: string };
 export type Library = {
+  regions: { name: string; ore: number }[];
   builtins: Preset[];
   current: Preset;
   base: string;
@@ -47,6 +50,8 @@ export type Result = {
   returns: number;
   produced: Numbers;
   mined: Numbers;
+  raided: Numbers;
+  encounters: Numbers;
   wasted: Numbers;
   spent: Numbers;
   foundFlux: number;

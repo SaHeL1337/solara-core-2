@@ -38,7 +38,7 @@ Class also affects the [Shipyard](ships.md#warships). Check the requirements on 
 
 ## Exploration
 
-**Prospecting** lets one Scanner investigate an [unknown signal](map.md#signals-and-pirates). It opens two projects for 2 Flux each. **Cargo Racks** raises Miner capacity by 10% and stacks with Compression. **Salvage** increases extraction speed by 50% at wrecks for both mining ships.
+**Prospecting** unlocks two empire-wide slots to investigate [unknown signals](map.md#signals-and-pirates) with Scanners. Each successful survey takes 15 minutes to analyze after arrival. It opens two projects for 2 Flux each. **Cargo Racks** raises Miner capacity by 10% and stacks with Compression. **Salvage** increases extraction speed by 50% at wrecks for both mining ships.
 
 ## Mining
 

@@ -4,7 +4,7 @@ export const strategies = {
   Balanced: "Alternate mine upgrades, a mixed fleet and infrastructure.",
   Economic: "Prioritize all three mines and production research with a lean fleet.",
   Miner: "Rush the yard, Miners, excavation research and Excavators.",
-  Raider: "Build Fighters and offensive ships. No raid loot is assumed.",
+  Raider: "Build a Fighter wing early and raid profitable outposts.",
   Turtle: "Prioritize planetary defense, shields and defensive ships.",
   Expansionist: "Rush Shipyard 3 and reserve resources for a Colony Ship and license.",
 };
@@ -12,6 +12,8 @@ export const visits = { Casual: 3, Active: 6, Dedicated: 16, Optimizer: 0 };
 export const classes = gameConfig.playerClasses;
 export const hours = [1, 6, 24, 72, 168, 336, 720, 2160];
 export type Scenario = {
+  stage?: number;
+  rivals?: number;
   preset: Snapshot;
   strategy: keyof typeof strategies;
   activity: keyof typeof visits;
@@ -34,12 +36,16 @@ export function parse(input: Experiment): Experiment {
   const runs = input.runs.map((r) => {
     if (
       !r ||
+      ![0, 1, 2, 3, 4].includes(r.stage ?? 0) ||
+      ![0, 1, 2, 3].includes(r.rivals ?? 0) ||
       !classes.includes(r.playerClass) ||
       !Object.keys(strategies).includes(r.strategy) ||
       !Object.keys(visits).includes(r.activity)
     )
       throw new Error("Unknown play style.");
     return {
+      stage: r.stage ?? 0,
+      rivals: r.rivals ?? 0,
       strategy: r.strategy,
       activity: r.activity,
       playerClass: r.playerClass,
@@ -80,6 +86,7 @@ export function plan(strategy: Scenario["strategy"]) {
   const production = ["PRODUCTION_2", "HARVESTER_PROD"];
   const tech = [
     "PRODUCTION_1",
+    "PROSPECTING",
     ...(miner ? mining : production),
     ...(attack ? ["COMMANDER_ATTACK_1"] : turtle ? ["BASTION_SHIELD_1"] : []),
     ...(miner ? production : mining),
@@ -87,7 +94,11 @@ export function plan(strategy: Scenario["strategy"]) {
   function fleet(stage: number): [string, number][] {
     const orders: [string, number][] = [];
     if (stage >= (rush ? 2 : economy ? 14 : 8)) orders.push(["COLONY_SHIP", 1]);
-    if (attack) orders.push(["FIGHTER", 4 * stage], ["BATTLESHIP", Math.floor(stage / 3)]);
+    if (attack)
+      orders.push(
+        ["FIGHTER", Math.max(4 * stage, Math.floor((stage * stage) / 2))],
+        ["BATTLESHIP", Math.floor(stage / 3)],
+      );
     if (turtle) orders.push(["SENTINEL", 3 * stage], ["BULWARK", Math.floor(stage / 3)]);
     if (miner) orders.push(["EXCAVATOR", Math.floor(stage / 2)]);
     orders.push(

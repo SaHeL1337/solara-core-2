@@ -24,6 +24,8 @@ export class FleetController {
         ships,
         req.body.scanMode,
         req.body.expectedSiege,
+        undefined,
+        req.body.expectedOutpost,
       );
 
       res.status(201).json({

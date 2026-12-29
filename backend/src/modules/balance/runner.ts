@@ -16,7 +16,7 @@ export async function execute(input: Experiment) {
       const timeout = setTimeout(() => {
         reject(new Error("Time limit reached. Try a shorter run."));
         void worker.terminate();
-      }, 10000);
+      }, input.styles && input.hours > 720 ? 30000 : 10000);
       worker.once("error", reject);
       worker.once("message", resolve);
       worker.once("exit", () => {

@@ -1,12 +1,16 @@
+import { followUp, reinforced, spawn, surveyFind } from "./encounters";
+import { regions, stageOf } from "./regions";
 import type { FleetMovement, FleetShip, SpaceObject } from "../../generated/prisma";
 import type { CommandTx } from "../../lib/command";
 import { prisma } from "../../lib/prisma";
+import { checkSurvey } from "./surveys";
 import { creditDiscovery } from "./finds";
 import { eligibleOwner } from "../bots/universe";
 import { lockGalaxy } from "../map/sector.service";
-import { empty, materials, minute, total, take, type Ore } from "../mining/rules";
+import { empty, materials, minute, total, type Ore } from "../mining/rules";
 import { resolveBattle, type Unit } from "../combat/engine";
 import { release } from "../conquest/siege";
+import { debris, fighterPlan, guards, outpost, profile, raidReturn, wreckMinimum } from "./pirates";
 import { spec } from "../rifts/rules";
 
 type Point = { x: number; y: number };
@@ -19,50 +23,64 @@ function nearby(center: Point, used: Point[], inner: number, outer: number) {
     if (used.every((p) => Math.max(Math.abs(x - p.x), Math.abs(y - p.y)) >= 4)) return { x, y };
   }
 }
-function pirates(large: boolean) {
+function preview(o: ReturnType<typeof outpost>) {
+  const plan = fighterPlan(o);
   return {
-    name: large ? "Pirate stronghold" : "Pirate camp",
-    siteKind: "PIRATE",
-    fighters: large ? 3 : 1,
-    sentinels: large ? 2 : 0,
-    titanium: large ? 680 : 240,
-    silicate: large ? 410 : 130,
-    isotope: large ? 220 : 70,
+    name: o.name,
+    fighters: o.fighters,
+    sentinels: o.sentinels,
+    bulwarks: o.bulwarks,
+    suggestion: plan?.count,
+    plan,
+    fluxChance: profile(o.name).chance,
+    loot: { titanium: o.titanium, silicate: o.silicate, isotope: o.isotope },
   };
-}
-export function guards(site: { fighters: number; sentinels: number }) {
-  return [
-    { type: "FIGHTER", count: site.fighters },
-    { type: "SENTINEL", count: site.sentinels },
-  ].filter((s) => s.count);
 }
 export function siteDetails(o: SpaceObject) {
   if (!o.siteKind) return;
-  const defenders = guards(o);
-  const suggestion =
-    o.siteKind === "PIRATE"
-      ? Array.from({ length: 20 }, (_, i) => i + 1).find((n) => {
-          const battle = resolveBattle([{ type: "FIGHTER", count: n }], defenders, 0);
-          return battle.attackerWon && battle.cargo >= total(o);
-        })
-      : undefined;
+  const next = reinforced(o);
   return {
     kind: o.siteKind,
     ends: o.siteEnds,
+    region: regions[o.regionStage].name,
+    publicAt: o.publicAt && +o.publicAt > Date.now() ? o.publicAt : undefined,
     fighters: o.fighters,
     sentinels: o.sentinels,
-    suggestion,
-    ...(o.siteKind === "PIRATE"
-      ? { loot: { titanium: o.titanium, silicate: o.silicate, isotope: o.isotope } }
-      : {}),
+    bulwarks: o.bulwarks,
+    ...(o.siteKind === "PIRATE" ? preview({ ...o, siteKind: o.siteKind }) : {}),
+    reinforcement: next ? { at: o.reinforceAt, ...preview(next) } : undefined,
   };
 }
 
-// Shared slots stay occupied after a claim until the next rotation. No polling
-// advantage and no instant replacement to farm from the same coordinates.
+// Use the scheduled arrival, not processing time. A delayed worker must
+// settle a pre-upgrade battle before changing its garrison.
+async function advanceOutposts(tx: CommandTx, now: Date) {
+  const due = await tx.spaceObject.findMany({
+    where: { siteKind: "PIRATE", reinforceAt: { lte: now }, siteEnds: { gt: now } },
+    include: {
+      incomingFleets: {
+        where: { status: { in: ["EN_ROUTE", "OPERATING"] } },
+        select: { arrivalTime: true },
+      },
+    },
+  });
+  for (const site of due) {
+    if (site.incomingFleets.some((f) => f.arrivalTime < site.reinforceAt!)) continue;
+    const next = reinforced(site);
+    if (next)
+      await tx.spaceObject.updateMany({
+        where: { id: site.id, reinforceAt: site.reinforceAt, siteKind: "PIRATE" },
+        data: { ...next, reinforceAt: null },
+      });
+  }
+}
+
+// One local patrol per distinct owner (up to three) plus a regional target.
+// Only the first patrol is guaranteed to remain a scout or camp.
 export async function maintainSites(now = new Date()) {
   await prisma.$transaction(
     async (tx) => {
+      await advanceOutposts(tx, now);
       await lockGalaxy(tx);
       await tx.spaceObject.deleteMany({
         where: {
@@ -75,7 +93,16 @@ export async function maintainSites(now = new Date()) {
         where: {
           members: { some: { planet: { ownerId: { not: "SYSTEM" }, owner: eligibleOwner() } } },
         },
-        select: { id: true, star: { select: { x: true, y: true } } },
+        select: {
+          id: true,
+          development: true,
+          star: { select: { x: true, y: true } },
+          members: {
+            where: { planet: { ownerId: { not: "SYSTEM" }, owner: eligibleOwner() } },
+            orderBy: { id: "asc" },
+            select: { x: true, y: true, planet: { select: { ownerId: true } } },
+          },
+        },
       });
       if (!systems.length) return;
       const slots = new Set(
@@ -87,25 +114,52 @@ export async function maintainSites(now = new Date()) {
         ).map((o) => o.siteSlot),
       );
       const missing = systems
-        .flatMap((s) =>
-          ["PIRATE", "SIGNAL"].map((kind) => ({ star: s.star, kind, siteSlot: s.id + "/" + kind })),
-        )
+        .flatMap(({ id, star, members, development }) => {
+          const regionStage = stageOf(development);
+          const homes = [...new Map(members.map((m) => [m.planet!.ownerId, m])).values()];
+          return [
+            { regionStage, center: star, kind: "signal", siteSlot: id + "/SIGNAL" },
+            ...homes
+              .slice(0, 3)
+              .map((center, i) => ({
+                regionStage,
+                center,
+                kind: "local",
+                siteSlot: id + "/LOCAL/" + i,
+              })),
+            { regionStage, center: star, kind: "regional", siteSlot: id + "/PIRATE" },
+          ];
+        })
         .filter((s) => !slots.has(s.siteSlot));
       if (!missing.length) return;
       const used = await tx.spaceObject.findMany({ select: { x: true, y: true } });
       const batch = [];
-      for (const { star, kind, siteSlot } of missing) {
-        const point = nearby(star, used, 5, 14);
+      for (const { center, kind, siteSlot, regionStage } of missing) {
+        const local = kind === "local";
+        const point =
+          nearby(center, used, local ? 7 : 5, local ? 15 : 14) ?? nearby(center, used, 14, 22);
         if (!point) continue;
         used.push(point);
+        const raid =
+          kind === "signal"
+            ? null
+            : spawn(
+                regionStage,
+                siteSlot.endsWith("/LOCAL/0") ? "starter" : local ? "local" : "regional",
+                Math.random,
+              );
         batch.push({
           ...point,
           siteSlot,
+          regionStage,
           type: "SITE" as const,
-          siteEnds: new Date(+now + (35 + Math.random() * 25) * minute),
-          ...(kind === "PIRATE"
-            ? pirates(Math.random() < 0.3)
-            : { name: "Unknown signal", siteKind: kind, ...empty() }),
+          siteEnds: new Date(
+            +now + (raid ? raid.seconds * 1000 : (35 + Math.random() * 25) * minute),
+          ),
+          reinforceAt: raid?.rise ? new Date(+now + raid.rise.seconds * 1000) : null,
+          ...(raid
+            ? outpost(raid.tier)
+            : { name: "Unknown signal", siteKind: "SIGNAL", ...empty() }),
         });
       }
       if (batch.length) await tx.spaceObject.createMany({ data: batch });
@@ -133,6 +187,26 @@ function salvage(stock: Ore, name: string, kind: string, now: Date) {
     },
   };
 }
+async function openPoint(tx: CommandTx, center: Point, inner: number, outer: number) {
+  await lockGalaxy(tx);
+  const axis = (v: number) => ({ gte: v - outer - 4, lte: v + outer + 4 });
+  const used = await tx.spaceObject.findMany({
+    where: { x: axis(center.x), y: axis(center.y) },
+    select: { x: true, y: true },
+  });
+  return nearby(center, used, inner, outer);
+}
+
+async function placeWreck(tx: CommandTx, center: Point, stock: Ore, now: Date) {
+  if (total(stock) < wreckMinimum) return;
+  const point = await openPoint(tx, center, 5, 12);
+  if (!point) return;
+  return tx.spaceObject.create({
+    data: { ...point, ...salvage(stock, "Shipwreck", "WRECK", now) },
+    select: { id: true, name: true, x: true, y: true, siteEnds: true },
+  });
+}
+
 export async function wreck(
   tx: CommandTx,
   center: Point,
@@ -140,29 +214,56 @@ export async function wreck(
   defenders: Unit[],
   battle: ReturnType<typeof resolveBattle>,
 ) {
-  const value = empty();
-  function losses(rows: Unit[], remaining: number[]) {
-    rows.forEach(({ type, count }, i) => {
-      const hull = spec(type);
-      if (!hull || type === "COLONY_SHIP") return;
-      for (const k of materials) value[k] += (count - remaining[i]) * hull.cost[k];
-    });
-  }
-  losses(attackers, battle.attackerSurvivors);
-  losses(defenders, battle.defenderSurvivors);
-  if (total(value) < 400) return;
-  const stock = take(value, Math.min(30000, Math.floor(total(value) * 0.2)));
-  await lockGalaxy(tx);
-  const axis = (v: number) => ({ gte: v - 16, lte: v + 16 });
-  const used = await tx.spaceObject.findMany({
-    where: { x: axis(center.x), y: axis(center.y) },
-    select: { x: true, y: true },
+  return placeWreck(tx, center, debris(attackers, defenders, battle).stock, new Date());
+}
+
+// Leads are real shared objects. Keep the row even after a raid or depletion
+// so parallel victories cannot bypass the 45-minute empire-wide limit.
+async function discover(tx: CommandTx, f: Flight, now: Date, random: () => number) {
+  if (!f.originId) return;
+  const origin = await tx.spaceObject.findUnique({
+    where: { id: f.originId },
+    select: { x: true, y: true, system: { select: { development: true } } },
   });
-  const point = nearby(center, used, 5, 12);
-  if (point)
-    await tx.spaceObject.create({
-      data: { ...point, ...salvage(stock, "Shipwreck", "WRECK", new Date()) },
-    });
+  if (!origin) return;
+  const point = await openPoint(tx, origin, 7, 14);
+  if (
+    !point ||
+    (await tx.spaceObject.findUnique({ where: { leadOwnerId: f.userId }, select: { id: true } }))
+  )
+    return;
+  const regionStage = stageOf(origin.system?.development ?? 0);
+  const find = followUp(regionStage, random());
+  const data =
+    find.kind === "CACHE"
+      ? salvage(find.stock, "Stolen shipment", "CACHE", now)
+      : {
+          type: "SITE" as const,
+          ...outpost(find.tier),
+          siteEnds: new Date(+now + 45 * minute),
+        };
+  // Give the same wing a chance to launch again after a local raid.
+  const returnAllowance =
+    data.type === "SITE" ? Math.min(15 * minute, Math.max(0, +f.arrivalTime - +f.startTime)) : 0;
+  const site = await tx.spaceObject.create({
+    data: {
+      ...point,
+      ...data,
+      leadOwnerId: f.userId,
+      regionStage,
+      publicAt: new Date(+now + returnAllowance + 8 * minute),
+    },
+  });
+  return {
+    ...point,
+    id: site.id,
+    name: site.name,
+    publicAt: site.publicAt,
+    siteEnds: site.siteEnds,
+    materials: total(site),
+    miners: site.type === "ASTEROID",
+    suggestion: siteDetails(site)?.suggestion,
+  };
 }
 
 export async function validateSite(
@@ -193,6 +294,7 @@ export async function validateSite(
     }))
   )
     throw Error("Research Prospecting first.");
+  await checkSurvey(tx, id, o.id);
 }
 
 type Flight = FleetMovement & { ships: FleetShip[] };
@@ -217,48 +319,77 @@ export async function resolveSite(tx: CommandTx, f: Flight, random = Math.random
     !site?.siteEnds ||
     +site.siteEnds <= +f.arrivalTime ||
     site.siteKind !== (f.missionType === "ATTACK" ? "PIRATE" : "SIGNAL")
-  )
+  ) {
+    if (f.missionType === "EXPLORE") {
+      const active = site?.siteEnds && +site.siteEnds > Date.now() && site.siteKind !== "SPENT";
+      const lead =
+        active && site.siteKind === "PIRATE"
+          ? "Your Scanner located a pirate camp. Follow the coordinates to plan a raid."
+          : active && site.type === "ASTEROID" && total(site)
+            ? "Your Scanner located a shared find. Follow the coordinates to send miners."
+            : "The signal is gone. Your Scanner is returning home.";
+      return report("Survey missed · slot released", lead + " No survey cooldown.");
+    }
     return report(
       "Site no longer active",
       "Someone got there first or the site expired. Your ships are returning.",
     );
+  }
+  if (site.reinforceAt && site.reinforceAt <= f.arrivalTime) {
+    const next = reinforced(site);
+    if (next)
+      Object.assign(
+        site,
+        await tx.spaceObject.update({
+          where: { id: site.id },
+          data: { ...next, reinforceAt: null },
+        }),
+      );
+  }
   const where = { id: site.id },
     now = new Date();
   const spend = () =>
     tx.spaceObject.update({
       where,
-      data: { siteKind: "SPENT", ...empty(), fighters: 0, sentinels: 0 },
+      data: {
+        siteKind: "SPENT",
+        bulwarks: 0,
+        reinforceAt: null,
+        ...empty(),
+        fighters: 0,
+        sentinels: 0,
+        ...(site.siteKind === "PIRATE" && !site.leadOwnerId && !site.siteSlot?.endsWith("/SIGNAL")
+          ? { siteEnds: new Date(+now + profile(site.name).respawn * minute) }
+          : {}),
+      },
     });
   const reward = (flux: number) => creditDiscovery(tx, f.userId, flux);
   if (site.siteKind === "SIGNAL") {
-    const roll = random();
-    if (roll < 0.2) {
+    const find = surveyFind(site.regionStage, random);
+    const flux = find.kind === "flux" ? find.flux : 0;
+    await tx.fleetMovement.update({
+      where: { id: f.id },
+      data: { operateAt: f.arrivalTime, encounterFlux: flux },
+    });
+    if (find.kind === "flux") {
       await spend();
-      await reward(1);
+      await reward(flux);
       return report(
-        "Ancient data · +1 Flux",
+        "Ancient data · +" + flux + " Flux",
         "Your Scanner decoded an abandoned research archive. The data has been added to your account.",
-        { flux: 1 },
+        { flux },
       );
     }
     const data =
-      roll < 0.4
-        ? { ...pirates(false), siteEnds: new Date(+now + 45 * minute) }
-        : roll < 0.6
-          ? salvage(
-              { titanium: 440, silicate: 290, isotope: 210 },
-              "Derelict freighter",
-              "WRECK",
-              now,
-            )
-          : roll < 0.8
-            ? salvage({ titanium: 180, silicate: 270, isotope: 360 }, "Lost cargo", "CACHE", now)
-            : salvage({ titanium: 1150, silicate: 810, isotope: 440 }, "Rich deposit", "VEIN", now);
+      find.kind === "raid"
+        ? { ...outpost(find.tier), siteEnds: new Date(+now + 45 * minute) }
+        : salvage(find.stock, find.name, find.kind, now);
     await tx.spaceObject.update({ where, data });
     return report(
       "Discovered · " + data.name,
-      (roll < 0.4 ? "Send warships to raid this camp." : "Send miners to collect the resources.") +
-        " The coordinates are public for 45 minutes.",
+      (find.kind === "raid"
+        ? "Send warships to raid this outpost."
+        : "Send miners to collect the resources.") + " The coordinates are public for 45 minutes.",
       { expiresAt: data.siteEnds },
     );
   }
@@ -270,43 +401,58 @@ export async function resolveSite(tx: CommandTx, f: Flight, random = Math.random
     await release(tx, f.originId, s.type, s.count - count);
     await tx.fleetShip.update({ where: { id: s.id }, data: { count } });
   }
-  await wreck(tx, site, f.ships, defenders, result);
-  const loot = result.attackerWon
-    ? take(
-        { titanium: site.titanium, silicate: site.silicate, isotope: site.isotope },
-        result.cargo,
-      )
-    : empty();
-  const flux = result.attackerWon && random() < 0.2 ? 1 : 0;
+  const {
+    loot,
+    cargo,
+    salvage: scrap,
+    field,
+    replacement,
+    profit,
+  } = raidReturn(site, f.ships, defenders, result);
+  const wreckage = field ? await placeWreck(tx, site, field, now) : undefined;
+  const flux = result.attackerWon && random() < profile(site.name).chance / 100 ? 1 : 0;
+  const lead =
+    result.attackerWon && !site.leadOwnerId && random() < 0.4
+      ? await discover(tx, f, now, random)
+      : undefined;
   if (result.attackerWon || result.draw) await spend();
   else
     await tx.spaceObject.update({
       where,
       data: {
         fighters: result.defenderRemaining.FIGHTER ?? 0,
+        bulwarks: result.defenderRemaining.BULWARK ?? 0,
+        reinforceAt: null,
         sentinels: result.defenderRemaining.SENTINEL ?? 0,
       },
     });
+  if (result.attackerWon)
+    await tx.fleetMovement.update({ where: { id: f.id }, data: { encounterFlux: flux } });
   if (flux) await reward(flux);
-  if (total(loot))
+  if (total(cargo))
     await tx.fleetResource.createMany({
       data: materials
-        .filter((k) => loot[k])
-        .map((k) => ({ fleetMovementId: f.id, type: k.toUpperCase(), amount: loot[k] })),
+        .filter((k) => cargo[k])
+        .map((k) => ({ fleetMovementId: f.id, type: k.toUpperCase(), amount: cargo[k] })),
     });
   const survivors = (units: Unit[], after: number[]) =>
     units.map(({ type, count }, i) => ({ type, count, left: after[i] }));
   return report(
     result.attackerWon
-      ? "Pirates defeated" + (flux ? " · +1 Flux" : "")
+      ? "Pirates defeated" + (lead ? " · New lead" : "") + (flux ? " · +1 Flux" : "")
       : result.draw
         ? "Pirate battle · draw"
         : "Pirate raid lost",
     result.attackerWon
-      ? "Surviving ships loaded " + total(loot) + " materials for the journey home."
+      ? "Surviving ships loaded " + total(cargo) + " materials for the journey home."
       : "No cargo recovered.",
     {
       loot,
+      salvage: scrap,
+      replacement,
+      profit,
+      wreckage,
+      lead,
       flux,
       attack: survivors(f.ships, result.attackerSurvivors),
       defense: survivors(defenders, result.defenderSurvivors),

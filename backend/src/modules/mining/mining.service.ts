@@ -1,5 +1,6 @@
 import { Prisma, Asteroid } from "../../generated/prisma";
 import { prisma } from "../../lib/prisma";
+import { visibleTo } from "../frontier/visibility";
 import {
   analyze,
   delay,
@@ -202,7 +203,7 @@ export async function settle(
           depletedAt: depleted,
           // A surveyed cache keeps its signal slot until the discovery window
           // ends. Battle wrecks have no slot and retire as soon as fleets leave.
-          respawnAt: o.siteSlot
+          respawnAt: o.siteSlot || o.leadOwnerId
             ? field.expiresAt
             : o.siteKind || rotate
               ? depleted
@@ -404,7 +405,7 @@ export async function deliver(
 // Share only ships physically present. Incoming fleets influence the forecast anonymously.
 export async function miningOverview(id: string, viewer: string) {
   const site = await prisma.spaceObject.findUnique({
-    where: { id, type: "ASTEROID" },
+    where: { id, type: "ASTEROID", ...visibleTo(viewer) },
     select: {
       name: true,
       x: true,

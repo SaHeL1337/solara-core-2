@@ -188,7 +188,11 @@ export function MiningPanel({
         </button>
       </header>
       <div className="selection-body mine-sheet space-y-3">
-        {object.site && <p>Shared recovery · No debris reserve{salvage?" · +50% salvage speed":""}</p>}
+        {object.site && <p>
+          {object.site.publicAt && Date.parse(object.site.publicAt) > Date.now()
+            ? "Your lead · public in " + duration((Date.parse(object.site.publicAt) - Date.now()) / 1000)
+            : "Shared recovery"} · No debris reserve{salvage?" · +50% salvage speed":""}
+        </p>}
         {error && <p role="alert">Field unavailable. Retrying…</p>}
         {f && (
           <>

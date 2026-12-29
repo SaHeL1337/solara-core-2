@@ -14,6 +14,7 @@ import {
   download,
 } from "./types";
 import Report, { Styles } from "./Report";
+import RegionalActivity from "./RegionalActivity";
 import "./lab.css";
 
 type Style = { activity: string; strategy: string; milestones: Numbers; last: Numbers };
@@ -76,14 +77,16 @@ function editorField(field: Library["fields"][number]) {
     max: seconds(field.min),
     value: seconds(field.value),
     display: seconds,
-    store: (n: number) => n > 0 ? 12 / n : NaN,
+    store: (n: number) => (n > 0 ? 12 / n : NaN),
   };
 }
 
 function Lab({ catalog: c }: { catalog: Library }) {
   const initial: Scenario = {
-    preset: c.builtins[1],
-    source: "1",
+    stage: 0,
+    rivals: 1,
+    preset: c.current,
+    source: "live",
     strategy: "Balanced",
     activity: "Active",
     playerClass: "Harvester",
@@ -100,7 +103,9 @@ function Lab({ catalog: c }: { catalog: Library }) {
   const [styles, setStyles] = useState<{ data: Style[]; key: string }>();
   const [report, setReport] = useState<{ data: Result[]; key: string }>();
   const input = {
-    runs: runs.map(({ preset, strategy, activity, playerClass }) => ({
+    runs: runs.map(({ preset, strategy, activity, playerClass, stage, rivals }) => ({
+      stage,
+      rivals,
       preset,
       strategy,
       activity,
@@ -193,8 +198,9 @@ function Lab({ catalog: c }: { catalog: Library }) {
   }
   return (
     <>
+      <RegionalActivity />
       <fieldset disabled={busy} className="well lab-setup">
-        {runs.map(({ strategy, preset, activity, source, playerClass }, i) => (
+        {runs.map(({ strategy, preset, activity, source, playerClass, stage, rivals }, i) => (
           <div className="lab-run" key={i}>
             <b className={"lab-mark mark" + i}>{letter(i)}</b>
             <label>
@@ -248,6 +254,29 @@ function Lab({ catalog: c }: { catalog: Library }) {
               >
                 {c.classes.map((x) => (
                   <option key={x}>{x}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Region
+              <select value={stage} onChange={(e) => change(i, { stage: Number(e.target.value) })}>
+                {c.regions.map((r, j) => (
+                  <option key={r.name} value={j}>
+                    {r.name} · ×{r.ore}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Local rivals
+              <select
+                value={rivals}
+                onChange={(e) => change(i, { rivals: Number(e.target.value) })}
+              >
+                {[0, 1, 2, 3].map((n) => (
+                  <option key={n} value={n}>
+                    {n || "None"}
+                  </option>
                 ))}
               </select>
             </label>
@@ -444,15 +473,15 @@ function Lab({ catalog: c }: { catalog: Library }) {
           unlocks apply, but templates never place automatic orders.
         </p>
         <p>
-          One fleet revisits the closest available field in its home system or six neighboring
-          systems. Only depleted fields go on cooldown. The seed fixes distances, field supply
-          and discovery sequences. Belts, idle rotation and rival miners are excluded. Income accrues
-          continuously in whole units, without server tick delays.
+          Each run holds regional development fixed. One mining fleet, one Fighter wing and one
+          Scanner can fly in parallel. Successful surveys and raids can reveal follow-up targets.
+          Local rivals add sites and a seeded chance of sharing ore or losing a race. They do not
+          simulate full accounts. Belts, post-battle wreck collection and idle asteroid rotation are
+          excluded.
         </p>
         <p>
-          Expansion ready means a Colony Ship and enough Flux for the next license. No launch,
-          combat, freight, other players or additional planets are simulated. Scores use each
-          preset’s own prices.
+          Expansion ready means a Colony Ship and enough Flux for the next license. PvP, freight and
+          additional colonies are excluded. Scores use each preset’s own prices.
         </p>
       </details>
     </>
