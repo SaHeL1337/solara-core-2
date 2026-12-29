@@ -20,9 +20,9 @@ Freight and signals can be developed independently. Start with one delivery cont
 
 ## Rival commanders
 
-[10 · Autonomous commanders](10-bots.md) describes how to populate a playtest universe with independent rivals who start from registration, play in sessions and can lose everything. It covers fair access to information and actions, economic and military choices, the existing NPCs, rollout decisions and acceptance tests. This is a proposal. Today's seeded empires and starter market offers are separate systems.
+[10 · Autonomous commanders](10-bots.md) proposes [rivals players can outgrow](10-bots.md#rivals-players-can-outgrow). The first benchmark is a profitable race for shared asteroids. Bots start from registration, play in sessions and can lose everything. [Admin controls](10-bots.md#admin-controls) let us inspect choices and test changes. Today's seeded empires and starter market offers are separate systems.
 
-For each new gameplay story, describe [how bots can use it](10-bots.md#when-the-game-changes), what happens if it goes away during a decision, and what the [decision journal](10-bots.md#decision-journal) should show. Reuse an existing activity module when the new content has familiar effects.
+For each new gameplay story, describe [how bots can use it](10-bots.md#when-the-game-changes), what happens if it goes away during a decision, and what the [decision journal](10-bots.md#decision-journal) should show. Reuse an existing activity module when the new content has familiar effects. Test whether a player can [repeatedly trigger an expensive response](10-bots.md#recognisable-habits-without-guaranteed-reactions) with a cheap action.
 
 ## Colony experiments
 

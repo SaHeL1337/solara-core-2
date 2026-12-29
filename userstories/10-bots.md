@@ -1,17 +1,40 @@
 # 10 · Autonomous commanders
 
-**Design proposal for playtesting.** Nothing in this story enables bots, changes ownership or grants permission to reset a universe. The numbers for behaviour, population and protection are starting hypotheses. The active game rules remain authoritative.
+**Design complete for the first playtest. Ready for implementation.** This story covers rule-based bots in an isolated universe. Behaviour settings, population size and protection duration are playtest defaults. The active game rules remain authoritative.
 
-**As a commander playing in a quiet universe, I want neighbours with their own ambitions, habits and limitations, so that checking the map tomorrow tells me something happened while I was away.** I want to recognise the miner who usually beats me to a belt, sell them isotope, discover they left home exposed, and decide whether the loot is worth losing a good customer.
+**As a commander playing in a quiet universe, I want neighbours I can learn from, compete with and eventually outgrow.** I want to recognise the miner who usually beats me to a belt, sell them isotope, discover they left home exposed, and decide whether the loot is worth losing a good customer. By the time more people join, I should have real experience scouting, fighting and taking planets.
 
 **As a developer, I want to explain any order from what that commander could see and afford at the time.** I should be able to add a new activity without writing another economy, combat engine or simulated game clock. All decisions use ordinary code, configurable preferences and seeded randomness. No LLM, external model, chat service or training pipeline.
 
-**Read by topic** · [Playtest decisions](#playtest-decisions) · [Fairness](#the-fairness-contract) · [Existing NPCs](#before-the-first-bot-joins) · [Sessions](#who-plays-and-when) · [Decisions](#how-a-commander-decides) · [Information](#what-the-controller-can-see) · [Gameplay](#playable-behaviour-by-system) · [Implementation](#implementation-boundaries) · [Feature changes](#when-the-game-changes) · [Decision journal](#decision-journal) · [Rollout](#rollout-and-acceptance) · [Open questions](#open-questions)
+**Read by topic** · [Player progression](#rivals-players-can-outgrow) · [Playtest decisions](#playtest-decisions) · [Fairness](#the-fairness-contract) · [Existing NPCs](#before-the-first-bot-joins) · [Sessions](#who-plays-and-when) · [Decisions](#how-a-commander-decides) · [Information](#what-the-controller-can-see) · [Gameplay](#playable-behaviour-by-system) · [Exploits](#recognisable-habits-without-guaranteed-reactions) · [Implementation](#implementation-boundaries) · [Feature changes](#when-the-game-changes) · [Decision journal](#decision-journal) · [Admin controls](#admin-controls) · [Rollout](#rollout-and-acceptance) · [Open questions](#open-questions)
+
+## Rivals players can outgrow
+
+The first job of a bot is to make a local decision interesting. A contested asteroid on day one matters more than a formidable empire on the other side of the galaxy. Most bots should become approachable practice targets as a regular player learns to plan ahead. A few should remain memorable opponents. Players who neglect defense can still lose everything.
+
+| Player experience | How to produce it |
+| --- | --- |
+| First visits | Several neighbours prioritise cheap Miners and look beyond their own system when local fields are poor. They sometimes reach a good deposit first, sometimes share it and sometimes miss it entirely. |
+| First raids | Casual colonies leave real openings through idle time, uneven investment and imperfect scouting. Good reconnaissance helps players choose a worthwhile target and learn what losses cost. |
+| First conquests | Most commanders prefer improving what they own. Some settle nearby worlds. A minority actively pursue defended territory. The player can take a developed colony and its building points. |
+| Established empires | Adding planets stretches a bot's attention. It may neglect remote worlds, spend surplus on local security or postpone a new campaign. A player who uses templates, supply routes and coordinated attacks well should pull ahead. |
+
+Use the same economic rules throughout. Tune visit frequency, willingness to travel, quality of planning, appetite for expansion and time spent organising an empire. Give most bots a growing preference for consolidation as unfinished work accumulates. Keep expansion possible when they catch up. No fixed planet cap, artificial production decay, deliberate surrender or response to the human's score. Do not remove successful bots to manufacture a rank gain.
+
+### First benchmark for the asteroid game
+
+Run the same starting neighbourhood with and without active neighbours in separate test runs. Keep the roster, field rules, initial map and balance preset the same. In the control run, leave the other commanders idle so their presence still counts for spawning. Compare equivalent periods across several seeds and morning, evening and quiet hours.
+
+- Count a contested trip when another commander actually extracts from the **same occurrence** while the player's fleet is travelling there or mining. Count each trip once. Separate shared extraction, depletion before arrival, debris-only recovery and empty returns. Record the haul delivered, overflow and time committed.
+- As a first tuning hypothesis, aim for **one in four to one in two** ordinary mining trips to encounter competition during overlapping visits. Watch quiet hours separately. A healthy mix includes uncontested hauls and profitable shared trips. If the race mostly ends in empty returns, more competition is making mining worse.
+- If fields rarely overlap, inspect how many are reachable from two homes, how often bots have idle Miners and whether their forecasts reject every occupied field. Try more miner-oriented neighbours or a wider search before raising activity hours. Never spawn a rival, expose a hidden flight or wake a bot because the player clicked Mine.
+- Review the regular player's [All points](../frontend/src/wiki/articles/statistics.md#highscores), planets and ability to win an ordinary raid after days 1, 7, 14 and 30. A useful first hypothesis is that by day 14 a regularly active player can pass the median surviving bot of similar age. Record eliminated empires separately. Use these comparisons to tune the next trial. They never feed the live planner.
 
 ## Playtest decisions
 
 | Agreed direction | Implementation for the first trial |
 | --- | --- |
+| Rule-based decisions only | Score legal options with explicit rules, personality weights and seeded randomness. Past outcomes update bounded memories using fixed rules. Exclude machine learning, model training and inference from this scope. |
 | Fresh playtest universe with normal registration | Use a separate, empty game database, isolated workers and the same active preset as the human tester. Register humans and bots through the shared game setup. Leave the existing universe intact. Run neither legacy population seeding nor starter market supply here. |
 | Nearby homes 24–48 ly apart from the first test | Use one shared placement policy for everyone. Start neighbours in different systems. Preserve normal registration, starter inventory and travel times. |
 | Short grace period against bot aggression, followed by full conquest | Apply restraint to bot decisions against every fresh commander, human or bot. Once eligible, even the last planet can fall. No permanent safety net. |
@@ -26,7 +49,7 @@ The restraint can only veto an order. It never gives a bot more information for 
 
 **Launching a raid against another commander ends the attacker's remaining grace against all bots immediately.** Commit the forfeiture with the first accepted launch, including a multi-origin raid. A failed validation, preview or duplicate request cannot consume it. A defeat, stale target on arrival or return flight cannot restore it. Warn the player before confirming. Other bots receive no alert or target list. Each must discover the aggressor normally.
 
-For the first test, consider applying the same forfeiture to starting or reinforcing an offensive siege against another commander. Keep grace for fighting SYSTEM defenders, neutral colonisation, defensive relief, wormholes and scanning. The first test should log probe harassment so we can decide whether aggressive spying needs a consequence too.
+For the first test, default to the same forfeiture for starting or reinforcing an offensive siege against another commander. Keep grace for fighting SYSTEM defenders, neutral colonisation, defensive relief, wormholes and scanning. Log probe harassment so we can decide whether aggressive spying needs a consequence too.
 
 ## What success feels like
 
@@ -183,6 +206,29 @@ On a transfer, cancel stale intentions for that planet. The [existing resolution
 
 A future wave of newcomers would be a separate population decision. Each would have a new identity, normal starting grant and no inherited memory, territory, research, revenge target or market relationships. Do not automatically refill losses, create replacement accounts near a winner or silently delete successful empires when humans arrive.
 
+## Recognisable habits without guaranteed reactions
+
+**Learning a rival's routine should pay off.** A player who notices an industrial colony routinely fills storage before breakfast has found a good raid target. Sending one cheap probe every morning should never reliably make the same commander empty its defenses. The design test is whether a small repeatable input can extract disproportionate value or immobilise a bot indefinitely.
+
+### How a bot changes its mind
+
+1. **Treat a signal as evidence.** A warning, competing fleet or new offer can change an estimate during a visit. It never directly orders a recall, purchase, counterattack or reinforcement. Include continuing the present plan as an option.
+2. **Limit the cost of reacting.** Consider the credible loss avoided, the opportunity given up and the ships, cargo, Flux and attention already committed. Keep reserves for independent goals. Cap speculative commitments across all planets and counterparties so splitting an order or rotating accounts cannot multiply one bot's budget. Do not cap genuine defense against an immediate, visible threat this way.
+3. **Remember outcomes.** Keep bounded, persistent summaries of comparable decisions, evidence quality, commitments and realised results. Associate them with an identifiable opponent only when the game revealed one. Also track the location, action and goal. Repeated alerts about one incoming fleet count once. Unresolved trips consume capacity without being counted as losses.
+4. **Adapt proportionally.** After poor outcomes, ask for better evidence, commit less, prefer another opportunity or wait. Similar unconfirmed signals add less weight. Fresh credible evidence, better terms, successful outcomes and time can restore interest. Avoid fixed strike counts, predictable expiry times and permanent blacklists. A new owner never inherits another player's reputation.
+5. **Keep playing.** Reserve attention for ordinary development. A stream of low-value events cannot keep a commander inspecting the same alert, resetting its sleep window or spending every visit on retries. A genuine incoming conquest or ongoing siege remains visible and actionable even after a flood of probes.
+
+| Repeatable tactic to test | Expected behaviour | Legitimate play to preserve |
+| --- | --- | --- |
+| Send one Miner, recall it, then repeat to scare competitors off a rich field | Estimate remaining ore and competing extraction. Consider the cost of abandoning a trip already underway. Repeated sightings of the same fleet do not multiply its strength. | A large genuine mining force can make a trip uneconomic. A player can still beat a rival to the field. |
+| Send cheap probes or small raids to draw out the entire garrison | Keep a viable home force. Reassess only on observed changes. Anonymous scans never identify a culprit. Repeated feints alone cannot force a sortie. | A credible threat can still divert ships. A well-timed ambush can win. |
+| Leave bait resources, slip in guards, destroy the attacker and repeat | After a costly surprise, lower confidence in that target's old reports. Compare the cost of a new scan, a smaller expedition, another target or staying home. | Genuine rich targets remain attractive. A skilled player can exploit stale intelligence. |
+| Split overpriced offers, move them between planets or alternate makers | Compare delivered value with real need and alternatives. Include incoming goods and outstanding exposure. Once the shortage is covered, further purchases need a new purpose. Check both materials and Flux. | An urgent buyer may pay a premium. Repeated fair business with the same supplier stays attractive. |
+| Repeatedly loot a colony or destroy a freshly rebuilt fleet | On later visits, reconsider exposed stock, defenses, replenishment targets and transport using ordinary controls. Avoid deliberately rebuilding the exact losing force forever. | Players can profit from weak defenses and conquer the planet. No hidden stash, immunity or retroactive loot reduction. |
+| Join and leave a rift or move small forces around a siege to pull reinforcements | Evaluate remaining work, credible danger, sunk travel time and home risk before changing course. Review the combined commitment across origins. | Real help, withdrawal and changes in public forecasts can alter decisions. |
+
+These safeguards govern choices. Avoid special settlement rules for people who interact frequently with bots. Repeated profitable trades or victories alone are insufficient evidence of abuse. Cross-account patterns belong in aggregate admin diagnostics. Each commander still learns exclusively from its own observations.
+
 ## Implementation boundaries
 
 Keep the controller under [the NPC module](../backend/src/modules/npcs/). Separate the scheduler, player observations, decision modules, action execution and private diagnostics. The planner is a pure function of observed state, personality, remembered facts, time and a reproducible decision seed. It has no database, network, admin access or access to the game's random generator.
@@ -251,20 +297,44 @@ Store structured reasons and a short readable snapshot at decision time. Old ent
 > **19:10 · Lio reviewed the delivery.** All 900 silicate arrived. The Shipyard upgrade is now queued.
 >
 > **19:17 · Mara changed plans.** Salvage was disabled before dispatch. No ships left home. Still short 600 titanium for Storage. A metallic asteroid is in range. Sent five Miners.
+>
+> **19:24 · Mara kept mining.** One rival Miner arrived. The field still has enough ore to fill our holds. Recalling would give up an estimated 360 titanium.
+>
+> **20:05 · Nera postponed a raid.** The last two visits to this target cost more in replacement Fighters than the loot paid for. The garrison report predates both battles. A fresh scan is worth more than a third attack.
+
+### Admin controls
+
+**As the administrator balancing a young universe, I want to find out why nobody contested a belt, change one behaviour and check whether it helped.** Put the controls alongside the decision journal. Start with a roster showing routine, current goal, last useful action, next visit, recent setbacks and any blocked capability. Filter by region, activity and play style. Open a commander to inspect its evidence and alternatives.
+
+| Control | Scope and effect |
+| --- | --- |
+| Inspect a location | Select an asteroid occurrence, trade or battle. Show who actually considered it, who committed, expected versus actual results and the recorded reasons for passing. Distinguish offline, outside the inspected area, unavailable ships, poor return and unknown. Never invent a reason when the journal has no record. |
+| Tune a population | Adjust the mix for future registrations. For an existing group, change visit ranges, attention, mining search distance, trade willingness, risk, home reserves, consolidation and cooperation within bounded ranges. Keep individual variation. Preview how many commanders will change. |
+| Guide one commander | Temporarily favour a goal such as developing mines, rebuilding defense or saving for a colony. Set an expiry and show competing priorities. A preference can lose to an emergency or lack of funds. It cannot issue an order, create a visit or force a named target. |
+| Pause and resume | Stop new decisions globally, for a group, for one bot or for an activity. Recheck the switch before dispatch. Explain which accepted missions and player-accessible automations continue. Resume on the next eligible visit with fresh observations. |
+| Compare and undo | Replay a saved observation with the same decision seed and a proposed setting. Show which candidates changed and why. Apply a versioned change with a reason, previous value, author, scope and optional expiry. Rollback restores settings for future decisions. Completed game events stand. |
+
+Use the existing server-side admin permissions. Validate settings and record every change. Apply ordinary tuning at session boundaries, emergency stops immediately. Show the effective settings and version on each decision. Keep individual overrides, detailed schedules and live tactical evidence in the isolated playtest. On a shared competitive server, restrict operators who also play to delayed, aggregated diagnostics and audited population settings. Keep emergency stops available and visible in the audit history. Never expose a way to send a bot's resources to a chosen account or order it to vacate a planet.
+
+**Example balancing pass.** Filter the last day to ordinary fields reachable by multiple homes. If most awake neighbours had idle Miners but skipped every occupied field, replay those choices with a lower penalty for competition. If the ore forecast already accounts for the other fleet, remove the duplicate penalty. Change one setting in a small group, leave a comparable group unchanged and compare shared trips, empty returns, delivered ore per hour and time to the next upgrade. Undo the change if it mainly produces empty journeys.
 
 ## Rollout and acceptance
 
-**Suggested first group.** One human and 12 new bots in the isolated playtest universe. Begin with four casual, five regular and three dedicated commanders across several nearby systems. Mix classes and preferences independently. Include two similar miners with different routines and two regulars with different attitudes to risk. Stagger setup within the opening playtest window. No pre-aged empires. Keep a second reproducible all-bot trial for comparison.
+**Suggested first group.** One human and 12 new bots in the isolated playtest universe. Begin with six casual, five regular and one dedicated commander across several nearby systems. Mix classes and preferences independently. Include several miners with different routines and two regulars with different attitudes to risk. Stagger setup within the opening playtest window. No pre-aged empires. Keep a second reproducible all-bot trial for comparison.
 
 | Stage | Playable result | Gate before expanding |
 | --- | --- | --- |
-| 1 · Fair starts | Dense placement, admission, profiles, wiki disclosure, schedules, observations, command receipts, grace and admin controls | With the same preset and site, fresh human and bot gameplay snapshots match apart from identity and ordinary random choices. No legacy accounts or market supplier. Concurrent registration creates one home and grant per account. |
-| 2 · Independent economies | Build, research, produce ships, mine, exchange Flux, trade and deliver | Observe uneven development over several sessions. Trace every incoming resource to ordinary production, a debit, a return or a reward. Confirm an empty market stays empty without a willing seller. |
+| 1 · Fair starts | Dense placement, admission, profiles, wiki disclosure, schedules, observations, command receipts, grace, journal and admin controls | With the same preset and site, fresh human and bot gameplay snapshots match apart from identity and ordinary random choices. No legacy accounts or market supplier. Concurrent registration creates one home and grant per account. |
+| 2 · Independent economies | Build, research, produce ships, mine, exchange Flux, trade and deliver | First demonstrate a shared asteroid, inspect both decisions and compare against idle neighbours. Trace every incoming resource to ordinary production, a debit, a return or a reward. Confirm an empty market stays empty without a willing seller. |
 | 3 · Rivalry | Scout, raid, settle, defend and recover in the bot-only trial | Watch a failed probe, an informed retry, a guarded target, an unprofitable raid and a contested neutral settlement. Verify the survivor rebuilds legally or chooses to wait. |
 | 4 · Shared risks | Enable wormholes, offensive sieges, relief, multi-planet logistics and permanent elimination | Observe a joint closure, a failed operation, a raid on an eligible bot, a siege reversed by relief and a final defeat that persists after restart. |
 | 5 · Mixed play | Enable the full activity set with human competitors after fairness checks | Demonstrate protection, an explicit warning before forfeiture, retaliation, conquest in both directions and a safe stop. Rehearse on separate fixtures before risking the tester's empire. |
 
 Stages are implementation gates. Start the scored mixed trial with fresh registrations once the gates pass. Do not give the human or bots several days of progress while one side lacks its full action set. Use isolated scenario fixtures for rare outcomes. Never manufacture a live result to pass a gate.
+
+### Definition of done
+
+The first version is complete when all five stages work in the isolated universe, the release checks below pass and the administrator can trace a contested mining trip from observation through settlement. Replaying a decision with the same observations, memory, rules, settings and seed must reproduce the choice without changing the game. Record competition and progression results for tuning. Missing a proposed balance target calls for review, never a forced outcome.
 
 ### Tests that should fail a release
 
@@ -279,6 +349,8 @@ Stages are implementation gates. Start the scored mixed trial with fresh registr
 9. **Feature additions.** Introduce an unfamiliar producer with known effects. Verify a bot can evaluate, unlock and buy it through the ordinary build command. Register salvage in one test universe only. Verify it competes with mining when visible and has no effect on a second universe with the same observations and seed.
 10. **Feature retirement.** Disable the market between choosing and confirming a trade, then restart with its decision module removed. The bot keeps its supply goal, spends nothing on the obsolete order, finds an alternative or waits, and continues building. Repeat after acceptance. The original trade settles once and its journal entry remains readable.
 11. **Partial failure.** Break one optional activity and remove a shared safety check in separate trials. The first leaves unrelated decisions running. The second blocks dependent orders. Neither produces an endless retry loop. Both leave an actionable diagnostic.
+12. **Repeatable bait.** Run each tactic in the [exploit table](#recognisable-habits-without-guaranteed-reactions) once, repeatedly and with varied timing, origins, amounts and counterparties across several seeds. Compare against identical starts without bait. Track the instigator's net gain after costs, losses inflicted, reactions per signal and productive time denied. Fail if cheap repetition reliably forces disproportionate commitments, indefinite paralysis or repeated purchases beyond demand. Restart mid-trial to check that memory survives. Then introduce a real threat or fair deal and verify the bot can still respond.
+13. **Admin intervention.** Confirm a preview leaves live decisions, seeds, memory and resources unchanged. Change one group's mining preference, verify other groups retain their settings, exercise expiry and rollback, and pause between planning and execution. Check the audit trail and reject unauthorised reads and writes. No change may bypass sleep, action limits, grace or normal game costs.
 
 ### What to measure before balancing
 
@@ -293,12 +365,14 @@ Review after the first hour, day, three days and week. Pair a few individual tim
 
 ## Open questions
 
-| Question | Suggested starting answer |
+These questions can be revisited with playtest evidence. Use the defaults below for implementation.
+
+| Question | First playtest default |
 | --- | --- |
 | Should a new commander be able to spy freely under grace? | Preserve grace for scans initially. Monitor repeated probing. Consider identified hostile scans only if players exploit the rule. |
 | Should offensive siege support also end grace? | Yes, for an accepted attack on an inhabited world. Defensive relief and fights against SYSTEM remain safe. |
 | Do human restarts renew grace? | Give a genuine fresh start the same window. Track repeats separately and revisit before public release. Bots never restart. |
 | How aggressive should repeated attacks be? | Allow real finishing blows. Let depleted loot, rebuilt defenses, competing targets and fatigue reduce repeated raids. Review concentrated pressure before adding a hard cooldown. |
-| What if the only active trader dies or one bot owns the region? | Let the first trial run to that outcome. Compare a later trial with small scheduled waves of ordinary newcomers, independent of who is winning. |
+| What if the only active trader dies or one bot owns the region? | Preserve the outcome. Review why trade dried up or expansion ran away. Compare a later trial with a different mix of interests and stronger consolidation preferences. |
 | What happens when humans arrive in numbers? | Stop admitting new bots first. Let existing empires face normal competition. Decide separately whether to offer a human-only season. |
 | Should reputation affect decisions? | Remember a few direct dealings, identified raids and visible cooperation. Keep it private and fallible. Defer formal alliances, negotiation and player-facing reputation scores. |
