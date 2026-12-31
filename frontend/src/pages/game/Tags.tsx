@@ -32,7 +32,7 @@ export default function Tags() {
         color: newTagColor,
       });
       setNewTagName("");
-      toast.success(`Tag "${newTagName.trim()}" created successfully`);
+      toast.success(`Tag "${newTagName.trim()}" created`);
       await refreshUser();
     } catch (err: any) {
       setTagError(err.response?.data?.error || "Failed to create tag");
@@ -43,11 +43,10 @@ export default function Tags() {
     if (!confirm("Are you sure you want to delete this tag? It will be removed from all planets and templates.")) return;
     try {
       await api.delete(`/tags/${tagId}`);
-      toast.success("Tag deleted successfully");
+      toast.success("Tag deleted");
       await refreshUser();
     } catch (err: any) {
       console.error(err);
-      toast.error("Failed to delete tag");
     }
   };
 

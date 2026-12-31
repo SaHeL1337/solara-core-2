@@ -12,7 +12,7 @@ The Titanium Mine, Silicate Mine and Isotope Collector produce independently, in
 
 At equal levels titanium is the most plentiful and isotope is the scarcest. Storage and the Shipyard use mostly titanium. The Trading Hub uses more silicate. Neither needs isotope. Your next [Flux exchange](trading.md#exchange-rate) costs 1,000 of each material.
 
-On the dashboard, tap a material under **Production** to see its hourly output. The building line shows the full output of its completed level. Each upgrade raises base output by about 14%.
+Select a material in the resource bar to see its hourly output and each bonus. Select **Flux** to check [ore analysis](mining.md#discoveries). The building line shows the full output of its completed level. Each upgrade raises base output by about 14%.
 
 The Harvester class adds 15%. [Basic Production](research.md) adds 3% and Advanced Production adds another 2%. Harvester Specialization adds 6%. Each bonus uses the building’s base output and rounds to the nearest whole unit per hour. A fully researched Harvester gets a combined 26% bonus on all three materials.
 

@@ -7,6 +7,7 @@ import { register, setupFields } from "../users/users.service";
 import { botsEnabled } from "./universe";
 import {
   actionKey,
+  assignStyles,
   nextVisit,
   random,
   roster,
@@ -82,7 +83,6 @@ export function startingRoster(size = Number(process.env.SOLARA_ROSTER ?? roster
       names[j % names.length] + families[Math.floor(j / names.length)],
       row[1],
       row[2],
-      row[3],
     ] as const;
   });
 }
@@ -101,12 +101,17 @@ export async function admit() {
       if (await tx.botPilot.count()) return false;
       if (await tx.user.count({ where: { isNpc: true } }))
         throw Error("Legacy NPCs present. Registration stopped.");
-      for (const [name, routine, style, playerClass] of startingRoster()) {
+      const pilots = startingRoster().map(([name, routine, playerClass]) => {
         const now = Date.now();
         let id: string;
         do {
           id = randomUUID();
         } while (timetable(id, routine, now).end - now < 20 * minute);
+        return { id, name, routine, playerClass };
+      });
+      const styles = assignStyles(pilots);
+      for (const { id, name, routine, playerClass } of pilots) {
+        const now = Date.now();
         await register(tx, id);
         const base = name.replace(/ /g, "");
         let displayName = base;
@@ -119,7 +124,7 @@ export async function admit() {
         await tx.botPilot.create({
           data: {
             id,
-            style,
+            style: styles.get(id)!,
             routine,
             due: new Date(now + Math.round(random(id + "/first")() * 270000 + 4000)),
           },
@@ -244,7 +249,9 @@ async function advance(tx: CommandTx, b: BotPilot) {
     await save(tx, b, { due: null, until: null });
     return;
   }
-  const decision = plan(view, seed, version);
+  // Forecast a launch at the same time that the scheduler will execute it.
+  const fleetDelay = 14000 + rand() * 21000;
+  const decision = plan({ ...view, launchAt: +after(fleetDelay) }, seed, version);
   const { picked } = decision;
   const cursor = (b.memory as Memory).cursor ?? 0;
   const previous = b.memory as Memory;
@@ -260,7 +267,7 @@ async function advance(tx: CommandTx, b: BotPilot) {
     await save(tx, b, { due: after(16000 + rand() * 21000), memory });
     return;
   }
-  const delay = picked.action.kind === "fleet" ? 14000 + rand() * 21000 : 4400 + rand() * 9800;
+  const delay = picked.action.kind === "fleet" ? fleetDelay : 4400 + rand() * 9800;
   await save(tx, b, { due: after(delay), pending: json(decision), memory });
 }
 

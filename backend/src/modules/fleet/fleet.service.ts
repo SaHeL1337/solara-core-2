@@ -1,5 +1,6 @@
 import { validateSite } from "../frontier/sites";
 import { visibleTo } from "../frontier/visibility";
+import { planExpedition } from "../frontier/voyages";
 import { reinforced } from "../frontier/encounters";
 import { checkProtection } from "../users/protection";
 import { command, type CommandTx } from "../../lib/command";
@@ -26,6 +27,7 @@ export class FleetService {
     expectedSiege?: string | null,
     outer?: CommandTx,
     expectedOutpost?:string,
+    expeditionMode?:unknown, expectedCondition?:unknown,
   ) {
     return command(outer, async (tx: any) => {
       await tx.$queryRaw`SELECT id FROM "Planet" WHERE id=${originId} FOR UPDATE`;
@@ -112,6 +114,9 @@ export class FleetService {
       if (Object.values(ships).some((n) => !Number.isSafeInteger(n) || n < 0))
         throw new Error("Invalid ship quantity.");
       await validateSite(tx,userId,targetObject,missionType,units);
+      const voyage=missionType==="EXPLORE" && targetObject.type==="BLACK_HOLE"
+        ? await planExpedition(tx,userId,originId,targetId,units,expeditionMode,expectedCondition) : undefined;
+      const workSeconds=scanSeconds+(voyage?.expeditionSeconds??0);
       if (targetObject.type !== "SITE" &&
         ["ATTACK", "CONQUER", "HOLD", "SUPPORT"].includes(missionType) &&
         !targetObject.wormhole
@@ -193,7 +198,7 @@ export class FleetService {
       const travelTimeSec = Math.ceil(distance / minSpeed);
 
       const startTime = new Date();
-      const arrivalTime = new Date(startTime.getTime() + (travelTimeSec + scanSeconds) * 1000);
+      const arrivalTime = new Date(startTime.getTime() + (travelTimeSec + workSeconds) * 1000);
       if (targetObject.siteKind === "PIRATE" && expectedOutpost !== undefined) {
         const next=targetObject.reinforceAt && arrivalTime>=targetObject.reinforceAt ? reinforced(targetObject):undefined;
         if((next?.name??targetObject.name)!==expectedOutpost) throw Error("Pirate reinforcements changed the forecast. Review the raid.");
@@ -216,8 +221,9 @@ export class FleetService {
           siegeId: siege?.id,
           targetOwner: owner,
           ...mining,
-          operateAt: scanSeconds
-            ? new Date(+arrivalTime - scanSeconds * 1000)
+          ...voyage,
+          operateAt: workSeconds
+            ? new Date(+arrivalTime - workSeconds * 1000)
             : missionType === "MINE"
               ? arrivalTime
               : null,
@@ -301,7 +307,19 @@ export class FleetService {
       },
       orderBy: arrivalOrder,
     });
-    return movements.map((movement) => ({ ...movement, ...waveDetails(movement.id) }));
+    return movements.map(({ expedition, target, ...movement }) => {
+      // A rival can decode this signal while a probe is still in flight.
+      // Keep the original label until the probe has earned access to the site.
+      const missed = movement.encounter === "SIGNAL" && !movement.operateAt;
+      const trip = expedition as { mode: string; condition: string } | null;
+      return {
+        ...movement,
+        ...waveDetails(movement.id),
+        target:
+          missed && target ? { ...target, name: "Unknown signal", type: "SITE" as const } : target,
+        expedition: trip ? { mode: trip.mode, condition: trip.condition } : undefined,
+      };
+    });
   }
 }
 

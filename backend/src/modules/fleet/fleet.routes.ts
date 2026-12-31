@@ -1,3 +1,4 @@
+import { discoveries, preview } from "../frontier/voyages";
 import { surveyStatus } from "../frontier/surveys";
 import { prisma } from "../../lib/prisma";
 import { simulate, validPlan } from "../combat/simulation";
@@ -11,11 +12,37 @@ const router = Router();
 
 router.use(requireAuth);
 router.post("/simulate", (req, res) => {
-  if (!validPlan(req.body)) return res.status(400).json({error: "Check fleet sizes, stock and building levels."});
-  return res.json({data:simulate(req.body)});
+  if (!validPlan(req.body))
+    return res.status(400).json({ error: "Check fleet sizes, stock and building levels." });
+  return res.json({ data: simulate(req.body) });
 });
 
 router.post("/dispatch", (req, res) => fleetController.dispatch(req, res));
+router.get("/expedition", async (req, res, next) => {
+  try {
+    const { originId, targetId } = req.query;
+    if (typeof originId !== "string" || typeof targetId !== "string") return res.sendStatus(400);
+    res
+      .set("Cache-Control", "no-store")
+      .json(await preview((req as any).auth.userId, originId, targetId));
+  } catch (error) {
+    next(error);
+  }
+});
+router.get("/discoveries", async (req, res, next) => {
+  try {
+    res
+      .set("Cache-Control", "no-store")
+      .json(
+        await discoveries(
+          (req as any).auth.userId,
+          typeof req.query.id === "string" ? req.query.id : undefined,
+        ),
+      );
+  } catch (error) {
+    next(error);
+  }
+});
 router.get("/surveys", async (req, res, next) => {
   try {
     const status = await surveyStatus(prisma, (req as any).auth.userId);

@@ -24,3 +24,4 @@
 !/systemd/solara-journal.conf
 !/systemd/solara-monitor.service
 !/systemd/solara-monitor.timer
+!/systemd/cloud-init-python.conf

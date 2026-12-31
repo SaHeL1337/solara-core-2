@@ -119,7 +119,7 @@ const topics = [
     "Highscores, daily totals and reset times",
     "buildings/titanium_mine.webp",
     "/dashboard",
-    "stats overview records dashboard highscore highscores points leaderboard ranking rank movement online registered commanders active today bots",
+    "stats chronicle hall of fame campaign service history battle reports overview records dashboard highscore highscores points leaderboard ranking rank movement online registered commanders active today bots",
   ],
   ...buildingTopics.map(([slug, preview]) => {
     const key = slug.replaceAll("-", "_");

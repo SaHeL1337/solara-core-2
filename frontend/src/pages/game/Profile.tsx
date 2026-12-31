@@ -1,3 +1,4 @@
+import {Achievements, Crest, History, ServiceTotals, type Records} from "./ServiceRecord";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
@@ -31,6 +32,9 @@ type ProfileData = {
   mine: boolean;
   npc: boolean;
   playerClass: string;
+  defeated: boolean;
+  joined: string;
+  records: Records;
   name: string;
   planets: { id: string; name: string; x: number; y: number; planetType: PlanetType }[];
   scores: Score[];
@@ -209,8 +213,9 @@ export default function Profile() {
   const all = data.scores.find((s) => s.category === "all");
   return (
     <div className="profile">
-      <header>
-        <div>
+      <header className={"profile-banner " + data.playerClass}>
+        <Crest identity={data.key} role={data.playerClass} />
+        <div className="profile-identity">
           {data.npc ? (
             <Link className="profile-kind" to="/wiki/map#bot-commanders">
               <Bot size={17} /> Bot commander <ArrowUpRight size={15} />
@@ -229,6 +234,7 @@ export default function Profile() {
             {data.playerClass} · {fmt(data.planets.length)}{" "}
             {data.planets.length === 1 ? "planet" : "planets"}
           </span>
+          <small>{data.defeated ? "Eliminated" : data.joined > "1970-01-01" && "Command established "+new Date(data.joined).toLocaleDateString(undefined,{year:"numeric",month:"short",day:"numeric",timeZone:"UTC"})}</small>
         </div>
         {all && (
           <Link className="profile-overall" to={"/highscores?q=" + encodeURIComponent(data.name)}>
@@ -239,9 +245,16 @@ export default function Profile() {
           </Link>
         )}
       </header>
+      <ServiceTotals data={data.records}/>
       <div className="profile-content">
-        <Worlds data={data} reload={reload} />
-        <Rankings data={data} />
+        <div className="profile-stack">
+          {!data.defeated && <Worlds data={data} reload={reload} />}
+          <Achievements data={data.records} identity={data.key}/>
+        </div>
+        <div className="profile-stack">
+          {!data.defeated && <Rankings data={data} />}
+          <History key={data.key} identity={data.key}/>
+        </div>
       </div>
     </div>
   );

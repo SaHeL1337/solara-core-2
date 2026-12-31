@@ -29,8 +29,33 @@
 .mail-amounts div {
   flex-wrap: wrap;
 }
+.mail-tools {
+  border-bottom: 1px solid var(--border);
+}
+.mail-tools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 46px;
+  padding: 0 10px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted-foreground);
+  font-weight: 600;
+}
+.mail-tools button:hover,
+.mail-tools button[aria-pressed="true"] {
+  color: var(--primary);
+}
+.mail-tools button[aria-pressed="true"] {
+  border-color: currentColor;
+}
 .mailbox .mail-tools select {
-  flex: auto;
+  margin-left: auto;
+  margin-bottom: 6px;
+  color: var(--muted-foreground);
+}
+.mailbox .mail-tools select:has(option:checked:not(:disabled)) {
+  color: var(--primary);
 }
 .mailbox .mail-list {
   overflow: hidden;
@@ -310,11 +335,15 @@
   .mail-tools {
     width: 100%;
   }
-  .mail-tools > .control {
-    flex: auto;
+  .mail-tools button {
+    padding: 0 4px;
   }
-  .mailbox .mail-tools :is(select, .control) {
-    padding: 7px;
+  .mail-tools button svg {
+    display: none;
+  }
+  .mailbox .mail-tools select {
+    max-width: 42%;
+    padding: 7px 4px;
   }
   .mail-summary {
     grid-template-columns: 20px minmax(0, 1fr) auto;

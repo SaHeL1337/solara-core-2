@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<defs>
+  <radialGradient id="glow"><stop stop-color="#ff4660"/><stop offset="1" stop-color="#ff4660" stop-opacity="0"/></radialGradient>
+  <linearGradient id="metal" x2="0" y2="1"><stop stop-color="#ffd38d"/><stop offset=".35" stop-color="#ff4660"/><stop offset="1" stop-color="#7e1e33"/></linearGradient>
+</defs>
+<circle cx="50" cy="50" r="50" fill="url(#glow)"/>
+<g stroke-linejoin="round"><path fill="#281625" stroke="url(#metal)" stroke-width="4" d="M10 15 31 30 39 15 50 5 61 15 69 30 90 15 91 61 74 83 63 72 50 95 37 72 26 83 9 61Z"/>
+<path fill="url(#metal)" stroke="#ffab70" stroke-width="1.5" d="M22 36 36 34 50 19 64 34 78 36 70 66 59 78 41 78 30 66Z"/>
+<path d="M22 39 50 49 78 39 66 61 55 64 50 58 45 64 34 61Z" fill="#260f1b"/>
+<path d="M29 45 46 51 43 56 34 53ZM71 45 54 51 57 56 66 53Z" fill="#fff5c3"/>
+<path stroke="#421622" stroke-width="4" d="M44 69v8m6-10v12m6-10v8"/>
+<path fill="#ffda91" d="m50 6 6 15-6 12-6-12ZM13 34l9 23-8 4Zm74 0-9 23 8 4Z"/>
+</g></svg>

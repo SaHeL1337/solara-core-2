@@ -17,7 +17,7 @@ export function MapSelection({
   const map = useMapEvents({ click: onClose });
   const originX = useGame().selectedPlanet?.x;
   const card = useRef<HTMLElement>(null);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(object.type === "anomaly");
   const start = useRef(0);
 
   useLayoutEffect(() => {
@@ -39,7 +39,9 @@ export function MapSelection({
       // Keep the route back to the active colony visible if both sides fit.
       const fitsBoth = Math.min(x, width - x) >= gap + w + 10;
       const right =
-        fitsBoth && originX !== undefined && originX !== object.x ? object.x > originX : x < width / 2;
+        fitsBoth && originX !== undefined && originX !== object.x
+          ? object.x > originX
+          : x < width / 2;
       const left = right ? x + gap : x - gap - w;
       const top = Math.max(10, Math.min(height - h - 10, y - h / 2));
       node.dataset.side = right ? "right" : "left";
@@ -68,6 +70,18 @@ export function MapSelection({
     const escape = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !document.querySelector("dialog[open]")) onClose();
     };
+    const revealOptions = (event: Event) => {
+      const detail = event.target;
+      if (
+        !(detail instanceof HTMLDetailsElement) ||
+        !detail.open ||
+        !detail.classList.contains("map-options")
+      )
+        return;
+      if (mobile.matches) setExpanded(true);
+      requestAnimationFrame(() => detail.scrollIntoView({ block: "nearest" }));
+    };
+    node.addEventListener("toggle", revealOptions, true);
     host.classList.add("has-selection");
     const observer = new ResizeObserver(reveal);
     observer.observe(node);
@@ -76,6 +90,7 @@ export function MapSelection({
     reveal();
     return () => {
       host.classList.remove("has-selection");
+      node.removeEventListener("toggle", revealOptions, true);
       observer.disconnect();
       map.off("move", place).off("zoomend resize", reveal).off("dragend", afterDrag);
       document.removeEventListener("keydown", escape);

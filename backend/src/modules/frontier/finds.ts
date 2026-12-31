@@ -1,3 +1,4 @@
+import { reportFlags } from "../messages/activity";
 import type { CommandTx } from "../../lib/command";
 import { buildings, mines } from "../../config/balance";
 import { materials } from "../mining/rules";
@@ -66,7 +67,7 @@ export async function grantFinds(tx: CommandTx, finds: Find[]) {
         recipientId: ownerId,
         senderId: "0",
         category: "MINING",
-        tags: ["mining", "report"],
+        ...reportFlags(["mining", "report"], n === amount),
         title: "Mine discovery · " + name,
         body: JSON.stringify({
           type: "FRONTIER",

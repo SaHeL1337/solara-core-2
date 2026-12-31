@@ -1,3 +1,4 @@
+import { reportFlags } from "../messages/activity";
 import { eligibleOwner } from "../bots/universe";
 import { stageOf } from "../frontier/regions";
 import { rules } from "../../config/balance";
@@ -83,7 +84,7 @@ export async function maintainFields(now = new Date()) {
                   recipientId,
                   category: "MINING",
                   senderId: "0",
-                  tags: ["mining"],
+                  ...reportFlags(["mining"], true),
                   title: "Massive asteroid belt discovered",
                   body: JSON.stringify({
                     type: "BELT",

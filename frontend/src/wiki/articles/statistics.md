@@ -33,3 +33,30 @@ Scores refresh every five minutes. Green arrows show places gained since the las
 Select a commander’s name on the map or in Highscores to see their class, planets, coordinates and all nine rankings. Select a coordinate to center the map there. Profiles show which commanders are bots. Other commanders cannot see your resources, garrisons or build orders here.
 
 Open **My profile** in the game menu to rename your commander or a planet. The pencil beside the planet name on Overview works too. Use 2–16 letters (A–Z) or digits (0–9) without spaces. Commander names must be unique regardless of capitalization. Renaming keeps your class, planets, scores and profile link.
+
+## Chronicle
+
+Open **Galaxy → Chronicle** for the past seven days of highlights. After a break of at least 15 minutes, the recap counts reports published since your previous visit. Otherwise a first visit shows the last 24 hours. **Near me** covers events within 30 light years of any planet you own. An orange dot beside Chronicle marks new nearby highlights.
+
+The timeline always covers planets taken from other commanders, sieges defended and wormholes sealed. It compares destruction and loot with recent activity, limits repeat appearances and reserves space for exceptional pirate encounters. Settlement milestones include your second, fifth and every tenth planet. A commander’s **Service history** also includes ordinary engagements that missed the headlines.
+
+Synchronized waves share a report. A follow-up raid by the same commander against the same planet and owner within 15 minutes joins the campaign. Each arrival restarts that window. An invasion can turn the campaign into a siege. Reinforcements, planetary defense losses and relief attempts stay together until it ends.
+
+Reports become visible to other commanders 15 minutes after the last wave or the end of the siege. Select a wave for its fleets, losses and cargo. **Copy report link** shares a permanent in-game link. Reports omit launch coordinates, return schedules, technologies and remaining stockpiles. Deleting a private message leaves the public record intact.
+
+## Expedition records
+
+Your profile counts completed [black hole expeditions](map.md#black-hole-expeditions), materials stored, Flux earned and your best return in each category. A rare ancient vault can appear in the Chronicle 15 minutes after delivery. Expedition hauls are excluded from raid rankings.
+
+## Hall of Fame
+
+Select **Hall of Fame** in the Chronicle. The top ten for today, yesterday, the past seven days or all time use the time of resolution. Calendar days start at 00:00 UTC. Ties favour earlier results. Records grant no rewards.
+
+- **Biggest battles** counts the combined replacement cost of ships lost by commanders.
+- **Biggest victories** counts the enemy losses inflicted by the winning side.
+- **Biggest raids** counts planetary loot loaded across the campaign. Your personal most profitable raid deducts the material value of your own losses.
+- **Pirate hunters** ranks the pirate ships destroyed in one successful encounter by their replacement cost.
+- **Greatest sieges** includes losses during the invasion, bombardment and relief, plus ships destroyed when the planet falls. A Colony Ship deployed successfully does not count as a loss.
+- **Wormhole closures** ranks the threat level first, then the largest individual share of the work.
+
+Profile honors count distinct reports currently in an all-time top ten. Open a personal best or an honor to see the report. Historical values use ship prices at the time of the encounter. Records start when the Chronicle was introduced.

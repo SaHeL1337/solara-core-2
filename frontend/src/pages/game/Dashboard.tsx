@@ -1,3 +1,5 @@
+import { Discoveries } from "./Expeditions";
+import { ChronicleBrief } from "./ChronicleBrief";
 import { flightLeg } from "@/lib/flightLeg";
 import { Rename } from "./Names";
 import { TradeActivity } from "./freight/Activity";
@@ -8,10 +10,9 @@ import { useProduction } from "./useProduction";
 import { type ActiveConquest, conquestRole, outcome, timeLeft } from "./conquest";
 import "./conquest.css";
 import { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import api from "@/lib/api";
-import { buildingArt } from "@/lib/buildingArt";
-import { useGame, type Planet } from "@/context/GameContext";
+import { useGame } from "@/context/GameContext";
 import { duration, formatNumber, formatTime } from "@/lib/utils";
 import {
   ChevronRight,
@@ -20,7 +21,6 @@ import {
   Pickaxe,
   Map as MapIcon,
   ArrowRight,
-  RotateCcw,
   Package,
   Ship,
   Crown,
@@ -32,11 +32,10 @@ import {
   ChevronsUp,
   Crosshair,
 } from "lucide-react";
-import { TitaniumIcon, SilicateIcon, IsotopeIcon } from "@/components/ui/icons";
 import "./overview.css";
 import { DashboardStats } from "./DashboardStats";
 
-import { RiftAlerts } from "./RiftStatus";
+import { AttackProtection, RiftAlerts, useRifts } from "./RiftStatus";
 // ─── Types ────────────────────────────────────────────────────
 
 type FleetMovement = {
@@ -55,6 +54,8 @@ type FleetMovement = {
   status: "OPERATING" | "EN_ROUTE" | "RETURNING" | "HOLDING";
   scanMode?: string;
   scanSeconds?: number;
+  expeditionSeconds?: number;
+  expedition?: { mode: string; condition: string };
   startTime: string;
   arrivalTime: string;
   returnArrivalTime?: string;
@@ -65,29 +66,27 @@ type FleetMovement = {
   resources: { type: string; amount: number }[];
 };
 
-type MissionFilter = "ALL" | "ATTACK" | "MINE" | "EXPLORE" | "CONQUER" | "HOLD" | "SCAN" | "SUPPORT";
+type MissionFilter =
+  "ALL" | "ATTACK" | "MINE" | "EXPLORE" | "CONQUER" | "HOLD" | "SCAN" | "SUPPORT";
 type DirectionFilter = "ALL" | "OUTBOUND" | "INBOUND";
 
 const FLEET_COLLAPSED_COUNT = 4;
-const resources = [
-  ["titanium", TitaniumIcon, "text-chart-2"],
-  ["silicate", SilicateIcon, "text-chart-3"],
-  ["isotope", IsotopeIcon, "text-chart-4"],
-] as const;
-
 const Colony = lazy(() => import("./colony/Colony"));
-function useDesktop() {
-  const [desktop, setDesktop] = useState(() => matchMedia("(min-width: 1001px)").matches);
+function useMedia(query: string) {
+  const [matches, setMatches] = useState(() => matchMedia(query).matches);
   useEffect(() => {
-    const media = matchMedia("(min-width: 1001px)");
-    const update = () => setDesktop(media.matches);
+    const media = matchMedia(query);
+    const update = () => setMatches(media.matches);
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
-  }, []);
-  return desktop;
+  }, [query]);
+  return matches;
 }
 export default function Dashboard() {
-  const desktop = useDesktop();
+  const desktop = useMedia("(min-width: 1001px)");
+  const narrow = useMedia("(max-width: 760px)");
+  const rifts = useRifts();
+  const { hash } = useLocation();
   const { user, selectedPlanet } = useGame();
   const { operations: activeConquests } = useDefense();
   const [movements, setMovements] = useState<FleetMovement[]>([]);
@@ -214,6 +213,17 @@ export default function Dashboard() {
   }, [movements, activeConquests, missionFilter, directionFilter]);
 
   useEffect(() => setFleetPage(0), [missionFilter, directionFilter, fleetExpanded]);
+  // Explicit navigation moves keyboard focus to the new rows. Fleet polling never does.
+  const nextRow = useRef<number | null>(null);
+  useEffect(() => {
+    const index = nextRow.current;
+    nextRow.current = null;
+    if (index === null) return;
+    const rows = document.getElementById("fleet-operations")?.children;
+    const row = rows?.item(index);
+    const control = row instanceof HTMLAnchorElement ? row : row?.querySelector("button");
+    control?.focus();
+  }, [fleetExpanded, fleetPage]);
   const pageSize = 25;
   const pages = Math.ceil(combinedOperations.length / pageSize);
   const page = Math.max(0, Math.min(fleetPage, pages - 1));
@@ -221,6 +231,12 @@ export default function Dashboard() {
     ? combinedOperations.slice(page * pageSize, (page + 1) * pageSize)
     : combinedOperations.slice(0, FLEET_COLLAPSED_COUNT);
   const hiddenCount = combinedOperations.length - visibleOperations.length;
+
+  useEffect(() => {
+    if (!isLoading && hash === "#fleet-activity") {
+      document.getElementById("fleet-activity")?.focus();
+    }
+  }, [hash, isLoading]);
 
   if (isLoading) {
     return (
@@ -236,112 +252,148 @@ export default function Dashboard() {
   const operationCount = movements.length + activeConquests.length;
   const coords = planet ? `?x=${planet.x}&y=${planet.y}` : "";
 
+  const protection = <AttackProtection shield={rifts.shield} now={rifts.now} />;
   const banner = (
     <section className="vista">
-      <span>
-        {user?.displayName || user?.username} · {user?.planets.length}{" "}
-        {user?.planets.length === 1 ? "planet" : "planets"}
-      </span>
+      <div className="vista-summary">
+        <span>
+          {user?.displayName || user?.username} · {user?.planets.length}{" "}
+          {user?.planets.length === 1 ? "planet" : "planets"}
+        </span>
+        {narrow && (
+          <a href="#planet-activity">
+            Planet activity <ChevronDown size={16} aria-hidden />
+          </a>
+        )}
+      </div>
       <div className="planet-heading">
         <h1>{planet?.name || "Overview"}</h1>
-        {planet && <Rename name={planet.name} planetId={planet.id} />}
+        {planet && <Rename label name={planet.name} planetId={planet.id} />}
       </div>
-      <Link to={"/map" + coords}>
-        <Crosshair size={16} /> {planet && `[${planet.x}, ${planet.y}]`} View map{" "}
-        <ArrowRight size={16} />
-      </Link>
+      <div className="vista-actions">
+        <Link to={"/map" + coords}>
+          <Crosshair size={16} /> {planet && `[${planet.x}, ${planet.y}]`} View map{" "}
+          <ArrowRight size={16} />
+        </Link>
+        {protection}
+      </div>
+    </section>
+  );
+  const scene =
+    desktop && planet && Object.keys(buildingConfigs).length ? (
+      <Suspense fallback={banner}>
+        <Colony
+          planet={planet}
+          protection={protection}
+          buildings={buildingConfigs}
+          queue={buildingQueue}
+          departures={departures}
+        />
+      </Suspense>
+    ) : (
+      banner
+    );
+  const planetActivity = (
+    <section
+      className="module planet-activity"
+      id="planet-activity"
+      tabIndex={-1}
+      aria-labelledby="planet-title"
+    >
+      <h2 id="planet-title">Planet activity</h2>
+      <ActivityRow
+        icon={Building2}
+        label="Buildings"
+        queue={buildingQueue}
+        configs={buildingConfigs}
+        now={now}
+        linkTo="/buildings"
+        type="building"
+      />
+      <ActivityRow
+        icon={BookOpen}
+        label="Research"
+        queue={techQueue}
+        configs={techNodes}
+        now={now}
+        linkTo="/techtree"
+        type="tech"
+      />
+      <ActivityRow
+        icon={Rocket}
+        label="Shipyard"
+        queue={shipQueue}
+        now={now}
+        linkTo="/shipyard"
+        type="ship"
+      />
     </section>
   );
   return (
     <div className="overview">
       <DefenseAlerts now={now} />
-      {desktop && planet && Object.keys(buildingConfigs).length ? (
-        <Suspense fallback={banner}>
-          <Colony
-            planet={planet}
-            buildings={buildingConfigs}
-            queue={buildingQueue}
-            departures={departures}
-          />
-        </Suspense>
-      ) : (
-        banner
-      )}
-      <RiftAlerts />
+      <nav className="overview-shortcuts" aria-label="Skip to activity">
+        <a href="#fleet-activity">Skip to fleet activity</a>
+        <a href="#planet-activity">Skip to planet activity</a>
+      </nav>
+      <RiftAlerts {...rifts} />
+      {scene}
       <div className="overview-columns">
-        <div className="space-y-4 min-w-0">
-          <section className="module">
-            <h2>Planet activity</h2>
-            <ActivityRow
-              icon={Building2}
-              label="Buildings"
-              queue={buildingQueue}
-              configs={buildingConfigs}
-              now={now}
-              linkTo="/buildings"
-              type="building"
-            />
-            <ActivityRow
-              icon={BookOpen}
-              label="Research"
-              queue={techQueue}
-              configs={techNodes}
-              now={now}
-              linkTo="/techtree"
-              type="tech"
-            />
-            <ActivityRow
-              icon={Rocket}
-              label="Shipyard"
-              queue={shipQueue}
-              now={now}
-              linkTo="/shipyard"
-              type="ship"
-            />
-          </section>
-          {planet?.trading && planet.trading.total > 0 && (
-            <TradeActivity key={planet.id} activity={planet.trading} now={now} />
-          )}
-          <section className="module scroll-mt-24" id="fleet-activity">
-            <h2>
-              Fleet activity{" "}
+        <div className="overview-stack">
+          <section
+            className="module fleet-panel"
+            id="fleet-activity"
+            tabIndex={-1}
+            aria-labelledby="fleet-title"
+          >
+            <header className="fleet-heading">
+              <h2 id="fleet-title">
+                Fleet activity{" "}
+                <span>
+                  · {combinedOperations.length}
+                  <span className="sr-only">
+                    {" "}
+                    {combinedOperations.length === 1 ? "operation" : "operations"}
+                  </span>
+                </span>
+              </h2>
               <Link to="/fleet">
-                Send fleet <ArrowRight size={16} />
+                Send fleet <ArrowRight size={16} aria-hidden />
               </Link>
-            </h2>
-            {(operationCount > 1 || missionFilter !== "ALL" || directionFilter !== "ALL") && (
-              <div className="flex flex-wrap gap-2 p-3">
-                <select
-                  aria-label="Mission"
-                  value={missionFilter}
-                  onChange={(e) => setMissionFilter(e.target.value as MissionFilter)}
-                >
-                  <option value="ALL">All missions</option>
-                  {["Attack", "Mine", "Explore", "Conquer", "Hold", "Scan", "Support"].map(
-                    (name) => (
-                      <option value={name.toUpperCase()} key={name}>
-                        {name === "Hold"
-                          ? "Reinforce / rift"
-                          : name === "Support"
-                            ? "Guard / relief"
-                            : name === "Conquer"
-                              ? "Colonize / conquer"
-                              : name}
-                      </option>
-                    ),
-                  )}
-                </select>
-                <select
-                  aria-label="Direction"
-                  value={directionFilter}
-                  onChange={(e) => setDirectionFilter(e.target.value as DirectionFilter)}
-                >
-                  <option value="ALL">All routes</option>
-                  <option value="OUTBOUND">Outbound</option>
-                  <option value="INBOUND">Inbound</option>
-                </select>
-              </div>
-            )}
+              {(operationCount > 1 || missionFilter !== "ALL" || directionFilter !== "ALL") && (
+                <div className="fleet-filters" role="group" aria-label="Filter fleet activity">
+                  <select
+                    aria-label="Mission"
+                    value={missionFilter}
+                    onChange={(e) => setMissionFilter(e.target.value as MissionFilter)}
+                  >
+                    <option value="ALL">All missions</option>
+                    {["Attack", "Mine", "Explore", "Conquer", "Hold", "Scan", "Support"].map(
+                      (name) => (
+                        <option value={name.toUpperCase()} key={name}>
+                          {name === "Hold"
+                            ? "Reinforce / rift"
+                            : name === "Support"
+                              ? "Guard / relief"
+                              : name === "Conquer"
+                                ? "Colonize / conquer"
+                                : name}
+                        </option>
+                      ),
+                    )}
+                  </select>
+                  <select
+                    aria-label="Direction"
+                    value={directionFilter}
+                    onChange={(e) => setDirectionFilter(e.target.value as DirectionFilter)}
+                  >
+                    <option value="ALL">All routes</option>
+                    <option value="OUTBOUND">Outbound</option>
+                    <option value="INBOUND">Inbound</option>
+                  </select>
+                </div>
+              )}
+            </header>
             {combinedOperations.length === 0 ? (
               <p className="flex items-center gap-3 p-5 text-muted-foreground">
                 <Ship size={21} />
@@ -349,7 +401,7 @@ export default function Dashboard() {
               </p>
             ) : (
               <>
-                <div className="grid gap-2">
+                <div id="fleet-operations">
                   {visibleOperations.map((op) =>
                     op.kind === "mining" ? (
                       <MiningRow
@@ -397,7 +449,10 @@ export default function Dashboard() {
                     <button
                       className="control"
                       disabled={!page}
-                      onClick={() => setFleetPage(page - 1)}
+                      onClick={() => {
+                        nextRow.current = 0;
+                        setFleetPage(page - 1);
+                      }}
                     >
                       Previous
                     </button>
@@ -407,7 +462,10 @@ export default function Dashboard() {
                     <button
                       className="control"
                       disabled={page + 1 >= pages}
-                      onClick={() => setFleetPage(page + 1)}
+                      onClick={() => {
+                        nextRow.current = 0;
+                        setFleetPage(page + 1);
+                      }}
                     >
                       Next
                     </button>
@@ -415,18 +473,23 @@ export default function Dashboard() {
                 )}
                 {combinedOperations.length > FLEET_COLLAPSED_COUNT && (
                   <button
-                    onClick={() => setFleetExpanded(!fleetExpanded)}
-                    className="w-full mt-2 py-2.5 flex items-center justify-center gap-2 bg-panel border border-secondary hover:border-border text-subtle hover:text-muted-foreground transition-all text-sm font-bold uppercase tracking-widest"
+                    onClick={() => {
+                      if (!fleetExpanded) nextRow.current = FLEET_COLLAPSED_COUNT;
+                      setFleetExpanded(!fleetExpanded);
+                    }}
+                    className="more-operations"
+                    aria-controls="fleet-operations"
+                    aria-expanded={fleetExpanded}
                   >
                     {fleetExpanded ? (
                       <>
                         <ChevronsUp className="w-4 h-4" />
-                        Collapse
+                        Show fewer operations
                       </>
                     ) : (
                       <>
                         <ChevronsDown className="w-4 h-4" />
-                        Show {hiddenCount} More Operation{hiddenCount !== 1 ? "s" : ""}
+                        Show {hiddenCount} more operation{hiddenCount !== 1 ? "s" : ""}
                       </>
                     )}
                   </button>
@@ -434,116 +497,19 @@ export default function Dashboard() {
               </>
             )}
           </section>
-        </div>
-
-        <div className="space-y-4 min-w-0">
-          {planet && <ProductionPanel key={planet.id} planet={planet} now={now} />}
-          {user?.analysis && (
-            <Link to="/wiki/mining#discoveries" className="module block px-5 py-3">
-              <div className="flex items-center justify-between gap-2">
-                <strong>Ore analysis</strong>
-                <span className="text-primary">+1 Flux</span>
-              </div>
-              <progress
-                aria-label="Ore analysis"
-                className="w-full h-2 accent-amber-400"
-                value={user.analysis.points}
-                max={user.analysis.target}
-              />
-              <div className="text-sm text-muted-foreground">
-                {formatNumber(user.analysis.points / 2)} / {formatNumber(user.analysis.target / 2)}{" "}
-                ore equivalents · All planets
-              </div>
-            </Link>
+          {narrow && planetActivity}
+          {planet?.trading && planet.trading.total > 0 && (
+            <TradeActivity key={planet.id} activity={planet.trading} now={now} />
           )}
+          <Discoveries revision={movements} onSent={fetchDashboardData} />
+        </div>
+        <div className="overview-stack">
+          {!narrow && planetActivity}
           <DashboardStats />
+          <ChronicleBrief />
         </div>
       </div>
     </div>
-  );
-}
-
-function signedRate(value: number) {
-  return (value > 0 ? "+" : "") + formatNumber(value);
-}
-
-function ProductionPanel({ planet, now }: { planet: Planet; now: number }) {
-  const [open, setOpen] = useState<keyof Planet["production"] | null>(null);
-  const snapshot = useMemo(() => Date.now(), [planet]);
-  const elapsedHours = Math.max(0, now - snapshot) / 3600000;
-
-  return (
-    <section className="module">
-      <h2>
-        Production <span>Per hour</span>
-      </h2>
-      {resources.map(([key, Icon, color]) => {
-        const rate = planet.production[key];
-        const detail = planet.productionBreakdown?.[key];
-        const expanded = key === open;
-        const full = planet[key] + rate * elapsedHours >= planet.storageCapacity - (planet.marketRoom?.[key] ?? 0);
-        return (
-          <div className="production-row" key={key}>
-            <button
-              type="button"
-              className="production"
-              disabled={!detail}
-              aria-expanded={expanded}
-              aria-controls={expanded ? "output-" + key : undefined}
-              onClick={() => setOpen(expanded ? null : key)}
-            >
-              <span className="capitalize">
-                <Icon className={"size-5 " + color} />
-                {key}
-              </span>
-              <strong>{signedRate(rate)}</strong>
-              {detail && <ChevronDown size={16} aria-hidden />}
-            </button>
-            {expanded && detail && (
-              <div id={"output-" + key} className="production-detail">
-                <Link to="/buildings" className="flex items-center gap-3 hover:text-primary">
-                  <img src={buildingArt(detail.type, detail.level)} width="52" height="46" alt="" />
-                  <div className="grow">
-                    {detail.name}
-                    <div className="text-muted-foreground">
-                      {detail.level ? "Level " + detail.level : "Build to start production"}
-                    </div>
-                  </div>
-                  {detail.level > 0 ? (
-                    <span className="text-chart-4">{signedRate(detail.base)}</span>
-                  ) : (
-                    <ChevronRight size={16} aria-hidden />
-                  )}
-                </Link>
-                {detail.sources.length > 0 && (
-                  <dl>
-                    {detail.sources.map(({ label, percent, amount }) => (
-                      <div key={label}>
-                        <dt>
-                          {label} <span className="text-muted-foreground">{signedRate(percent)}%</span>
-                        </dt>
-                        <dd className={amount < 0 ? "text-red-400" : "text-chart-4"}>
-                          {signedRate(amount)}
-                        </dd>
-                      </div>
-                    ))}
-                    <div className="border-t pt-2 font-semibold">
-                      <dt>Total per hour</dt>
-                      <dd>{signedRate(rate)}</dd>
-                    </div>
-                  </dl>
-                )}
-                {rate > 0 && full && (
-                  <p className="text-primary">
-                    Storage full · Spend {key} or upgrade Storage to collect more.
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
-        );
-      })}
-    </section>
   );
 }
 
@@ -571,10 +537,10 @@ function ActivityRow({
   if (!activeItem?.startedAt) {
     return (
       <Link to={linkTo} className="activity">
-        <Icon size={20} />
+        <Icon size={20} aria-hidden />
         <strong>{label}</strong>
         <span className="ml-auto text-muted-foreground">Idle</span>
-        <ChevronRight size={18} />
+        <ChevronRight size={18} aria-hidden />
       </Link>
     );
   }
@@ -593,6 +559,8 @@ function ActivityRow({
   } else {
     const key = type === "building" ? activeItem.buildingType : activeItem.nodeId;
     itemName = configs[key]?.name || key;
+    if (type === "building" && activeItem.targetLevel)
+      itemName += " · Level " + activeItem.targetLevel;
     const elapsed = Math.max(0, Math.floor((now - Date.parse(activeItem.startedAt)) / 1000));
     progress = Math.min(100, (elapsed / Math.max(1, activeItem.durationSec)) * 100);
     remSec = Math.max(0, activeItem.durationSec - elapsed);
@@ -600,9 +568,9 @@ function ActivityRow({
 
   return (
     <Link to={linkTo} className="activity">
-      <Icon size={20} />
+      <Icon size={20} aria-hidden />
       <div className="flex-1 min-w-0">
-        <strong className="block truncate">{itemName}</strong>
+        <strong className="block">{itemName}</strong>
         <div className="text-sm text-muted-foreground">
           {label} {queue.length > 1 && `· +${queue.length - 1} queued`}
         </div>
@@ -610,15 +578,21 @@ function ActivityRow({
           className="h-1 bg-border mt-1"
           role="progressbar"
           aria-label={label + " progress"}
+          aria-valuetext={Math.floor(progress) + "% complete"}
           aria-valuenow={Math.floor(progress)}
         >
           <div className="h-full bg-primary" style={{ width: progress + "%" }} />
         </div>
       </div>
-      <span className="text-primary tabular-nums">
-        {activeItem.pausedAt ? "Paused" : type === "ship" && !remSec ? "Finishing" : formatTime(remSec)}
+      <span className="queue-remaining">
+        {!activeItem.pausedAt && remSec > 0 && <span className="sr-only">Time remaining </span>}
+        {activeItem.pausedAt
+          ? "Paused"
+          : type === "ship" && !remSec
+            ? "Finishing"
+            : formatTime(remSec)}
       </span>
-      <ChevronRight size={18} />
+      <ChevronRight size={18} aria-hidden />
     </Link>
   );
 }
@@ -629,17 +603,24 @@ function FlightProgress({ fleet, now }: { fleet: FleetMovement; now: number }) {
   const percent = leg.progress * 100;
   const label = leg.returning ? "Return flight" : "Outbound flight";
   return (
-    <span className="flight-progress" data-return={leg.returning}
-      role="progressbar" aria-label={label} aria-valuenow={Math.floor(percent)}
-      title={label + " · " + Math.floor(percent) + "%"}>
+    <span
+      className="flight-progress"
+      data-return={leg.returning}
+      role="progressbar"
+      aria-label={label}
+      aria-valuenow={Math.floor(percent)}
+      aria-valuetext={Math.floor(percent) + "% of flight complete"}
+    >
       <span style={{ width: percent + "%" }} />
     </span>
   );
 }
 
 function earliest(fleets: FleetMovement[], field: "arrivalTime" | "returnArrivalTime") {
-  return fleets.reduce<FleetMovement | undefined>((next, f) =>
-    !next || Date.parse(f[field]!) < Date.parse(next[field]!) ? f : next, undefined);
+  return fleets.reduce<FleetMovement | undefined>(
+    (next, f) => (!next || Date.parse(f[field]!) < Date.parse(next[field]!) ? f : next),
+    undefined,
+  );
 }
 
 function MiningRow({ fleets, now }: { fleets: FleetMovement[]; now: number }) {
@@ -666,42 +647,52 @@ function MiningRow({ fleets, now }: { fleets: FleetMovement[]; now: number }) {
   );
   const countdown = (end: number) => (end > now ? duration((end - now) / 1000) : "soon");
   return (
-    <Link to={url} className="activity mining-row">
-      <Pickaxe size={19} />
-      <div className="min-w-0 flex-1">
-        <div className="mine-heading">
+    <Link to={url} className="fleet-operation mining-row">
+      <div className="operation-body">
+        <div className="operation-heading">
           <strong>
-            {first.target?.name ?? "Depleted field"} [{x}, {y}]
+            <Pickaxe size={17} aria-hidden />
+            Mining
           </strong>
-          <span>
+          <span className="operation-route">
+            {first.target?.name ?? "Depleted field"} [{x}, {y}]
+          </span>
+          <span className="operation-ships">
             {formatNumber(ships)} {ships === 1 ? "ship" : "ships"}
           </span>
         </div>
         {capacity > 0 && (
-          <div className="mine-load">
-            <div>
-              <strong>
+          <>
+            <div className="operation-status">
+              <span>
                 {formatNumber(loaded)} / {formatNumber(capacity)} ore
-              </strong>
-              <b>{Math.floor((loaded * 100) / capacity)}%</b>
-            </div>
-            <progress aria-label="Mining holds filled" max={capacity} value={loaded} />
-            <div>
-              <span>+{formatNumber(rate)}/min</span>
+                <span aria-hidden> · {Math.floor((loaded * 100) / capacity)}%</span>
+                {" · +"}
+                {formatNumber(rate)}/min
+              </span>
               {Number.isFinite(nextFull) && (
-                <span>
+                <strong>
                   {working.length > 1 ? "Next hold full" : "Full"}{" "}
                   {nextFull > now ? "in ~" + countdown(nextFull) : "soon"}
-                </span>
+                </strong>
               )}
             </div>
-          </div>
+            <progress
+              className="meter"
+              aria-label="Mining holds filled"
+              aria-valuetext={Math.floor((loaded * 100) / capacity) + "% full"}
+              max={capacity}
+              value={loaded}
+            />
+          </>
         )}
         {outbound.length + recovering.length + returning.length > 0 && (
           <div className="mine-transit">
             {outboundLeg && (
               <div>
-                <span>{outbound.length > 1 ? outbound.length + " outbound · next" : "Outbound"}</span>
+                <span>
+                  {outbound.length > 1 ? outbound.length + " outbound · next" : "Outbound"}
+                </span>
                 <span>{countdown(Date.parse(outboundLeg.arrivalTime))}</span>
                 <FlightProgress key={outboundLeg.id} fleet={outboundLeg} now={now} />
               </div>
@@ -715,14 +706,17 @@ function MiningRow({ fleets, now }: { fleets: FleetMovement[]; now: number }) {
             {returningLeg && (
               <div>
                 <span>{formatNumber(cargo(returning))} ore returning</span>
-                <span>{returning.length > 1 ? "Next " : ""}{countdown(Date.parse(returningLeg.returnArrivalTime!))}</span>
+                <span>
+                  {returning.length > 1 ? "Next " : ""}
+                  {countdown(Date.parse(returningLeg.returnArrivalTime!))}
+                </span>
                 <FlightProgress key={returningLeg.id} fleet={returningLeg} now={now} />
               </div>
             )}
           </div>
         )}
       </div>
-      <ChevronRight size={17} />
+      <ChevronRight size={17} aria-hidden />
     </Link>
   );
 }
@@ -740,11 +734,24 @@ function FleetCard({
 }) {
   const returning = fleet.status === "RETURNING";
   const leg = flightLeg(fleet, now);
-  const scanning = fleet.scanMode && !returning &&
-    (fleet.status === "OPERATING" || (leg && now >= leg.end));
-  const deadline = fleet.status === "HOLDING" ? fleet.guardUntil : returning
-    ? fleet.returnArrivalTime : fleet.arrivalTime;
-  const end = scanning ? Date.parse(fleet.arrivalTime) : leg?.end ?? Date.parse(deadline ?? "");
+  const scanning =
+    fleet.scanMode && !returning && (fleet.status === "OPERATING" || (leg && now >= leg.end));
+  const exploring =
+    !!fleet.expeditionSeconds &&
+    !returning &&
+    (fleet.status === "OPERATING" || (!!leg && now >= leg.end));
+  const delayed =
+    !!fleet.expeditionSeconds && returning && now < Date.parse(fleet.departedAt ?? "");
+  const deadline =
+    fleet.status === "HOLDING"
+      ? fleet.guardUntil
+      : returning
+        ? fleet.returnArrivalTime
+        : fleet.arrivalTime;
+  const end =
+    scanning || exploring
+      ? Date.parse(fleet.arrivalTime)
+      : (leg?.end ?? Date.parse(deadline ?? ""));
   const timeLeft = Math.max(0, Math.ceil((end - now) / 1000));
   const origin = fleet.origin?.name || "Unknown";
   const target = fleet.target?.name || "Destroyed";
@@ -761,52 +768,106 @@ function FleetCard({
 
   const totalShips = fleet.ships.reduce((a, b) => a + b.count, 0);
 
+  const name = fleet.expedition
+    ? fleet.expedition.mode === "RECON"
+      ? "Recon"
+      : fleet.expedition.mode === "DEEP"
+        ? "Deep dive"
+        : "Expedition"
+    : fleet.scanMode
+      ? fleet.scanMode.toLowerCase() + " scan"
+      : fleet.target?.type === "WORMHOLE"
+        ? "Rift operation"
+        : fleet.missionType === "SUPPORT"
+          ? fleet.siegeId
+            ? "Relief"
+            : "Guard"
+          : fleet.missionType === "HOLD"
+            ? "Reinforce"
+            : fleet.missionType === "CONQUER" && fleet.targetOwner === "SYSTEM"
+              ? "Colonize"
+              : fleet.missionType.toLowerCase();
+  const status = exploring
+    ? "Exploring"
+    : delayed
+      ? "Delayed"
+      : scanning
+        ? "Scanning"
+        : returning
+          ? "Returning"
+          : fleet.status === "HOLDING"
+            ? "Holding"
+            : "Outbound";
+  const detailsId = "manifest-" + fleet.id;
+
   return (
-    <div
-      className={`bg-card border transition-all ${isExpanded ? "border-primary/40" : "border-border hover:border-input"}`}
-    >
-      <button className="mission" onClick={toggleExpand} aria-expanded={isExpanded}>
-        <strong>
-          {missionIcon}
-          {fleet.scanMode
-            ? fleet.scanMode.toLowerCase() + " scan"
-            : fleet.target?.type === "WORMHOLE"
-              ? "Rift operation"
-              : fleet.missionType === "SUPPORT"
-                ? fleet.siegeId
-                  ? "Relief"
-                  : "Guard"
-                : fleet.missionType === "HOLD"
-                  ? "Reinforce"
-                  : fleet.missionType === "CONQUER" && fleet.targetOwner === "SYSTEM"
-                    ? "Colonize"
-                    : fleet.missionType.toLowerCase()}
-        </strong>
-        <span className="text-muted-foreground">
-          {scanning ? "Scanning · " : returning ? "Returning · " : ""}
-          {Number.isFinite(end) ? formatTime(timeLeft) : "Holding"}
-        </span>
-        {isExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-        <span className="col-span-full flex items-center gap-2 text-sm">
-          {fleet.status === "RETURNING" ? <RotateCcw size={15} /> : <ArrowRight size={15} />}
-          <span className="truncate">
-            {returning ? target : origin} → {returning ? origin : target}
+    <div>
+      <button
+        type="button"
+        className="fleet-operation"
+        onClick={toggleExpand}
+        aria-expanded={isExpanded}
+        aria-controls={isExpanded ? detailsId : undefined}
+      >
+        <span className="operation-body">
+          <span className="operation-heading">
+            <strong>
+              <span aria-hidden>{missionIcon}</span>
+              {name}
+            </strong>
+            <span className="operation-route">
+              <span className="sr-only">From </span>
+              {returning ? target : origin}
+              <span aria-hidden> → </span>
+              <span className="sr-only"> to </span>
+              {returning ? origin : target}
+            </span>
+            <span className="operation-ships">
+              {formatNumber(totalShips)} {totalShips === 1 ? "ship" : "ships"}
+            </span>
           </span>
-          {fleet.waveNumber && <span className="shrink-0 text-muted-foreground">Wave {fleet.waveNumber}/{fleet.waveCount}</span>}
-          <span className="ml-auto shrink-0">{formatNumber(totalShips)} {totalShips===1?"ship":"ships"}</span>
+          <span className="operation-status">
+            <span className="flight-state">
+              {status}
+              {fleet.waveNumber ? " · Wave " + fleet.waveNumber + "/" + fleet.waveCount : ""}
+              <span className="manifest-toggle">
+                {isExpanded ? "Hide details" : "Details"} <ChevronDown size={16} aria-hidden />
+              </span>
+            </span>
+            {Number.isFinite(end) && (
+              <strong>
+                <span className="sr-only">Time remaining </span>
+                {formatTime(timeLeft)}
+              </strong>
+            )}
+          </span>
+          {exploring ? (
+            <progress
+              aria-label="Exploration progress"
+              aria-valuetext={
+                Math.max(0, Math.floor(100 * (1 - timeLeft / fleet.expeditionSeconds!))) +
+                "% explored"
+              }
+              className="meter"
+              value={Math.max(0, fleet.expeditionSeconds! - timeLeft)}
+              max={fleet.expeditionSeconds}
+            />
+          ) : (
+            !scanning && <FlightProgress key={fleet.status} fleet={fleet} now={now} />
+          )}
         </span>
-        {!scanning && <FlightProgress key={fleet.status} fleet={fleet} now={now} />}
       </button>
 
       {isExpanded && (
-        <div className="px-4 pb-4 border-t border-border bg-panel/50 animate-in slide-in-from-top-1 duration-200">
-          <div className="grid md:grid-cols-2 gap-6 mt-4">
+        <div
+          id={detailsId}
+          className="manifest px-4 pb-4 border-t border-border bg-panel/50 animate-in slide-in-from-top-1 duration-200"
+        >
+          <div className="manifest-columns">
             <div>
               <div className="flex items-center gap-2 mb-3">
                 <Ship className="w-3.5 h-3.5 text-primary" />
-                <span className="text-sm font-bold text-primary tracking-widest uppercase">
-                  Composition
-                </span>
+                <span className="text-sm font-semibold">Composition</span>
               </div>
               <div className="grid gap-2">
                 {fleet.ships.map((s) => (
@@ -814,8 +875,8 @@ function FleetCard({
                     key={s.type}
                     className="flex justify-between items-center bg-card border border-border p-2 px-3"
                   >
-                    <span className="text-sm font-bold text-foreground uppercase tracking-wider">
-                      {s.type}
+                    <span className="text-sm font-medium text-foreground">
+                      {s.type.toLowerCase().replaceAll("_", " ")}
                     </span>
                     <span className="text-sm font-mono text-primary">{formatNumber(s.count)}</span>
                   </div>
@@ -825,31 +886,31 @@ function FleetCard({
             <div>
               <div className="flex items-center gap-2 mb-3">
                 <Package className="w-3.5 h-3.5 text-amber-400" />
-                <span className="text-sm font-bold text-amber-400 tracking-widest uppercase">Cargo</span>
+                <span className="text-sm font-semibold">Cargo</span>
               </div>
               <div className="grid gap-2">
                 {fleet.resources.length === 0 ? (
-                  <div className="text-sm text-subtle font-bold uppercase italic py-2">
-                    Hold is empty
-                  </div>
+                  <div className="text-sm text-muted-foreground py-2">Hold is empty</div>
                 ) : (
                   fleet.resources.map((r) => (
                     <div
                       key={r.type}
                       className="flex justify-between items-center bg-card border border-border p-2 px-3"
                     >
-                      <span className="text-sm font-bold text-foreground uppercase tracking-wider">
-                        {r.type}
+                      <span className="text-sm font-medium text-foreground">
+                        {r.type.toLowerCase()}
                       </span>
-                      <span className="text-sm font-mono text-amber-400">{formatNumber(r.amount)}</span>
+                      <span className="text-sm font-mono text-amber-400">
+                        {formatNumber(r.amount)}
+                      </span>
                     </div>
                   ))
                 )}
               </div>
             </div>
           </div>
-          <div className="mt-5 pt-3 border-t border-border flex justify-between items-center text-sm text-subtle font-bold uppercase tracking-widest">
-            <div className="flex gap-4">
+          <div className="mt-4 pt-3 border-t border-border text-sm text-muted-foreground">
+            <div className="flex flex-wrap gap-4">
               <span>
                 Origin:{" "}
                 <span className="text-muted-foreground">

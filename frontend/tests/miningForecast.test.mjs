@@ -41,7 +41,7 @@ test("Harvester forecast finishes even with no idle miners or a fractional fill 
     assert.equal(empty.cargo, 0);
     const trip = forecast(asteroid(), home, model, 1, null, 12);
     assert.equal(trip.cargo, capacity);
-    assert.equal(trip.roundTrip, 480 + Math.ceil(60000 * capacity / 29) / 1000);
+    assert.equal(trip.roundTrip, 480 + Math.ceil((60000 * capacity) / 29) / 1000);
   }
 });
 
@@ -51,6 +51,58 @@ test("the last miner can still return with a partial load at either mining rate"
     assert.equal(trip.recommended, 11);
     assert.equal(trip.cargo, 1234);
     assert.equal(trip.travel, 240);
-    assert.equal(trip.roundTrip, 480 + Math.ceil(60000 * 1234 / (11 * rate)) / 1000);
+    assert.equal(trip.roundTrip, 480 + Math.ceil((60000 * 1234) / (11 * rate)) / 1000);
   }
+});
+
+test("available ships and storage reservations do not hide the full recommendation", () => {
+  const short = forecast(asteroid(), home, miner, 5, null, 12);
+  assert.equal(short.needed, 11);
+  assert.equal(short.count, 5);
+  assert.equal(short.left, 634);
+  const reserved = forecast(
+    asteroid(),
+    { ...home, marketRoom: { titanium: 4400 } },
+    miner,
+    20,
+    null,
+    12,
+  );
+  assert.equal(reserved.count, 5);
+  assert.equal(reserved.storageLimited, true);
+  assert.equal(reserved.left, 634);
+});
+
+test("inbound and active miners reduce the haul without double-counting filled holds", () => {
+  const site = {
+    ...asteroid(1200),
+    field: {
+      available: 1200,
+      demand: [
+        { rate: 120, room: 360, start: 0 },
+        { rate: 120, room: 500, start: 300000 },
+      ],
+    },
+  };
+  const trip = forecast(site, home, { ...miner, rate: 60 }, 10, 4, 12, 0);
+  assert.equal(trip.onArrival, 840);
+  assert.equal(trip.cargo, 480);
+  assert.equal(trip.left, 240);
+  const competing = forecast(site, home, { ...miner, rate: 60 }, 10, 10, 12, 0);
+  assert.equal(competing.cargo, 800);
+  assert.equal(competing.left, 0);
+});
+
+test("a closing field limits the extraction window and blocks late fleets", () => {
+  const field = {
+    ...asteroid(900),
+    field: { available: 900, demand: [], expiresAt: new Date(300000).toISOString() },
+  };
+  const soon = forecast(field, home, { ...miner, rate: 60 }, 5, null, 12, 0);
+  assert.equal(soon.needed, 15);
+  assert.equal(soon.cargo, 300);
+  assert.equal(soon.left, 600);
+  const late = forecast(field, home, miner, 5, null, 12, 60000);
+  assert.equal(late.late, true);
+  assert.equal(late.cargo, 0);
 });

@@ -1,3 +1,4 @@
+import { Expedition } from "./Expeditions";
 import { useSurveySlots } from "./useSurveySlots";
 import { Commander, confirmHostility } from "./Commander";
 import { Planner } from "./empire/Planner";
@@ -19,13 +20,14 @@ type SpaceObjectTarget = {
   id: string;
   type: string;
   site?: import("./Frontier").FrontierSite;
+  field?: { expiresAt: string | null };
   name: string;
   x: number;
   y: number;
   distance: number;
   owner?: string;
   protected?: boolean;
-  commander?: { key:string; npc: boolean; name: string; planets: number };
+  commander?: { key: string; npc: boolean; name: string; planets: number };
   wormhole?: { isClosed: boolean };
   conquest?: { isActive: boolean; id?: string; initiatorId?: string };
 };
@@ -39,6 +41,7 @@ type ShipInventory = {
 export type Mission = "ATTACK" | "MINE" | "EXPLORE" | "CONQUER" | "HOLD" | "SUPPORT";
 
 type MapOrder = {
+  initialShips?: Record<string, number>;
   target: SpaceObjectTarget;
   mission: Mission;
   onSent: () => void;
@@ -54,7 +57,8 @@ function FleetForm({ order }: { order?: MapOrder }) {
 
   const [targetX, setTargetX] = useState<string>("");
   const [targetY, setTargetY] = useState<string>("");
-  const [targetInfo, setTargetInfo] = useState<SpaceObjectTarget | null>(order?.target ?? null);
+  const [lookedUp, setTargetInfo] = useState<SpaceObjectTarget | null>(null);
+  const targetInfo = order?.target ?? lookedUp;
   const [isFetchingTarget, setIsFetchingTarget] = useState(false);
   const [targetError, setTargetError] = useState<string | null>(null);
 
@@ -62,21 +66,24 @@ function FleetForm({ order }: { order?: MapOrder }) {
 
   const [availableShips, setAvailableShips] = useState<Record<string, any>>({});
   const [currentShips, setCurrentShips] = useState<ShipInventory[]>([]);
-  const [selectedShips, setSelectedShips] = useState<Record<string, number>>({});
+  const [selectedShips, setSelectedShips] = useState<Record<string, number>>(
+    order?.initialShips ?? {},
+  );
+  const [usingRecommendation, setUsingRecommendation] = useState(!!order);
   const [isDispatching, setIsDispatching] = useState(false);
   const [dispatchError, setDispatchError] = useState<string | null>(null);
   const [dispatchSuccess, setDispatchSuccess] = useState(false);
   const [searchParams] = useSearchParams();
 
   const survey = targetInfo?.site?.kind === "SIGNAL";
-  const next=targetInfo?.site?.reinforcement;
-  const [,tick]=useState(0);
-  useEffect(()=>{
-    if(!next)return;
-    const timer=setInterval(()=>tick(t=>t+1),1000);
-    return ()=>clearInterval(timer);
-  },[next]);
-  const needsSurvey = survey && !user?.researchedNodes.some(t=>t.nodeId==="PROSPECTING");
+  const next = targetInfo?.site?.reinforcement;
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!next && !targetInfo?.site?.ends && !targetInfo?.field?.expiresAt) return;
+    const timer = setInterval(() => tick((t) => t + 1), 1000);
+    return () => clearInterval(timer);
+  }, [next, targetInfo?.site?.ends, targetInfo?.field?.expiresAt]);
+  const needsSurvey = survey && !user?.researchedNodes.some((t) => t.nodeId === "PROSPECTING");
   const slots = useSurveySlots(survey && !needsSurvey ? targetInfo?.id : undefined);
   const embedded = !!order;
   useEffect(() => {
@@ -87,6 +94,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
 
   useEffect(() => {
     if (embedded) return;
+    setUsingRecommendation(false);
     setTargetInfo(null);
     setMissionType(null);
     setTargetError(null);
@@ -119,7 +127,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
           return;
         }
         if (data.data.type === "site") {
-          setMissionType(data.data.site.kind==="PIRATE"?"ATTACK":"EXPLORE");
+          setMissionType(data.data.site.kind === "PIRATE" ? "ATTACK" : "EXPLORE");
         } else if (data.data.type === "wormhole") {
           setMissionType("HOLD");
           setSelectedShips({});
@@ -134,7 +142,8 @@ function FleetForm({ order }: { order?: MapOrder }) {
           setMissionType("MINE");
         } else if (data.data.type === "anomaly") setMissionType("EXPLORE");
       } catch (err: any) {
-        if (!controller.signal.aborted) setTargetError(err.response?.data?.error || "Target not found");
+        if (!controller.signal.aborted)
+          setTargetError(err.response?.data?.error || "Target not found");
       } finally {
         if (!controller.signal.aborted) setIsFetchingTarget(false);
       }
@@ -195,12 +204,13 @@ function FleetForm({ order }: { order?: MapOrder }) {
   }, [fetchShips]);
 
   const handleShipQuantity = (type: string, val: string) => {
+    setUsingRecommendation(false);
     const num = parseInt(val, 10);
     const max = currentShips.find((s) => s.type === type)?.count || 0;
-    setSelectedShips((p) => ({
-      ...p,
+    setSelectedShips({
+      ...picked,
       [type]: isNaN(num) ? 0 : Math.min(Math.max(0, num), max),
-    }));
+    });
   };
 
   const handleDispatch = async () => {
@@ -216,7 +226,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
         targetId: targetInfo?.id || "",
         missionType,
         expectedSiege: targetInfo?.conquest?.id ?? null,
-        expectedOutpost:pirate?arrivalSite?.name:undefined,
+        expectedOutpost: pirate ? arrivalSite?.name : undefined,
         ships: Object.fromEntries(dispatchShips),
       });
       void refreshUser();
@@ -225,6 +235,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
         return;
       }
       setDispatchSuccess(true);
+      setUsingRecommendation(false);
       setSelectedShips({});
       fetchShips();
       setTimeout(() => setDispatchSuccess(false), 5000);
@@ -242,22 +253,58 @@ function FleetForm({ order }: { order?: MapOrder }) {
 
   const active = !!targetInfo?.conquest?.isActive;
   const neutral = targetInfo?.owner === "SYSTEM";
-  const planning = targetInfo?.type === "planet" &&
-    (missionType === "ATTACK" || missionType === "CONQUER" ||
-     missionType === "HOLD" || missionType === "SUPPORT");
+  const planning =
+    targetInfo?.type === "planet" &&
+    (missionType === "ATTACK" ||
+      missionType === "CONQUER" ||
+      missionType === "HOLD" ||
+      missionType === "SUPPORT");
   const operation = targetInfo?.type === "wormhole";
-  const pirate = targetInfo?.site?.kind==="PIRATE";
+  const pirate = targetInfo?.site?.kind === "PIRATE";
   const readyFighters = currentShips.find((s) => s.type === "FIGHTER")?.count ?? 0;
   const mining = targetInfo?.type === "asteroid";
   const choices = currentShips.filter(({ type, count }) => {
     if (count < 1) return false;
-    if (survey) return type==="SCANNER";
-    if(pirate) return availableShips[type]?.offense>0;
+    if (survey) return type === "SCANNER";
+    if (pirate) return availableShips[type]?.offense > 0;
     if (mining) return type === "MINER" || type === "EXCAVATOR";
     if (operation || planning) return deployable(type, missionType, availableShips);
     return true;
   });
-  const dispatchShips = Object.entries(selectedShips).filter(
+  const fighterSeconds =
+    targetInfo && availableShips.FIGHTER
+      ? Math.ceil(
+          Math.hypot(targetInfo.x - selectedPlanet.x, targetInfo.y - selectedPlanet.y) /
+            availableShips.FIGHTER.distancePerSecond,
+        )
+      : 0;
+  const atArrival = (seconds: number) =>
+    next && Date.now() + seconds * 1000 >= Date.parse(next.at)
+      ? { ...targetInfo!.site!, ...next }
+      : targetInfo?.site;
+  const suggested = pirate ? atArrival(fighterSeconds)?.suggestion : undefined;
+  const recommendedFighters = Math.min(readyFighters, suggested ?? 0);
+  // 1,800 strength-minutes over ten minutes qualifies for the shared pool.
+  // Prefer fast warships for a small contribution, leaving the rest at home.
+  const riftShips: Record<string, number> = {};
+  let missingPower = 180;
+  if (operation) {
+    for (const { type, count } of [...choices].sort(
+      (a, b) => availableShips[b.type].distancePerSecond - availableShips[a.type].distancePerSecond,
+    )) {
+      if (missingPower <= 0) break;
+      const power = availableShips[type].offense;
+      riftShips[type] = Math.min(count, Math.ceil(missingPower / power));
+      missingPower -= riftShips[type] * power;
+    }
+  }
+  const picked: Record<string, number> =
+    operation && usingRecommendation
+      ? riftShips
+      : pirate && usingRecommendation && recommendedFighters
+        ? { FIGHTER: recommendedFighters }
+        : selectedShips;
+  const dispatchShips = Object.entries(picked).filter(
     ([type, n]) => n > 0 && choices.some((ship) => ship.type === type && ship.count >= n),
   );
   const anyShipsSelected = dispatchShips.length > 0;
@@ -273,14 +320,13 @@ function FleetForm({ order }: { order?: MapOrder }) {
   }
 
   // The target label rounds distance. Flight times use the full coordinate distance.
-  const etaSeconds = targetInfo && minSpeed !== Infinity
-    ? Math.ceil(Math.hypot(targetInfo.x - selectedPlanet.x, targetInfo.y - selectedPlanet.y) / minSpeed)
-    : 0;
-  const fighterSeconds=targetInfo && availableShips.FIGHTER
-    ? Math.ceil(Math.hypot(targetInfo.x-selectedPlanet.x,targetInfo.y-selectedPlanet.y)/availableShips.FIGHTER.distancePerSecond):0;
-  const atArrival=(seconds:number)=> next && Date.now()+seconds*1000>=Date.parse(next.at) ? {...targetInfo!.site!,...next}:targetInfo?.site;
-  const arrivalSite=atArrival(etaSeconds||fighterSeconds);
-  const suggested=pirate?atArrival(fighterSeconds)?.suggestion:undefined;
+  const etaSeconds =
+    targetInfo && minSpeed !== Infinity
+      ? Math.ceil(
+          Math.hypot(targetInfo.x - selectedPlanet.x, targetInfo.y - selectedPlanet.y) / minSpeed,
+        )
+      : 0;
+  const arrivalSite = atArrival(etaSeconds || fighterSeconds);
   const own = user?.planets.some((p) => p.id === targetInfo?.id);
   const hostile = targetInfo?.type === "planet";
   const safe = hostile && !own && targetInfo?.protected;
@@ -321,16 +367,34 @@ function FleetForm({ order }: { order?: MapOrder }) {
     missionType === "CONQUER" &&
     targetInfo?.type === "planet" &&
     selectedShips.COLONY_SHIP !== 1;
-  const tooLate = targetInfo?.site && Date.now()+etaSeconds*1000 >= Date.parse(targetInfo.site.ends);
-  const canSend =
-    !(survey && slots.blocked) &&
-    !tooLate && !needsSurvey &&
-    targetInfo &&
-    validMission &&
-    dispatchShips.length > 0 &&
-    !needsColonyShip &&
-    !(missionType === "CONQUER" && user?.licenses?.free === 0) &&
-    !(missionType === "CONQUER" && !neutral && population < 10);
+  const expiry = targetInfo?.field?.expiresAt ?? targetInfo?.site?.ends;
+  const left = expiry ? (Date.parse(expiry) - Date.now()) / 1000 : Infinity;
+  const tooLate = etaSeconds >= left;
+  const dispatchReason = !validMission
+    ? "Select an available mission."
+    : needsSurvey
+      ? "Research Prospecting first."
+      : survey && slots.blocked
+        ? slots.label
+        : tooLate
+          ? left <= 0
+            ? "Site expired."
+            : "Too late · " +
+              duration(etaSeconds) +
+              " flight, only " +
+              duration(left) +
+              " left. Try a closer planet."
+          : missionType === "CONQUER" && user?.licenses?.free === 0
+            ? "No free colony license."
+            : needsColonyShip
+              ? "Select one Colony Ship."
+              : !anyShipsSelected
+                ? "Select ships to dispatch."
+                : missionType === "CONQUER" && !neutral && population < 10
+                  ? "Escort strength " + population + " / 10 required."
+                  : "";
+
+  const canSend = !!targetInfo && !dispatchReason;
 
   return (
     <div className={order ? "space-y-4" : "command armada"}>
@@ -429,6 +493,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
                     disabled={!enabled || targetInfo?.wormhole?.isClosed}
                     aria-pressed={validMission?.[0] === key}
                     onClick={() => {
+                      setUsingRecommendation(false);
                       setSelectedShips({});
                       setMissionType(key);
                     }}
@@ -441,185 +506,245 @@ function FleetForm({ order }: { order?: MapOrder }) {
           </section>
         </>
       )}
-      <section className={order ? "bg-card border border-border p-4 flex flex-col" : "well hangar"}>
-        <h2 className={order ? "text-[13px] font-bold text-primary mb-3" : ""}>
-          {order ? "Choose ships" : "Stationed ships"}
-          {!order && (
-            <button onClick={() => setSelectedShips({})} disabled={!anyShipsSelected}>
-              Clear selection
-            </button>
-          )}
-        </h2>
-        {survey && !needsSurvey && <p className="text-sm text-cyan-200">{slots.duplicate ? "Survey in progress · " : ""}{slots.label}</p>}
-        {needsSurvey && (
-          <Link to="/techtree" state={{ reviewNodeId: "PROSPECTING" }}>
-            Research Prospecting first →
-          </Link>
-        )}
-        {tooLate && <p role="alert">This site expires before arrival.</p>}
-        {next && arrivalSite && <p className="text-amber-300 text-sm">
-          At arrival · {arrivalSite.name} · {arrivalSite.fighters} Fighters · {arrivalSite.sentinels} Sentinels
-          {!!arrivalSite.bulwarks && ` · ${arrivalSite.bulwarks} Bulwarks`}
-        </p>}
-        {suggested && arrivalSite && (
-          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-            <button type="button" className="rounded border border-primary/60 px-3 py-2 text-primary disabled:opacity-60"
-              onClick={() => setSelectedShips({ FIGHTER: suggested })}
-              disabled={suggested > readyFighters}>
-              {suggested > readyFighters ? `${suggested} Fighters for full loot · ${readyFighters} idle` : `Use ${suggested} Fighters for full loot`}
-            </button>
-            <span>{arrivalSite.fluxChance}% chance of 1 Flux</span>
-          </div>
-        )}
-        {pirate && arrivalSite && (
-          <PirateForecast
-            site={arrivalSite}
-            selected={Object.fromEntries(dispatchShips)}
-            config={availableShips}
-            flight={etaSeconds}
-          />
-        )}
-        {validMission && missionType === "CONQUER" && user?.licenses && (
-          <License compact capacity={user.licenses} />
-        )}
-        {planning && targetInfo && validMission && missionType && (
-          <SiegePlanner
-            key={targetInfo.id + missionType}
+      {targetInfo?.type === "anomaly" ? (
+        <div className="well p-4">
+          <Expedition
+            key={targetInfo.id}
             target={targetInfo.id}
-            mission={missionType}
-            config={availableShips}
-            available={counts(choices)}
-            selected={Object.fromEntries(dispatchShips)}
-            choose={setSelectedShips}
-            flight={etaSeconds}
-            active={active}
-            neutral={neutral}
-            own={!!own}
-            expedition={
-              missionType !== "CONQUER" && (user?.planets.length ?? 0) > 1
-                ? (draft) => (
-                    <Planner
-                      target={targetInfo}
-                      label={String(validMission[1])}
-                      mission={missionType}
-                      config={availableShips}
-                      draft={draft}
-                      onSent={() => {
-                        setSelectedShips({});
-                        if (order) order.onSent();
-                        else void fetchShips();
-                      }}
-                    />
-                  )
-                : undefined
-            }
+            onSent={order?.onSent ?? fetchShips}
           />
-        )}
-        {choices.length === 0 ? (
-          <div className="bg-panel border border-border p-4 text-subtle text-sm font-bold tracking-normal text-center">
-            {operation || planning
-              ? "No eligible ships here. Build warships at the shipyard."
-              : "No ships stationed here"}
-          </div>
-        ) : (
-          <div className="fleet-options grid gap-3 grid-cols-[repeat(auto-fit,minmax(min(100%,190px),1fr))]">
-            {choices.map((ship) => {
-              const cfg = availableShips[ship.type];
-              if (!cfg) return null;
-              const limit = survey
-                ? 1
-                : missionType === "CONQUER" && ship.type === "COLONY_SHIP"
-                  ? 1
-                  : ship.count;
-              const q = selectedShips[ship.type] || 0;
-              return (
-                <div
-                  key={ship.type}
-                  data-picked={q > 0}
-                  className="bg-panel border border-border p-2 flex flex-col"
-                >
-                  <div className="flex gap-2 mb-2 items-center">
-                    <img
-                      src={shipArt(ship.type)}
-                      alt={cfg.name}
-                      className="w-14 h-14 object-cover border border-border shrink-0"
-                    />
-                    <div className="flex flex-col overflow-hidden">
-                      <span className="text-[13px] font-bold text-foreground truncate">
-                        {cfg.name}
-                      </span>
-                      <span className="text-[13px] text-primary tracking-normal truncate">
-                        {ship.count} available{operation && " · " + cfg.offense + " str."}
-                        {missionType === "ATTACK" &&
-                          cfg.offense > 0 &&
-                          " · " + cfg.capacity + " cargo"}
-                        {planning &&
-                          missionType !== "ATTACK" &&
-                          cfg.offense > 0 &&
-                          " · " + cfg.cost.population + " strength"}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="flex gap-1 mt-auto">
-                    <input
-                      type="number"
-                      placeholder="0"
-                      min="0"
-                      max={limit}
-                      value={q || ""}
-                      onChange={(e) =>
-                        handleShipQuantity(ship.type, String(Math.min(limit, +e.target.value)))
-                      }
-                      aria-label={cfg.name + " quantity"}
-                      disabled={!validMission || isDispatching}
-                      className="w-full min-w-0 bg-card border border-border text-center text-sm text-foreground px-1 py-2 focus:outline-none focus:border-primary"
-                    />
-                    <button
-                      disabled={!validMission || isDispatching}
-                      onClick={() => handleShipQuantity(ship.type, String(limit))}
-                      className="px-2 bg-card text-muted-foreground border border-border hover:text-primary hover:border-primary text-[13px] font-bold tracking-normal transition-colors"
-                    >
-                      Max
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      <div className={order ? "mission-confirm" : "mission-confirm well"}>
-        {!order && dispatchSuccess && <p role="status">Fleet dispatched</p>}
-        {dispatchError && <p role="alert">{dispatchError}</p>}
-        {operation && (
-          <p>
-            {strength.toLocaleString()} strength · Time on station earns a share of the Flux pool.
-          </p>
-        )}
-        {needsColonyShip && <p>Select one Colony Ship.</p>}
-        <div>
-          <span>
-            {!order && (
-              <strong>
-                {validMission
-                  ? validMission[1] + " · " + targetInfo?.name
-                  : targetInfo
-                    ? "Choose mission"
-                    : "Awaiting target"}{" "}
-                ·{" "}
-              </strong>
-            )}
-            {formatNumber(totalShipsSelected)} ships
-            {reinforcing && " · " + population + " strength"}
-            {targetInfo && anyShipsSelected && <Arrival seconds={etaSeconds} />}
-          </span>
-          <button disabled={!canSend || isDispatching} onClick={handleDispatch}>
-            <Send size={16} />{" "}
-            {isDispatching ? "Sending…" : operation ? "Send warships" : "Dispatch"}
-          </button>
         </div>
-      </div>
+      ) : (
+        <>
+          <section
+            className={order ? "bg-card border border-border p-4 flex flex-col" : "well hangar"}
+          >
+            <h2 className={order ? "text-[13px] font-bold text-primary mb-3" : ""}>
+              {order ? "Choose ships" : "Stationed ships"}
+              {!order && (
+                <button
+                  onClick={() => {
+                    setUsingRecommendation(false);
+                    setSelectedShips({});
+                  }}
+                  disabled={!anyShipsSelected}
+                >
+                  Clear selection
+                </button>
+              )}
+            </h2>
+            {operation && choices.length > 0 && (
+              <div className="trip-line mb-3">
+                <button
+                  type="button"
+                  className="text-primary py-2"
+                  onClick={() => setUsingRecommendation(true)}
+                >
+                  Suggest fleet
+                </button>
+                <span>
+                  {missingPower > 0
+                    ? "All available warships · More time needed for the shared reward."
+                    : "180 strength for 10 minutes qualifies for the shared reward."}
+                </span>
+              </div>
+            )}
+            {survey && !needsSurvey && slots.blocked && (
+              <p className="text-sm text-cyan-200">{slots.label}</p>
+            )}
+            {needsSurvey && (
+              <Link to="/techtree" state={{ reviewNodeId: "PROSPECTING" }}>
+                Research Prospecting first →
+              </Link>
+            )}
+
+            {next && arrivalSite && (
+              <p className="text-amber-300 text-sm">
+                At arrival · {arrivalSite.name} · {arrivalSite.fighters} Fighters ·{" "}
+                {arrivalSite.sentinels} Sentinels
+                {!!arrivalSite.bulwarks && ` · ${arrivalSite.bulwarks} Bulwarks`}
+              </p>
+            )}
+            {suggested && arrivalSite && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <button
+                  type="button"
+                  className="rounded border border-primary/60 px-3 py-2 text-primary disabled:opacity-60"
+                  onClick={() => {
+                    setUsingRecommendation(true);
+                    setSelectedShips({ FIGHTER: recommendedFighters });
+                  }}
+                  disabled={!recommendedFighters || fighterSeconds >= left}
+                >
+                  {suggested > readyFighters
+                    ? `Use ${readyFighters} available · ${suggested} for full loot`
+                    : `Use ${suggested} Fighters for full loot`}
+                </button>
+                <span>{arrivalSite.fluxChance}% chance of 1 Flux</span>
+              </div>
+            )}
+            {pirate && arrivalSite && (
+              <PirateForecast
+                site={arrivalSite}
+                selected={Object.fromEntries(dispatchShips)}
+                config={availableShips}
+                flight={etaSeconds}
+              />
+            )}
+            {validMission && missionType === "CONQUER" && user?.licenses && (
+              <License compact capacity={user.licenses} />
+            )}
+            {planning && targetInfo && validMission && missionType && (
+              <SiegePlanner
+                key={targetInfo.id + missionType}
+                target={targetInfo.id}
+                mission={missionType}
+                config={availableShips}
+                available={counts(choices)}
+                selected={Object.fromEntries(dispatchShips)}
+                choose={setSelectedShips}
+                flight={etaSeconds}
+                active={active}
+                neutral={neutral}
+                own={!!own}
+                expedition={
+                  missionType !== "CONQUER" && (user?.planets.length ?? 0) > 1
+                    ? (draft) => (
+                        <Planner
+                          target={targetInfo}
+                          label={String(validMission[1])}
+                          mission={missionType}
+                          config={availableShips}
+                          draft={draft}
+                          onSent={() => {
+                            setSelectedShips({});
+                            if (order) order.onSent();
+                            else void fetchShips();
+                          }}
+                        />
+                      )
+                    : undefined
+                }
+              />
+            )}
+            {choices.length === 0 ? (
+              <div className="bg-panel border border-border p-4 text-subtle text-sm font-bold tracking-normal text-center">
+                {operation || planning
+                  ? "No eligible ships here. Build warships at the shipyard."
+                  : "No ships stationed here"}
+              </div>
+            ) : (
+              <div className="fleet-options grid gap-3 grid-cols-[repeat(auto-fit,minmax(min(100%,190px),1fr))]">
+                {choices.map((ship) => {
+                  const cfg = availableShips[ship.type];
+                  if (!cfg) return null;
+                  const limit = survey
+                    ? 1
+                    : missionType === "CONQUER" && ship.type === "COLONY_SHIP"
+                      ? 1
+                      : ship.count;
+                  const q = picked[ship.type] || 0;
+                  return (
+                    <div
+                      key={ship.type}
+                      data-picked={q > 0}
+                      className="bg-panel border border-border p-2 flex flex-col"
+                    >
+                      <div className="flex gap-2 mb-2 items-center">
+                        <img
+                          src={shipArt(ship.type)}
+                          alt={cfg.name}
+                          className="w-14 h-14 object-cover border border-border shrink-0"
+                        />
+                        <div className="flex flex-col overflow-hidden">
+                          <span className="text-[13px] font-bold text-foreground truncate">
+                            {cfg.name}
+                          </span>
+                          <span className="text-[13px] text-primary tracking-normal truncate">
+                            {ship.count} available{operation && " · " + cfg.offense + " str."}
+                            {missionType === "ATTACK" &&
+                              cfg.offense > 0 &&
+                              " · " + cfg.capacity + " cargo"}
+                            {planning &&
+                              missionType !== "ATTACK" &&
+                              cfg.offense > 0 &&
+                              " · " + cfg.cost.population + " strength"}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex gap-1 mt-auto">
+                        <input
+                          type="number"
+                          placeholder="0"
+                          min="0"
+                          max={limit}
+                          value={q || ""}
+                          onChange={(e) =>
+                            handleShipQuantity(ship.type, String(Math.min(limit, +e.target.value)))
+                          }
+                          aria-label={cfg.name + " quantity"}
+                          disabled={!validMission || isDispatching}
+                          className="w-full min-w-0 bg-card border border-border text-center text-sm text-foreground px-1 py-2 focus:outline-none focus:border-primary"
+                        />
+                        <button
+                          disabled={!validMission || isDispatching}
+                          onClick={() => handleShipQuantity(ship.type, String(limit))}
+                          className="px-2 bg-card text-muted-foreground border border-border hover:text-primary hover:border-primary text-[13px] font-bold tracking-normal transition-colors"
+                        >
+                          Max
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          <div className={order ? "mission-confirm" : "mission-confirm well"}>
+            {!order && dispatchSuccess && <p role="status">Fleet dispatched</p>}
+            {dispatchError && <p role="alert">{dispatchError}</p>}
+            {operation && (
+              <p>
+                {strength.toLocaleString()} strength · Time on station earns a share of the Flux
+                pool.
+              </p>
+            )}
+            {targetInfo && dispatchReason && (
+              <p className="launch-block" role="status">
+                {dispatchReason}
+              </p>
+            )}
+            <div>
+              <span>
+                {!order && (
+                  <strong>
+                    {validMission
+                      ? validMission[1] + " · " + targetInfo?.name
+                      : targetInfo
+                        ? "Choose mission"
+                        : "Awaiting target"}{" "}
+                    ·{" "}
+                  </strong>
+                )}
+                {formatNumber(totalShipsSelected)} ships
+                {reinforcing && " · " + population + " strength"}
+                {targetInfo && anyShipsSelected && <Arrival seconds={etaSeconds} />}
+              </span>
+              <button disabled={!canSend || isDispatching} onClick={handleDispatch}>
+                <Send size={16} />{" "}
+                {isDispatching
+                  ? "Sending…"
+                  : tooLate
+                    ? "Too late"
+                    : operation
+                      ? "Send warships"
+                      : "Dispatch"}
+              </button>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }

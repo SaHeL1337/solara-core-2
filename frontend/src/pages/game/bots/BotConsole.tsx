@@ -66,6 +66,21 @@ type Entry = {
   };
 };
 type Report = {
+  conflict?: {
+    protected: number;
+    active: number;
+    nextExpiry: string | null;
+    launches: {
+      bot: boolean;
+      rival: boolean;
+      targets: number;
+      scans: number;
+      raids: number;
+      conquests: number;
+      reinforcements: number;
+      peak: number;
+    }[];
+  };
   scarcity?: {worlds:number;dry:number;mean:number};
   mining?: {
     bot: boolean;
@@ -275,6 +290,29 @@ export default function BotConsole() {
           Regional belts and temporary discoveries are excluded.
         </small>
       </section>
+      {report.conflict && (
+        <section className="well">
+          <h2>Commander conflict · 24h</h2>
+          <p>
+            {report.conflict.protected} of {report.conflict.active} commanders protected
+            {report.conflict.nextExpiry && ` · Next expiry ${time(report.conflict.nextExpiry)}`}
+          </p>
+          {!report.conflict.launches.length && <small>No hostile launches between commanders.</small>}
+          {report.conflict.launches.map((m) => (
+            <div className="r-line" key={String(m.bot) + String(m.rival)}>
+              <strong>{m.bot ? "Bots" : "Humans"} → {m.rival ? "bots" : "humans"}</strong>
+              <span>
+                Scans {m.scans} · Raids {m.raids} · Conquest attempts {m.conquests} ·{" "}
+                Reinforcements {m.reinforcements}
+              </span>
+              <small>
+                {m.targets} {m.targets === 1 ? "target" : "targets"} · Up to {m.peak} combat{" "}
+                {m.peak === 1 ? "fleet" : "fleets"} against one commander
+              </small>
+            </div>
+          ))}
+        </section>
+      )}
       {editing && (
         <section ref={form} className="well tuning">
           <div className="r-line">

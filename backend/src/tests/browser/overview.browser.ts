@@ -1,0 +1,235 @@
+import { expect, it } from "vitest";
+import { player, button, fits } from "./game";
+import { colony } from "./universe";
+import { prisma } from "../../lib/prisma";
+
+it("keeps a busy overview readable, filterable and keyboard accessible at phone and desktop sizes", async () => {
+  await colony(
+    "Helios",
+    "Aster",
+    10,
+    {},
+    {
+      TITANIUM_MINE: 15,
+      SILICATE_MINE: 16,
+      ISOTOPE_COLLECTOR: 11,
+      SHIPYARD: 8,
+      HOUSING_BLOCK: 6,
+      TRADING_HUB: 1,
+      STORAGE: 6,
+      GOVERNMENT_BUILDING: 4,
+      SHIELD_GENERATOR: 4,
+      PLANETARY_DEFENSE: 10,
+    },
+  );
+  const now = Date.now();
+  const at = (d: number) => new Date(now + d * 1000).toISOString();
+  await prisma.spaceObject.update({
+    where: { id: "Helios" },
+    data: { name: "Home Planet", planet: { update: { planetType: "ICE" } } },
+  });
+  const page = await player("Aster", 1650);
+  const base = {
+    origin: { name: "Home Planet", x: 172, y: 255 },
+    startTime: at(-600),
+    arrivalTime: at(-130),
+    resources: [],
+  };
+  const fields = Array.from({ length: 10 }, (_, i) => ({
+    ...base,
+    missionType: "MINE",
+    status: "OPERATING",
+    id: "m" + i,
+    target: {
+      id: "field" + i,
+      name: i % 2 ? "Shipwreck" : "Metallic Asteroid",
+      x: 179 + i,
+      y: 250 - i,
+    },
+    cargoLimit: 330 * (i + 1),
+    miningRate: 72 * (i + 1),
+    ships: [{ type: "MINER", count: 2 + i }],
+    resources: [{ type: "TITANIUM", amount: 170 + i * 46 }],
+  }));
+  const explorer = {
+    ...base,
+    id: "e",
+    target: { name: "Rich deposit", x: 10, y: 15 },
+    missionType: "EXPLORE",
+    status: "RETURNING",
+    returnArrivalTime: at(60),
+    ships: [{ type: "SCANNER", count: 1 }],
+  };
+  await page.route("**/api/fleet/movements?*", (route) =>
+    route.fulfill({
+      json: {
+        version: "sample",
+        data: [
+          explorer,
+          ...fields,
+          { ...fields[0], id: "extra", status: "EN_ROUTE", arrivalTime: at(300), resources: [] },
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/users/state?*", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.active.x = 172;
+    data.active.y = 255;
+    data.graceUntil = at(30000);
+    data.analysis = { points: 9512, target: 30000 };
+    data.active.trading = {
+      now: at(0),
+      total: 1,
+      entries: [
+        {
+          kind: "market",
+          due: at(1000),
+          trade: {
+            id: "sample",
+            phase: "DELIVERED",
+            partner: "RinNovak",
+            other: "Home Planet",
+            send: "titanium",
+            sendAmount: 915,
+            receive: "silicate",
+            receiveAmount: 617,
+            acceptedAt: at(-2000),
+            arrivesAt: at(-300),
+            back: at(1000),
+          },
+        },
+      ],
+    };
+    await route.fulfill({ json: data });
+  });
+  await page.route("**/api/ships/production?*", (route) =>
+    route.fulfill({
+      json: {
+        data: [
+          {
+            id: "s",
+            shipType: "MINER",
+            name: "Miner",
+            quantity: 50,
+            completedCount: 33,
+            startedAt: at(-5),
+            durationSec: 17,
+            status: "BUILDING",
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/buildings/buildings?*", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.data.queue = [
+      {
+        buildingType: "STORAGE",
+        targetLevel: 7,
+        status: "BUILDING",
+        durationSec: 100,
+        startedAt: at(-60),
+        finishedAt: at(40),
+      },
+    ];
+    await route.fulfill({ json: data });
+  });
+  await page.goto("/dashboard");
+  const fleet = page.getByRole("region", { name: /Fleet activity/ });
+  await fleet.waitFor();
+  await page.locator(".colony-stage").waitFor();
+  await page.getByText("Storage · Level 7").waitFor();
+  await page.waitForFunction(() => document.querySelector(".overview .stat-row"));
+  await fits(page);
+  const tree = await fleet.ariaSnapshot();
+  expect(tree).toContain("% of flight complete");
+  expect(tree).toContain("51% full");
+  expect(tree).toContain("Outbound");
+  const planet = page.getByRole("region", { name: "Planet activity", exact: true });
+  expect((await planet.boundingBox())!.y).toBe((await fleet.boundingBox())!.y);
+  const scene = await page.locator(".colony-stage").boundingBox();
+  expect(scene!.width).toBeGreaterThan(1300);
+  expect((await fleet.boundingBox())!.y).toBeGreaterThan(scene!.y + scene!.height);
+  const protection = page.getByRole("link", { name: /attack protection left/ });
+  const badge = await protection.boundingBox();
+  expect(badge!.x).toBeGreaterThan(scene!.x + scene!.width * 0.8);
+  expect(badge!.y + badge!.height).toBeLessThan(scene!.y + scene!.height);
+  expect(await protection.getAttribute("href")).toBe("/wiki/map#attack-protection");
+  const titanium = page.locator(".balances").getByRole("button", { name: /^Titanium/ });
+  const stock = page.getByRole("dialog", { name: "Resource details" });
+  await titanium.hover();
+  await page
+    .locator(".balance-preview")
+    .getByText(/per hour/)
+    .waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator(".balance-preview").waitFor({ state: "hidden" });
+  await titanium.focus();
+  await page.keyboard.press("Enter");
+  await stock.getByText("Level 15", { exact: true }).waitFor();
+  expect(await stock.getByText("Harvester class", { exact: false }).isVisible()).toBe(true);
+  await stock.getByRole("button", { name: /Silicate/ }).click();
+  await stock.getByText("Level 16", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await stock.waitFor({ state: "hidden" });
+  await page.getByText("Hide colony", { exact: true }).click();
+  expect(await protection.isVisible()).toBe(true);
+  await button(page, "Show colony").click();
+  await page.locator(".colony-stage").waitFor();
+  expect(tree).toContain("From Rich deposit to Home Planet");
+  expect(tree).toContain("Mining holds filled");
+  expect(tree).toContain("Return flight");
+  expect(tree).toContain("Time remaining");
+  for (const width of [1650, 1370, 1280, 1024, 800, 390, 320]) {
+    await page.setViewportSize({ width, height: width < 600 ? 844 : 1050 });
+    await fits(page);
+    expect(await page.locator(".ledger .resource-label span").first().isVisible()).toBe(true);
+    if (width < 600) {
+      expect(await protection.isVisible()).toBe(true);
+      const map = await page
+        .locator(".vista-actions")
+        .getByRole("link", { name: /View map/ })
+        .boundingBox();
+      const shield = await protection.boundingBox();
+      expect(shield!.x).toBeGreaterThan(map!.x + map!.width);
+      await page.locator(".balances").getByRole("button", { name: /^Flux/ }).click();
+      await stock.getByText(/4.756 \/ 15.000 ore equivalents/).waitFor();
+      expect(
+        await stock.getByRole("progressbar", { name: "Ore analysis" }).getAttribute("value"),
+      ).toBe("9512");
+      expect(await stock.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await button(stock, "Close resources").click();
+      await titanium.click();
+      await stock.getByText("Level 15", { exact: true }).waitFor();
+      expect(await stock.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await button(stock, "Close resources").click();
+      expect((await fleet.boundingBox())!.y).toBeLessThan((await planet.boundingBox())!.y);
+      await page.getByRole("link", { name: "Planet activity", exact: true }).click();
+      expect(await planet.evaluate((el) => document.activeElement === el)).toBe(true);
+    }
+  }
+  await page.locator(".stat-row").first().click();
+  await page
+    .getByRole("dialog", { name: "Mining statistics" })
+    .getByText("Yesterday", { exact: true })
+    .waitFor();
+  await button(page, "Close statistics").click();
+  const returning = fleet.getByRole("button", { name: /Rich deposit.*Home Planet.*Returning/i });
+  await returning.focus();
+  await page.keyboard.press("Enter");
+  await fleet.getByText("Composition").waitFor();
+  await fits(page);
+  expect(await returning.getAttribute("aria-expanded")).toBe("true");
+  await page.keyboard.press("Enter");
+  await button(fleet, "Show 7 more operations").click();
+  expect(await fleet.getByRole("link", { name: /Mining/ }).count()).toBe(10);
+  expect(await page.evaluate(() => document.activeElement?.getAttribute("href"))).toBe(
+    "/mining/field3",
+  );
+  await fleet.getByLabel("Direction").selectOption("INBOUND");
+  expect(await fleet.getByRole("link", { name: /Mining/ }).count()).toBe(0);
+  await returning.waitFor();
+});

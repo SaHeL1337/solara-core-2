@@ -9,6 +9,7 @@ import {
   Crown,
   Factory,
   Globe,
+  History,
   Info,
   Mail,
   MailOpen,
@@ -29,6 +30,8 @@ import { parseReport, Report, targetPoint } from "./messages/Report";
 import "./messages/mail.css";
 
 const folders = {
+  inbox: ["Inbox", Mail],
+  activity: ["Activity log", History],
   all: ["All messages", Mail],
   unread: ["Unread", Bell],
   defense: ["Empire defense", ShieldAlert],
@@ -78,13 +81,13 @@ function day(s: string) {
 
 export default function Messages() {
   const [params, update] = useSearchParams();
-  const key = params.get("filter") ?? "all";
-  const folder = hasFolder(key) ? key : "all";
+  const key = params.get("filter") ?? "inbox";
+  const folder = hasFolder(key) ? key : "inbox";
   return (
     <Mailbox
       key={folder}
       folder={folder}
-      select={(value) => update(value === "all" ? {} : { filter: value })}
+      select={(value) => update(value === "inbox" ? {} : { filter: value })}
     />
   );
 }
@@ -133,12 +136,13 @@ function Mailbox({ folder, select }: { folder: Folder; select: (value: string) =
     return () => request.current?.abort();
   }, [load]);
   useEffect(() => {
+    if (folder === "activity") return;
     const incoming = (event: Event) => {
       if (!messages.some((m) => m.id === (event as CustomEvent).detail)) signal(true);
     };
     window.addEventListener("inbox-latest", incoming);
     return () => window.removeEventListener("inbox-latest", incoming);
-  }, [messages]);
+  }, [messages, folder]);
 
   async function toggle(m: Message) {
     const opening = open !== m.id;
@@ -188,28 +192,49 @@ function Mailbox({ folder, select }: { folder: Folder; select: (value: string) =
         <h1>
           Messages <WikiLink topic="management" section="messages" />
         </h1>
-        <div className="mail-tools">
-          <select
-            aria-label="Filter messages"
-            value={folder}
-            onChange={(event) => select(event.target.value)}
-          >
-            {Object.entries(folders).map(([id, [label]]) => (
+        {folder === "activity" ? (
+          <button className="control" disabled={loading || busy} onClick={() => load()}>
+            <RefreshCw /> Refresh log
+          </button>
+        ) : (
+          (cursor || list.some((m) => !m.isRead)) && (
+            <button
+              className="control"
+              disabled={busy || loading || !list.length}
+              onClick={markFolder}
+            >
+              <CheckCheck />
+              {["inbox", "all", "unread"].includes(folder) ? "Mark all read" : "Mark folder read"}
+            </button>
+          )
+        )}
+      </header>
+      <nav className="mail-tools" aria-label="Message folders">
+        {(["inbox", "activity"] as const).map((id) => {
+          const [label, Icon] = folders[id];
+          return (
+            <button key={id} type="button" aria-pressed={folder === id} onClick={() => select(id)}>
+              <Icon /> {label}
+            </button>
+          );
+        })}
+        <select
+          aria-label="Filter messages"
+          value={folder === "inbox" || folder === "activity" ? "" : folder}
+          onChange={(event) => select(event.target.value)}
+        >
+          <option value="" disabled>
+            Browse…
+          </option>
+          {Object.entries(folders)
+            .filter(([id]) => id !== "inbox" && id !== "activity")
+            .map(([id, [label]]) => (
               <option key={id} value={id}>
                 {label}
               </option>
             ))}
-          </select>
-          <button
-            className="control"
-            disabled={busy || loading || !list.length || (!cursor && list.every((m) => m.isRead))}
-            onClick={markFolder}
-          >
-            <CheckCheck />
-            {folder === "all" || folder === "unread" ? "Mark all read" : "Mark folder read"}
-          </button>
-        </div>
-      </header>
+        </select>
+      </nav>
       {(fresh || failed) && (
         <button className="control" onClick={() => load()} disabled={loading || busy}>
           <RefreshCw />
@@ -223,7 +248,11 @@ function Mailbox({ folder, select }: { folder: Folder; select: (value: string) =
             ? "Loading messages…"
             : folder === "unread"
               ? "You’re all caught up."
-              : "No messages here yet."}
+              : folder === "inbox"
+                ? "Your inbox is clear. Routine reports go to the activity log."
+                : folder === "activity"
+                  ? "Mining, trade, transport and research receipts will appear here."
+                  : "No messages here yet."}
         </div>
       )}
       {list.length > 0 && (

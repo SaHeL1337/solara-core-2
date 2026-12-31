@@ -1,5 +1,5 @@
 import { Rename } from "../Names";
-import { useState, useMemo, memo, useEffect, useRef } from "react";
+import { type ReactNode, useState, useMemo, memo, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import {
   Globe2,
@@ -145,10 +145,10 @@ const shortNames: Record<Plot["type"], string> = {
   TITANIUM_MINE: "Titanium",
   SILICATE_MINE: "Silicate",
   ISOTOPE_COLLECTOR: "Isotopes",
-  TRADING_HUB: "Market",
-  GOVERNMENT_BUILDING: "Capitol",
+  TRADING_HUB: "Trading hub",
+  GOVERNMENT_BUILDING: "Government",
   PLANETARY_DEFENSE: "Defense",
-  HOUSING_BLOCK: "Homes",
+  HOUSING_BLOCK: "Housing",
   SHIPYARD: "Shipyard",
   STORAGE: "Storage",
   SHIELD_GENERATOR: "Shield",
@@ -172,12 +172,16 @@ function Scene({ planet, buildings, queue, departures, type, change }: SceneProp
   }, []);
   const [labels, setLabels] = useState(() => {
     const saved = localStorage.getItem("colonyLabels");
-    return saved === "on" || saved === "off" ? saved : "levels";
+    return saved === "levels" || saved === "off" ? saved : "on";
   });
   const nextLabel = labels === "levels" ? "on" : labels === "on" ? "off" : "levels";
+  const labelAction =
+    nextLabel === "on" ? "Show names" : nextLabel === "off" ? "Hide labels" : "Show levels";
   const [moving, setMoving] = useState(() => {
     const preference = localStorage.getItem("colonyMotion");
-    return preference ? preference === "on" : !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    return preference
+      ? preference === "on"
+      : !matchMedia("(prefers-reduced-motion: reduce)").matches;
   });
   const actual = planet.planetType ?? "BANDED";
   const next = worlds[(worlds.indexOf(type) + 1) % worlds.length];
@@ -302,7 +306,9 @@ function Scene({ planet, buildings, queue, departures, type, change }: SceneProp
           <button
             type="button"
             className="preview-world"
-            aria-label={"Preview " + caption(next) + " world"}
+            aria-label={
+              (preview ? caption(type) + " preview. " : "") + "Preview " + caption(next) + " world"
+            }
             title={"Preview " + caption(next) + " terrain · visual only"}
             onClick={() => change(next)}
           >
@@ -312,29 +318,21 @@ function Scene({ planet, buildings, queue, departures, type, change }: SceneProp
             <button
               type="button"
               title={"Return to " + caption(actual) + " world"}
-              aria-label="End terrain preview"
+              aria-label="Reset terrain preview"
               onClick={() => change(actual)}
             >
-              <X size={15} />
+              <X size={15} aria-hidden /> Reset
             </button>
           )}
         </div>
         <button
-          aria-pressed={labels === "on"}
-          aria-label="Building labels"
-          title={
-            nextLabel === "on"
-              ? "Show building names"
-              : nextLabel === "off"
-                ? "Hide labels"
-                : "Show levels"
-          }
+          aria-label={labelAction + " on buildings"}
           onClick={() => {
             localStorage.setItem("colonyLabels", nextLabel);
             setLabels(nextLabel);
           }}
         >
-          <Tags size={17} />
+          <Tags size={16} aria-hidden /> {labelAction}
         </button>
         <button
           aria-label={moving ? "Pause activity" : "Play activity"}
@@ -344,7 +342,8 @@ function Scene({ planet, buildings, queue, departures, type, change }: SceneProp
             setMoving(!moving);
           }}
         >
-          {moving ? <Pause size={16} /> : <Play size={16} />}
+          {moving ? <Pause size={16} aria-hidden /> : <Play size={16} aria-hidden />}{" "}
+          {moving ? "Pause" : "Play"}
         </button>
       </div>
     </div>
@@ -367,31 +366,39 @@ function sameColony(a: SceneProps, b: SceneProps) {
         v.maxLevel === b.buildings[key]?.maxLevel,
     ) &&
     a.queue.length === b.queue.length &&
-    a.queue.every((q, i) => q.status === b.queue[i].status && q.buildingType === b.queue[i].buildingType)
+    a.queue.every(
+      (q, i) => q.status === b.queue[i].status && q.buildingType === b.queue[i].buildingType,
+    )
   );
 }
 const StableScene = memo(Scene, sameColony);
-export default function Colony(props: Props) {
+export default function Colony({ protection, ...props }: Props & { protection: ReactNode }) {
   const { planet } = props;
   const [compact, setCompact] = useState(() => localStorage.getItem("compactColony") === "yes");
   const actual = planet.planetType ?? "BANDED";
   const [type, change] = useState<PlanetType>(actual);
-  const label = compact ? "Show colony" : "Collapse colony";
+  const label = compact ? "Show colony" : "Hide colony";
   return (
     <section className="colony" aria-label="Colony view" data-compact={compact}>
-      {!compact && <StableScene {...props} type={type} change={change} />}
+      {!compact && (
+        <div className="colony-panorama">
+          <StableScene {...props} type={type} change={change} />
+          {protection}
+        </div>
+      )}
       <div className="colony-title">
+        <div className="planet-heading">
+          <h1>{planet.name}</h1>
+          <Rename label name={planet.name} planetId={planet.id} />
+        </div>
         <span aria-live="polite">
           {caption(compact ? actual : type)} {compact || type === actual ? "world" : "preview"}
         </span>
-        <div className="planet-heading">
-          <h1 title={planet.name}>{planet.name}</h1>
-          <Rename name={planet.name} planetId={planet.id} />
-        </div>
         <Link to={"/map?x=" + planet.x + "&y=" + planet.y}>
           <Crosshair size={15} /> [{planet.x}, {planet.y}] View map
         </Link>
       </div>
+      {compact && protection}
       <button
         className="colony-fold"
         aria-expanded={!compact}
@@ -402,7 +409,7 @@ export default function Colony(props: Props) {
           setCompact(!compact);
         }}
       >
-        {compact ? <ChevronsDown size={18} /> : <ChevronsUp size={18} />}
+        {compact ? <ChevronsDown size={16} /> : <ChevronsUp size={16} />} {label}
       </button>
     </section>
   );

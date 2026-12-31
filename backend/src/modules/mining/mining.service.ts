@@ -1,3 +1,4 @@
+import { reportFlags } from "../messages/activity";
 import { Prisma, Asteroid } from "../../generated/prisma";
 import { prisma } from "../../lib/prisma";
 import { visibleTo } from "../frontier/visibility";
@@ -374,6 +375,8 @@ export async function deliver(
   } else if (!delivered) {
     title = "Mining cargo lost · storage full";
     message = "There was no storage space for the returning cargo.";
+  } else if (delivered < total(collected)) {
+    title = "Storage overflow · " + (total(collected) - delivered).toLocaleString("de-DE") + " ore lost";
   } else {
     title += " · " + delivered.toLocaleString("de-DE") + " ore";
   }
@@ -382,7 +385,7 @@ export async function deliver(
       recipientId: fleet.userId,
       senderId: "0",
       category: "MINING",
-      tags: ["mining", "report"],
+      ...reportFlags(["mining", "report"], delivered > 0 && delivered === total(collected)),
       title: title + (flux ? " · +" + flux + " Flux" : ""),
       body: JSON.stringify({
         type: "MINING_DELIVERY",

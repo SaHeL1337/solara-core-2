@@ -69,6 +69,9 @@
   flex-wrap: wrap;
   gap: 6px 16px;
 }
+.costs > span {
+  position: relative;
+}
 .costs > span,
 .order-time {
   display: inline-flex;
@@ -84,6 +87,10 @@
   gap: 6px;
   justify-content: flex-end;
   align-items: center;
+}
+.order-actions button {
+  /* Switching between enabled and busy must not change row height. */
+  border: 1px solid transparent;
 }
 .order-actions button,
 .order-actions input,
@@ -202,6 +209,9 @@
   .order-actions {
     min-width: 126px;
   }
+  .buildings .order-actions > * {
+    min-height: 44px;
+  }
 }
 @container (max-width: 610px) {
   .order-detail {
@@ -212,7 +222,7 @@
   }
   .order,
   .order-list.ships .order {
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
   }
   .order-name,
   .costs {
@@ -221,6 +231,10 @@
   .order-time {
     grid-column: 1;
     grid-row: auto;
+  }
+  .order-name > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .costs {
     gap: 4px 12px;

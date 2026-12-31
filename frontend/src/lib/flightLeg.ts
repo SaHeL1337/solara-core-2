@@ -3,6 +3,7 @@ type Schedule = {
   startTime: string;
   arrivalTime: string;
   scanSeconds?: number;
+  expeditionSeconds?: number;
   returnArrivalTime?: string;
   departedAt?: string;
 };
@@ -12,7 +13,7 @@ export function flightLeg(f: Schedule, now: number) {
   if (!returning && f.status !== "EN_ROUTE") return null;
   const launch = Date.parse(f.startTime);
   const arrive = Date.parse(f.arrivalTime);
-  const travel = arrive - launch - (f.scanSeconds ?? 0) * 1000;
+  const travel = arrive - launch - ((f.scanSeconds ?? 0) + (f.expeditionSeconds ?? 0)) * 1000;
   const end = returning ? Date.parse(f.returnArrivalTime ?? "") : launch + travel;
   // Miners record departure. Rift recalls rewrite arrival to the turn-around
   // time. Other fleets can spend hours on station before the return leg.

@@ -194,7 +194,7 @@ export default function Templates() {
           ships: templateShips,
           tagId: templateTagId === "none" ? null : templateTagId,
         });
-        toast.success("Template updated successfully");
+        toast.success("Template updated");
       } else {
         await api.post("/templates", {
           name: templateName.trim(),
@@ -202,12 +202,12 @@ export default function Templates() {
           ships: templateShips,
           tagId: templateTagId === "none" ? null : templateTagId,
         });
-        toast.success("Template created successfully");
+        toast.success("Template created");
       }
       navigate("/templates");
       await refreshUser();
-    } catch (err: any) {
-      toast.error(err.response?.data?.error || "Failed to save template");
+    } catch (err) {
+      console.error("Failed to save template", err);
     }
   };
 
@@ -215,10 +215,10 @@ export default function Templates() {
     if (!confirm("Are you sure you want to delete this build template?")) return;
     try {
       await api.delete(`/templates/${templateId}`);
-      toast.success("Template deleted successfully");
+      toast.success("Template deleted");
       await refreshUser();
-    } catch (err: any) {
-      toast.error("Failed to delete template");
+    } catch (err) {
+      console.error("Failed to delete template", err);
     }
   };
 

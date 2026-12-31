@@ -315,8 +315,34 @@ export function PirateForecast({
   config: Specs;
   flight: number;
 }) {
-  const defenders = { FIGHTER: site.fighters, SENTINEL: site.sentinels, BULWARK: site.bulwarks??0 };
-  const reply = useSimulation(
+  const defenders = pirateGuards(site);
+  const reply = useRaidEstimate(site, selected);
+  if (!sum(selected)) return null;
+  if (!reply?.result) return <small>{reply?.error ?? "Calculating losses…"}</small>;
+  return (
+    <Forecast
+      result={reply.result}
+      mission="ATTACK"
+      selected={selected}
+      defenders={defenders}
+      flight={flight}
+      active={false}
+      config={config}
+      multi={false}
+    />
+  );
+}
+function pirateGuards(
+  site: Pick<import("./Frontier").FrontierSite, "fighters" | "sentinels" | "bulwarks">,
+) {
+  return { FIGHTER: site.fighters, SENTINEL: site.sentinels, BULWARK: site.bulwarks ?? 0 };
+}
+export function useRaidEstimate(
+  site: Parameters<typeof pirateGuards>[0] & { loot?: import("./battlePlan").Stock },
+  selected: Counts,
+) {
+  const defenders = pirateGuards(site);
+  return useSimulation(
     sum(selected)
       ? JSON.stringify({
           mission: "ATTACK",
@@ -331,20 +357,6 @@ export function PirateForecast({
           stock: site.loot,
         })
       : "",
-  );
-  if (!sum(selected)) return null;
-  if (!reply?.result) return <small>{reply?.error ?? "Calculating losses…"}</small>;
-  return (
-    <Forecast
-      result={reply.result}
-      mission="ATTACK"
-      selected={selected}
-      defenders={defenders}
-      flight={flight}
-      active={false}
-      config={config}
-      multi={false}
-    />
   );
 }
 
@@ -430,7 +442,17 @@ function Forecast({
         {stats.map(([label, amount]) => (
           <div key={label}>
             <dt>{label}</dt>
-            <dd className={label === "Est. profit" && r.raid ? (r.raid.profit < 0 ? "text-red-300" : "text-teal-300") : undefined}>{amount}</dd>
+            <dd
+              className={
+                label === "Est. profit" && r.raid
+                  ? r.raid.profit < 0
+                    ? "text-red-300"
+                    : "text-teal-300"
+                  : undefined
+              }
+            >
+              {amount}
+            </dd>
           </div>
         ))}
       </dl>
@@ -440,7 +462,9 @@ function Forecast({
             ? `Public wreck · ${fmt(r.raid.field)} materials, excluded from profit`
             : r.raid.salvage
               ? `Cargo includes ${fmt(r.raid.salvage)} salvaged materials.`
-              : r.attackerWon ? "Spare cargo space can recover salvage." : "No cargo recovered."}
+              : r.attackerWon
+                ? "Spare cargo space can recover salvage."
+                : "No cargo recovered."}
         </small>
       )}
       {battle && (

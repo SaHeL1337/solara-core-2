@@ -7,7 +7,7 @@ export async function returnEmptyFleets(now: Date) {
     where: {
       status: "RETURNING",
       returnArrivalTime: { lte: now },
-      missionType: { not: "MINE" },
+      missionType: { not: "MINE" }, expeditionSeconds:0,
       resources: { none: {} },
     },
     orderBy: { originId: "asc" },

@@ -103,6 +103,7 @@ function Journey({
       {!!end && !!start && end > start && (
         <progress
           aria-label={returning ? "Return progress" : "Delivery progress"}
+          aria-valuetext={Math.min(100, Math.max(0, Math.floor(100 * (now - start) / (end - start)))) + "% complete"}
           max={end - start}
           value={Math.max(0, now - start)}
         />

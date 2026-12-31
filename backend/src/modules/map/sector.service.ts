@@ -1,3 +1,4 @@
+import { neutralWorld } from "../resources/population";
 import { botsEnabled } from "../bots/universe";
 import { settleExisting } from "./settlement";
 import { rules } from "../../config/balance";
@@ -89,7 +90,9 @@ async function populate(
       capacity,
       object: { ...fields, id, systemId },
       ships,
-      buildings,
+      ...(capacity !== undefined && body !== home
+        ? neutralWorld(buildings, ships)
+        : { buildings, population: rules.startingCrew, populationCapacity: rules.startingCapacity }),
       ownerId: body === home ? userId : "SYSTEM",
     };
   }
@@ -111,12 +114,12 @@ async function populate(
   const planets = members.filter((m) => m.object.type === "PLANET");
   const types = Object.values(PlanetType);
   await tx.planet.createMany({
-    data: planets.map(({ object, ownerId, capacity }) => ({
+    data: planets.map(({ object, ownerId, capacity, population, populationCapacity }) => ({
       id: object.id,
       ownerId,
       planetType: types[randomInt(types.length)],
-      population: ownerId === userId ? rules.startingCrew : 500,
-      populationCapacity: ownerId === userId ? rules.startingCapacity : 1000,
+      population,
+      populationCapacity,
       storageCapacity: capacity,
     })),
   });

@@ -113,6 +113,7 @@ model User {
 }
 
 model CommanderPresence {
+  previousVisit DateTime?
   userId String @id
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   lastSeen DateTime
@@ -176,7 +177,11 @@ model SpaceObject {
   reinforceAt DateTime?
   bulwarks Int @default(0)
   @@index([reinforceAt])
-  // A lead reserves one discovery per commander until the site retires.
+  // Survey and expedition sites have independent exclusivity windows.
+  discoveredBy String?
+  discoveryOrigin String?
+  @@index([discoveredBy, siteEnds])
+  // A pirate lead reserves one discovery per commander until the site retires.
   leadOwnerId String? @unique
   publicAt DateTime?
   siteKind String?
@@ -267,6 +272,8 @@ enum FleetMovementStatus {
 }
 
 model FleetMovement {
+  expedition Json?
+  expeditionSeconds Int @default(0)
   encounter String?
   encounterStage Int @default(0)
   encounterFlux Int?
@@ -633,4 +640,49 @@ model BotChange {
 model Provocation {
   id String @id
   at DateTime
+}
+
+// Snapshot public facts at settlement. No links to mutable fleets, messages
+// or planets. A null publication time means the siege is still in progress.
+model Chronicle {
+  id String @id @default(uuid())
+  kind String
+  target String
+  name String
+  x Int
+  y Int
+  attacker String
+  defender String
+  names Json
+  started DateTime
+  ended DateTime
+  publish DateTime?
+  siege String? @unique
+  outcome String
+  eliminated Boolean @default(false)
+  milestone Boolean @default(false)
+  tier Int @default(0)
+  contributors Json @default("[]")
+  waves Int @default(0)
+  ships Int @default(0)
+  attackLoss Float @default(0)
+  defenseLoss Float @default(0)
+  damage Float @default(0)
+  loot Float @default(0)
+  debris Float @default(0)
+  steps ChronicleStep[]
+  @@index([publish])
+  @@index([kind, ended])
+  @@index([attacker, target, ended])
+  @@index([defender, ended])
+}
+
+model ChronicleStep {
+  id String @id
+  reportId String
+  report Chronicle @relation(fields:[reportId],references:[id],onDelete:Cascade)
+  position Int
+  origin String?
+  detail Json
+  @@unique([reportId,position])
 }

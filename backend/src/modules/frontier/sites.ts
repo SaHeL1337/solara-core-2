@@ -1,3 +1,6 @@
+import { ResourceService } from "../resources/resourc.service";
+import { storageLimit } from "../resources/storage";
+import { fight } from "../chronicle/archive";
 import { followUp, reinforced, spawn, surveyFind } from "./encounters";
 import { regions, stageOf } from "./regions";
 import type { FleetMovement, FleetShip, SpaceObject } from "../../generated/prisma";
@@ -119,14 +122,12 @@ export async function maintainSites(now = new Date()) {
           const homes = [...new Map(members.map((m) => [m.planet!.ownerId, m])).values()];
           return [
             { regionStage, center: star, kind: "signal", siteSlot: id + "/SIGNAL" },
-            ...homes
-              .slice(0, 3)
-              .map((center, i) => ({
-                regionStage,
-                center,
-                kind: "local",
-                siteSlot: id + "/LOCAL/" + i,
-              })),
+            ...homes.slice(0, 3).map((center, i) => ({
+              regionStage,
+              center,
+              kind: "local",
+              siteSlot: id + "/LOCAL/" + i,
+            })),
             { regionStage, center: star, kind: "regional", siteSlot: id + "/PIRATE" },
           ];
         })
@@ -168,7 +169,15 @@ export async function maintainSites(now = new Date()) {
   );
 }
 
-function salvage(stock: Ore, name: string, kind: string, now: Date) {
+export function exclusiveUntil(origin: Point, target: Point, raid: boolean, now: Date) {
+  const flight = Math.ceil(
+    Math.hypot(origin.x - target.x, origin.y - target.y) /
+      spec(raid ? "FIGHTER" : "MINER").distancePerSecond,
+  );
+  return new Date(+now + flight * 1000 + 10 * minute);
+}
+
+export function salvage(stock: Ore, name: string, kind: string, now: Date) {
   const expiresAt = new Date(+now + 45 * minute);
   return {
     ...stock,
@@ -187,7 +196,7 @@ function salvage(stock: Ore, name: string, kind: string, now: Date) {
     },
   };
 }
-async function openPoint(tx: CommandTx, center: Point, inner: number, outer: number) {
+export async function openPoint(tx: CommandTx, center: Point, inner: number, outer: number) {
   await lockGalaxy(tx);
   const axis = (v: number) => ({ gte: v - outer - 4, lte: v + outer + 4 });
   const used = await tx.spaceObject.findMany({
@@ -303,7 +312,15 @@ export async function resolveSite(tx: CommandTx, f: Flight, random = Math.random
     SpaceObject[]
   >`SELECT * FROM "SpaceObject" WHERE id=${f.targetId} FOR UPDATE`;
   const report = async (title: string, message: string, extra = {}) => {
-    const planet = { name: site?.name ?? "Signal", x: f.targetX, y: f.targetY, id: f.targetId };
+    const planet = {
+      name:
+        site?.publicAt && +site.publicAt > Date.now() && site.discoveredBy !== f.userId
+          ? "Signal"
+          : (site?.name ?? "Signal"),
+      x: f.targetX,
+      y: f.targetY,
+      id: f.targetId,
+    };
     await tx.message.create({
       data: {
         senderId: "0",
@@ -321,7 +338,11 @@ export async function resolveSite(tx: CommandTx, f: Flight, random = Math.random
     site.siteKind !== (f.missionType === "ATTACK" ? "PIRATE" : "SIGNAL")
   ) {
     if (f.missionType === "EXPLORE") {
-      const active = site?.siteEnds && +site.siteEnds > Date.now() && site.siteKind !== "SPENT";
+      const active =
+        (!site?.publicAt || site.publicAt <= new Date() || site.discoveredBy === f.userId) &&
+        site?.siteEnds &&
+        +site.siteEnds > Date.now() &&
+        site.siteKind !== "SPENT";
       const lead =
         active && site.siteKind === "PIRATE"
           ? "Your Scanner located a pirate camp. Follow the coordinates to plan a raid."
@@ -366,7 +387,7 @@ export async function resolveSite(tx: CommandTx, f: Flight, random = Math.random
   const reward = (flux: number) => creditDiscovery(tx, f.userId, flux);
   if (site.siteKind === "SIGNAL") {
     const find = surveyFind(site.regionStage, random);
-    const flux = find.kind === "flux" ? find.flux : 0;
+    const flux = find.flux ?? 0;
     await tx.fleetMovement.update({
       where: { id: f.id },
       data: { operateAt: f.arrivalTime, encounterFlux: flux },
@@ -380,17 +401,58 @@ export async function resolveSite(tx: CommandTx, f: Flight, random = Math.random
         { flux },
       );
     }
+    if (!f.originId) return;
+    const origin = await ResourceService.sync(f.originId, tx);
+    if (origin.ownerId !== f.userId) return;
+    const received = empty();
+    if (find.sample) {
+      for (const k of materials)
+        received[k] = Math.max(
+          0,
+          Math.min(find.sample[k], storageLimit(origin, k) - origin.spaceObject[k]),
+        );
+      await tx.spaceObject.update({
+        where: { id: f.originId },
+        data: {
+          titanium: { increment: received.titanium },
+          silicate: { increment: received.silicate },
+          isotope: { increment: received.isotope },
+        },
+      });
+    }
+    if (flux) await reward(flux);
+    if (find.sample)
+      await tx.fleetMovement.update({
+        where: { id: f.id },
+        data: { deliveredOre: total(received) },
+      });
+    const publicAt = exclusiveUntil(origin.spaceObject, site, find.kind === "raid", now);
     const data =
       find.kind === "raid"
-        ? { ...outpost(find.tier), siteEnds: new Date(+now + 45 * minute) }
-        : salvage(find.stock, find.name, find.kind, now);
-    await tx.spaceObject.update({ where, data });
+        ? { ...outpost(find.tier), siteEnds: new Date(+publicAt + 45 * minute) }
+        : salvage(find.stock, find.name, find.kind, publicAt);
+    await tx.spaceObject.update({
+      where,
+      data: { ...data, publicAt, discoveredBy: f.userId, discoveryOrigin: f.originId },
+    });
     return report(
       "Discovered · " + data.name,
       (find.kind === "raid"
-        ? "Send warships to raid this outpost."
-        : "Send miners to collect the resources.") + " The coordinates are public for 45 minutes.",
-      { expiresAt: data.siteEnds },
+        ? "A pirate transmission exposed their base."
+        : find.flux
+          ? "The archive contained coordinates to an ancient vault."
+          : "Your Scanner recovered a sample for " + origin.spaceObject.name + ".") +
+        (find.sample && total(received) < total(find.sample)
+          ? " Storage overflow cost " + (total(find.sample) - total(received)) + " materials."
+          : ""),
+      {
+        flux,
+        received,
+        discovery: site.id,
+        publicAt,
+        expiresAt: data.siteEnds,
+        planet: { id: site.id, name: data.name, x: site.x, y: site.y },
+      },
     );
   }
   const defenders = guards(site);
@@ -412,7 +474,7 @@ export async function resolveSite(tx: CommandTx, f: Flight, random = Math.random
   const wreckage = field ? await placeWreck(tx, site, field, now) : undefined;
   const flux = result.attackerWon && random() < profile(site.name).chance / 100 ? 1 : 0;
   const lead =
-    result.attackerWon && !site.leadOwnerId && random() < 0.4
+    result.attackerWon && !site.leadOwnerId && !site.discoveredBy && random() < 0.4
       ? await discover(tx, f, now, random)
       : undefined;
   if (result.attackerWon || result.draw) await spend();
@@ -435,6 +497,12 @@ export async function resolveSite(tx: CommandTx, f: Flight, random = Math.random
         .filter((k) => cargo[k])
         .map((k) => ({ fleetMovementId: f.id, type: k.toUpperCase(), amount: cargo[k] })),
     });
+  await fight(tx, site, "SYSTEM", f, f.ships, defenders, result, {
+    pirate: true,
+    loot,
+    salvage: scrap,
+    debris: wreckage && field ? total(field) : 0,
+  });
   const survivors = (units: Unit[], after: number[]) =>
     units.map(({ type, count }, i) => ({ type, count, left: after[i] }));
   return report(

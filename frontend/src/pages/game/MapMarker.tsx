@@ -1,3 +1,4 @@
+import { pirateArt } from "./pirateArt";
 import { colors, grades, type Field } from "./Mining";
 function OreMark({ field: f }: { field: Field }) {
   const tint = (
@@ -99,7 +100,7 @@ function variant({ x, y }: SpaceObject) {
 
 export function markerArt(object: SpaceObject) {
   if (object.site?.kind==="WRECK" || object.site?.kind==="CACHE") return "wreck";
-  if (object.type === "site") return object.site?.kind==="PIRATE"?"pirate":"signal";
+  if (object.type === "site") return object.site?.kind==="PIRATE"?pirateArt(object.site.suggestion):"signal";
   if (object.type === "planet") return planetArt(object.planetType);
   return object.type === "anomaly" ? "black_hole" : object.type;
 }

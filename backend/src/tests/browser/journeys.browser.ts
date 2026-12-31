@@ -101,10 +101,11 @@ for (const width of [1366, 390])
       before.population - 2 * ships.MINER.cost.population,
     );
     await page.goto("/messages");
-    await page
-      .getByText(/Shipyard orders complete/)
-      .first()
-      .waitFor();
+    await page.getByText(/Your inbox is clear/).waitFor();
+    await button(page, "Activity log").click();
+    await page.getByText(/Research complete/).first().waitFor();
+    expect(await page.getByText(/Shipyard orders complete|Construction complete/).count()).toBe(0);
+    expect(await page.locator('.mail-item[data-unread="true"]').count()).toBe(0);
     await fits(page);
     if (width > 600) {
       await button(page, "Log out").click();
@@ -158,10 +159,17 @@ it("reserves, exchanges and returns cargo for two commanders exactly once", asyn
     ]);
   }
   await taker.goto("/messages");
+  await taker.getByText(/Your inbox is clear/).waitFor();
+  await button(taker, "Activity log").click();
   await taker
     .getByText(/Trade delivered/)
     .first()
     .waitFor();
+  await taker.getByLabel("Filter messages").selectOption("trade");
+  await taker.getByText(/Trade accepted/).first().waitFor();
+  await fits(taker);
+  await button(taker, "Inbox").click();
+  await taker.getByText(/Your inbox is clear/).waitFor();
 });
 
 it("mines from a phone, follows dashboard progress and delivers only extracted ore", async () => {

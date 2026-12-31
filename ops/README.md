@@ -118,3 +118,16 @@ systemctl enable --now solara-{backup,monitor,images,image-cleanup}.timer
 ```
 
 The installed journal policy lives in `/etc/systemd/journald.conf.d/60-solara.conf` and is tracked in `ops/systemd/solara-journal.conf`. Lowering the journal cap can expire older logs. Export any needed incident records before changing it.
+
+## Cloud-init on the Ubuntu 24.04 host
+
+A locally installed Python dependency conflicts with the distribution's cloud-init schema validator. The host uses `ops/systemd/cloud-init-python.conf` as `90-distribution-python.conf` in the service drop-in directories for `cloud-init-local`, `cloud-init`, `cloud-config` and `cloud-final`. These boot stages use the distribution packages. Interactive Python tools keep their local packages.
+
+Check the effective mount policy and validate the system configuration in a transient unit without rerunning boot stages.
+
+```bash
+systemctl show -p InaccessiblePaths cloud-init-local cloud-init cloud-config cloud-final
+systemd-run --quiet --wait --collect --pipe -p 'InaccessiblePaths=-/usr/local/lib/python3.12/dist-packages' /usr/bin/cloud-init schema --system
+```
+
+Recheck the interpreter path and unit names on distribution upgrades. Once the unisolated schema check works, remove only those four drop-ins and run `systemctl daemon-reload`. Verify `cloud-init status --long` after the next planned boot.

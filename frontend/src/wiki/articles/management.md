@@ -38,7 +38,11 @@ Automation checks roughly once a minute, including while offline. It pins the cu
 
 ## Messages
 
-Open **Messages** to read reports across your empire. Choose a folder to search the full history, then select **Older messages** to go further back. Opening a report marks it read. **Mark folder read** applies to older pages in that folder too.
+**Inbox** shows defense alerts, combat and scan reports, discoveries and expedition results. It also tells you when someone accepts your offer, cargo goes missing or miners come home empty. Only inbox messages count toward the unread badge.
+
+**Activity log** keeps routine deliveries, offers you accepted, belt sightings, mine rewards and research unlocks. Building and shipyard queues finish silently. Check **Planet activity** on the dashboard for the next order.
+
+Use **Browse** to see unread mail, all messages or a topic across both views. Choose **Older messages** to go further back. Opening a report marks it read. **Mark folder read** covers older pages too.
 
 Select coordinates to visit the map or a linked commander to open their profile. Reports show what happened at the time. For live threats and deadlines, check your dashboard, [conquest](conquest.md) or [wormhole](wormholes.md).
 
@@ -46,4 +50,4 @@ Select coordinates to visit the map or a linked commander to open their profile.
 - **Combat** shows what each side brought, lost and had left. A cancelled attack gets a notice explaining why the ships turned back.
 - **Market** records the agreement for both commanders and the final delivery or interruption. **Transport** covers manual deliveries, diverted cargo and losses. Successful automatic shipments stay in [Transport](trading.md#transport).
 - **Mining** shows cargo stored at home, overflow and any discovery Flux.
-- **Progress** records completed research and tells you when manual construction or shipyard queues empty. Simultaneous completions on multiple planets can share one report.
+- **Progress** lists completed research and its benefits.

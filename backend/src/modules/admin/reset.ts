@@ -1,3 +1,4 @@
+import { neutralWorld } from "../resources/population";
 import { asteroidSlots } from "../map/map.generator";
 import { loseMarket } from "../market/settlement";
 import { gameConfig, mines, rules } from "../../config/balance";
@@ -128,17 +129,17 @@ async function retirePlanets(tx: Tx, ids: string[], recycle: string[]) {
     where: { id: { in: ids } },
     data: { name: "Abandoned colony", titanium: 0, silicate: 0, isotope: 0, updatedAt: new Date() },
   });
+  const { buildings, ...population } = neutralWorld(mines.map(type => ({type, level:1})));
   await tx.planet.createMany({
     data: former.map((p) => ({
       ...p,
       ownerId: "SYSTEM",
-      population: 500,
-      populationCapacity: 1000,
+      ...population,
       storageCapacity: rules.baseStorage,
     })),
   });
   await tx.planetBuilding.createMany({
-    data: former.flatMap((p) => mines.map((type) => ({ planetId: p.id, type, level: 1 }))),
+    data: former.flatMap((p) => buildings.map(b => ({ planetId: p.id, ...b }))),
   });
 }
 
@@ -184,6 +185,9 @@ export function resetPlayer(userId: string, expectedStart: string) {
       });
       await retirePlanets(tx, ids, site?.objects ?? []);
       await tx.frontierReward.deleteMany({ where: { userId } });
+      await tx.spaceObject.updateMany({
+        where: { discoveredBy: userId }, data: {discoveredBy:null,discoveryOrigin:null,publicAt:null},
+      });
       await tx.spaceObject.updateMany({
         where: { leadOwnerId: userId },
         data: { leadOwnerId: null, publicAt: null },

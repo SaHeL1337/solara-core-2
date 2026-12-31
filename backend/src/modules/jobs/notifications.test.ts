@@ -4,7 +4,7 @@ import { prisma } from "../../lib/prisma";
 import { jobService } from "./job.service";
 import { finishBuildings, finishShips } from "./production";
 
-it("reports a completed research project once across concurrent ticks", async () => {
+it("quietly logs a completed research project once across concurrent ticks", async () => {
   for (const id of ["pilot", "bot"]) {
     await prisma.user.create({
       data: {
@@ -27,7 +27,11 @@ it("reports a completed research project once across concurrent ticks", async ()
   expect(await prisma.researchedNode.count()).toBe(2);
   const reports = await prisma.message.findMany();
   expect(reports).toHaveLength(1);
-  expect(reports[0].recipientId).toBe("pilot");
+  expect(reports[0]).toMatchObject({
+    recipientId: "pilot",
+    isRead: true,
+    tags: ["progress", "research", "activity"],
+  });
   expect(JSON.parse(reports[0].body)).toEqual({
     type: "RESEARCH_COMPLETE",
     nodeId: "PRODUCTION_1",
@@ -36,7 +40,7 @@ it("reports a completed research project once across concurrent ticks", async ()
   });
 });
 
-it("summarizes finished manual queues by owner, skipping partial, automated and NPC jobs", async () => {
+it("finishes manual, automated and NPC queues without sending mail", async () => {
   const start = Date.now();
   const at = (seconds: number) => new Date(start + seconds * 1000);
   const costs = { costTitanium: 0, costSilicate: 0, costIsotope: 0, durationSec: 10 };
@@ -61,7 +65,7 @@ it("summarizes finished manual queues by owner, skipping partial, automated and 
                 buildingType: "TITANIUM_MINE",
                 targetLevel: position + 1,
                 costFlux: 0,
-                status: position ? "PENDING" as const : "BUILDING" as const,
+                status: position ? ("PENDING" as const) : ("BUILDING" as const),
                 startedAt: at(position * 10),
                 finishedAt: at((position + 1) * 10),
               })),
@@ -72,7 +76,7 @@ it("summarizes finished manual queues by owner, skipping partial, automated and 
                 position,
                 shipType: "MINER",
                 quantity: 2,
-                status: position ? "PENDING" as const : "BUILDING" as const,
+                status: position ? ("PENDING" as const) : ("BUILDING" as const),
                 startedAt: position ? null : at(0),
               })),
             },
@@ -86,16 +90,7 @@ it("summarizes finished manual queues by owner, skipping partial, automated and 
   expect(await prisma.message.count()).toBe(0);
   await Promise.all([finishBuildings(at(40)), finishBuildings(at(40))]);
   await Promise.all([finishShips(at(40)), finishShips(at(40))]);
-  const reports = await prisma.message.findMany({ orderBy: { title: "asc" } });
-  expect(reports.map((r) => r.recipientId)).toEqual(["pilot", "pilot"]);
-  for (const [i, report] of reports.entries()) {
-    const items = i ? [{ name: "Miner", quantity: 4 }] : [{ name: "Titanium Mine", level: 2 }];
-    expect(JSON.parse(report.body)).toEqual({
-      type: "QUEUE_COMPLETE",
-      kind: i ? "ships" : "buildings",
-      planet: { id: "a", name: "a", x: -7, y: 0 },
-      items,
-      more: [{ planet: { id: "b", name: "b", x: -7, y: 0 }, items }],
-    });
-  }
+  expect(await prisma.message.count()).toBe(0);
+  expect(await prisma.planetBuilding.count({ where: { type: "TITANIUM_MINE", level: 2 } })).toBe(4);
+  expect(await prisma.planetShip.count({ where: { type: "MINER", count: 4 } })).toBe(4);
 });

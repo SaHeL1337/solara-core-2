@@ -144,15 +144,3 @@
 .game-space .colony .planet-heading h1 {
   margin: 0;
 }
-.colony .planet-heading {
-  margin: 2px 0 10px;
-}
-.colony[data-compact="true"] .planet-heading {
-  margin: 0;
-}
-.colony .planet-heading .rename-trigger {
-  width: 30px;
-  min-width: 30px;
-  height: 30px;
-  min-height: 30px;
-}

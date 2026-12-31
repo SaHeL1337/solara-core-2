@@ -5,19 +5,36 @@ import type { Ore } from "../mining/rules";
 
 export const routines = ["Casual", "Regular", "Dedicated"];
 export const roster = [
-  ["Lio Marr", "Regular", "Miner", "Harvester"],
-  ["Nera Sol", "Regular", "Raider", "Commander"],
-  ["Mara Quin", "Casual", "Miner", "Commander"],
-  ["Teva Wynn", "Casual", "Builder", "Bastion"],
-  ["Ari Cole", "Dedicated", "Pioneer", "Commander"],
-  ["Anja Rae", "Regular", "Trader", "Harvester"],
-  ["Sorin Grey", "Casual", "Defender", "Bastion"],
-  ["Jin Kade", "Regular", "Miner", "Bastion"],
-  ["Elia Rho", "Casual", "Trader", "Harvester"],
-  ["Dane Holt", "Casual", "Raider", "Commander"],
-  ["Luna Kess", "Regular", "Defender", "Commander"],
-  ["Kai Dorn", "Casual", "Pioneer", "Harvester"],
+  ["Lio Marr", "Regular", "Harvester"],
+  ["Nera Sol", "Regular", "Commander"],
+  ["Mara Quin", "Casual", "Commander"],
+  ["Teva Wynn", "Casual", "Bastion"],
+  ["Ari Cole", "Dedicated", "Commander"],
+  ["Anja Rae", "Regular", "Harvester"],
+  ["Sorin Grey", "Casual", "Bastion"],
+  ["Jin Kade", "Regular", "Bastion"],
+  ["Elia Rho", "Casual", "Harvester"],
+  ["Dane Holt", "Casual", "Commander"],
+  ["Luna Kess", "Regular", "Commander"],
+  ["Kai Dorn", "Casual", "Harvester"],
 ] as const;
+export const styles = ["Miner", "Raider", "Trader", "Defender", "Pioneer", "Builder"] as const;
+
+// Deal a balanced set within each attendance group. Stable IDs make a repair
+// repeatable even if the database returns the pilots in a different order.
+export function assignStyles(pilots: { id: string; routine: string }[]) {
+  const result = new Map<string, (typeof styles)[number]>();
+  for (const routine of routines) {
+    const group = pilots
+      .filter((p) => p.routine === routine)
+      .map((p) => ({ id: p.id, key: random(p.id + "/style")() }))
+      .sort((a, b) => a.key - b.key || a.id.localeCompare(b.id));
+    const offset = routine === "Dedicated" ? 4 : routine === "Casual" ? 2 : 0;
+    group.forEach(({ id }, i) => result.set(id, styles[(i + offset) % styles.length]));
+  }
+  return result;
+}
+
 export const activities = [
   "Build",
   "Ships",
@@ -82,6 +99,8 @@ export type Intent =
       target: string;
       owner: string | null;
       mission: MissionType;
+      expectedOutpost?: string;
+      expeditionMode?:string;
       ships: Counts;
       mode?: string;
       siege: string | null;

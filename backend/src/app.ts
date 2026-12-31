@@ -1,3 +1,4 @@
+import chronicle from "./modules/chronicle/routes";
 import empireRoutes from "./modules/empire/empire.routes";
 import express from "express";
 import buildingsRoutes from "./modules/buildings/buildings.routes";
@@ -27,6 +28,7 @@ app.use(
   }),
 );
 
+app.use("/api/chronicle", chronicle);
 app.use("/api/empire", empireRoutes);
 app.use("/api/buildings", buildingsRoutes);
 app.use("/api/users", usersRoutes);

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, it, beforeEach } from "vitest";
 import request from "supertest";
 import app from "../../app";
@@ -119,4 +120,82 @@ it("uses public keys for senders and named historical scanners, preserving anony
   const siege = (await api.get(root + "?folder=conquest")).body[0];
   expect(siege.senderId).toBe("0");
   expect(JSON.parse(siege.body)).toEqual({ type: "PLANET_UNDER_SIEGE", attacker: profile });
+});
+
+it("files historical receipts once without burying losses, player mail or unfamiliar reports", async () => {
+  const full = { titanium: 30, silicate: 0, isotope: 0 };
+  const blank = { ...full, titanium: 0 };
+  const cargo = (collected: typeof full, addition: typeof full) =>
+    JSON.stringify({ type: "MINING_DELIVERY", collected, addition });
+  const mining = {
+    ...sample,
+    category: "MINING" as const,
+    tags: ["mining"],
+    createdAt: new Date(+at + 1),
+  };
+  await prisma.message.createMany({
+    data: [
+      { ...mining, id: "stored", body: cargo(full, full) },
+      { ...mining, id: "overflow", body: cargo(full, { ...full, titanium: 25 }) },
+      { ...mining, id: "empty", body: cargo(blank, blank) },
+      { ...mining, id: "unknown", body: "{invalid" },
+      { ...mining, id: "protected", body: cargo(full, full), tags: ["defense"] },
+      { ...mining, id: "human", body: cargo(full, full), senderId: "other", category: "PLAYER" },
+      {
+        ...sample,
+        id: "old",
+        category: "SYSTEM",
+        tags: ["progress", "ships"],
+        body: '{"type":"QUEUE_COMPLETE"}',
+        createdAt: new Date(+at + 2),
+      },
+    ],
+  });
+  const sql = readFileSync("prisma/mail-activity.sql", "utf8");
+  const split = sql.indexOf("WITH reports");
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe(sql.slice(0, split));
+    expect(await tx.$executeRawUnsafe(sql.slice(split))).toBe(2);
+    expect(await tx.$executeRawUnsafe(sql.slice(split))).toBe(0);
+  });
+  const api = request(app);
+  expect((await api.get(root + "/summary").expect(200)).body).toMatchObject({
+    unread: 61,
+    latest: "unknown",
+  });
+  for (const query of [
+    {},
+    { folder: "inbox" },
+    { folder: "unread" },
+    { folder: "all", isRead: false },
+  ]) {
+    const { body } = await api
+      .get(root)
+      .query({ ...query, limit: 5 })
+      .expect(200);
+    expect(body.map((m: { id: string }) => m.id)).toEqual([
+      "unknown",
+      "protected",
+      "overflow",
+      "human",
+      "empty",
+    ]);
+  }
+  expect((await api.get(root + "?folder=activity")).body).toMatchObject([
+    { id: "old", isRead: true },
+    { id: "stored", isRead: true },
+  ]);
+  expect((await api.get(root + "?folder=mining&isRead=true")).body).toMatchObject([
+    { id: "stored" },
+  ]);
+  expect((await api.get(root + "?folder=all&limit=1")).body[0].id).toBe("old");
+  await api
+    .put(root + "/read")
+    .send({ folder: "inbox", through: new Date(+at + 2) })
+    .expect(200);
+  expect((await api.get(root + "/summary")).body.unread).toBe(0);
+  expect(await prisma.message.findUnique({ where: { id: "old" } })).toMatchObject({
+    isRead: false,
+    tags: ["progress", "ships", "activity"],
+  });
 });

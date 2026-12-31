@@ -12,6 +12,7 @@
 src/generated/
 src/tests/
 src/scripts/*
+!src/scripts/repair-colonies.ts
 !src/scripts/upgrade-storage.ts
 !src/scripts/reshape-galaxy.ts
 src/**/*.test.ts

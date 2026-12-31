@@ -1,3 +1,5 @@
+import { expeditionStats } from "../frontier/voyages";
+import { career } from "../chronicle/career";
 import { prisma } from "../../lib/prisma";
 import { profileKey } from "./names";
 import { profileScores } from "../statistics/highscores";
@@ -13,9 +15,11 @@ export async function commanderProfile(viewer: string, key?: string) {
   }
   if (id === "SYSTEM") return null;
   const commander = await prisma.user.findFirst({
-    where: { id, isSetupComplete: true, isDefeated: false },
+    where: { id, OR: [{ isSetupComplete: true }, { isDefeated: true }] },
     select: {
       displayName: true,
+      isDefeated: true,
+      riftJoinedAt: true,
       isNpc: true,
       playerClass: true,
       planets: {
@@ -29,8 +33,15 @@ export async function commanderProfile(viewer: string, key?: string) {
     },
   });
   if (!commander) return null;
+  const publicId = profileKey(id);
+  const [scores, records, voyages] = await Promise.all([
+    commander.isDefeated ? [] : profileScores(id), career(publicId), expeditionStats(id),
+  ]);
   return {
-    key: profileKey(id),
+    key: publicId,
+    joined: commander.riftJoinedAt.toISOString().slice(0, 10),
+    defeated: commander.isDefeated,
+    records:{...records,voyages},
     mine: id === viewer,
     name: commander.displayName || "Commander",
     npc: commander.isNpc,
@@ -40,6 +51,6 @@ export async function commanderProfile(viewer: string, key?: string) {
       planetType,
       ...spaceObject,
     })),
-    scores: await profileScores(id),
+    scores,
   };
 }

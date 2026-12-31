@@ -224,6 +224,12 @@ it("resolves simultaneous waves in manifest order even across retries and two-di
     where: { recipientId: userId, category: "ATTACK" },
   });
   expect(inbox).toHaveLength(11);
+  const campaigns = await prisma.chronicle.findMany({
+    include: { steps: { orderBy: { position: "asc" } } },
+  });
+  expect(campaigns).toMatchObject([{ waves: 11, loot: 1 }]);
+  expect(campaigns[0].steps.map(s => s.origin)).toEqual(origins);
+  expect(campaigns[0].steps[9].detail).toMatchObject({ waveNumber: 10, waveCount: 11 });
   for (const row of inbox) {
     const report = JSON.parse(row.body);
     expect(report.origin.id).toBe(origins[report.waveNumber - 1]);

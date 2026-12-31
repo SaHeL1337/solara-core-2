@@ -24,7 +24,7 @@ export const getMessages = endpoint(async (userId, req, res) => {
     tag,
     limit = "50",
     offset = "0",
-    folder = "all",
+    folder = "inbox",
     before,
     beforeId,
   } = req.query;

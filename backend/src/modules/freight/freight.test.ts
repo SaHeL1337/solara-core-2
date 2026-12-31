@@ -72,6 +72,7 @@ it("dispatches once, books both legs, unloads partially, and records lost overfl
   await settleFreight(f.returnsAt);
   await settleFreight(f.returnsAt);
   expect(await reports()).toHaveLength(2);
+  expect(await prisma.message.count({ where: { recipientId: userId, isRead: false } })).toBe(2);
   expect(await reports()).toContainEqual(expect.objectContaining({
     type: "FREIGHT_RETURNED",
     received: expect.objectContaining({ silicate: 1000 }),
@@ -235,6 +236,9 @@ it("processes both missed legs on restart at the original arrival time", async (
   await settleFreight(new Date(+f.launchedAt + 3600000));
   const trip = await prisma.freight.findUniqueOrThrow({ where: { id: f.id } });
   expect(trip).toMatchObject({ phase: "COMPLETE", delivered: cargo, reason: null });
+  expect(await prisma.message.findFirstOrThrow({ where: { recipientId: userId } })).toMatchObject({
+    tags: ["freight", "activity"], isRead: true,
+  });
   expect(await reports()).toMatchObject([{
     type: "FREIGHT_DELIVERED", received: cargo,
     origin: { name: "a", x: 0, y: 1 }, target: { name: "b", x: 15, y: 1 },

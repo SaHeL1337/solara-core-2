@@ -47,7 +47,7 @@ export function useSurveySlots(target?: string) {
     return {
       reload,
       blocked: true,
-      label: error ? "Checking survey slots again…" : "Checking survey slots…",
+      label: error ? "Checking availability again…" : "Checking availability…",
     };
   const now = snapshot.now + Math.max(0, time - snapshot.received);
   // A rival can release a slot early by winning a race. Until then the
@@ -63,6 +63,6 @@ export function useSurveySlots(target?: string) {
     reload,
     blocked: !free || duplicate,
     duplicate,
-    label: free + "/" + snapshot.limit + " survey slots free · " + detail,
+    label: duplicate ? "Already surveying this signal" : "Analysis in progress · " + detail,
   };
 }

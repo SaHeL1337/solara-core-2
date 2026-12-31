@@ -3,6 +3,7 @@ import { prisma } from "../../lib/prisma";
 import { activities, routines, rank, type Options } from "./rules";
 import { botsEnabled } from "./universe";
 import { policyFor } from "./scheduler";
+import { protectedOwners } from "../users/protection";
 import type { Decision } from "./planner";
 
 class Invalid extends Error {}
@@ -89,6 +90,42 @@ export async function contestStats() {
  WHERE f."missionType"='MINE' AND f."miningGrade" BETWEEN 0 AND 4 AND f."deliveredOre" IS NOT NULL
  AND f."returnArrivalTime">NOW() - INTERVAL '24 hours' GROUP BY u."isNpc" ORDER BY u."isNpc"`;
 }
+// Measure pressure on commanders using the owner at launch. A capture must
+// not move earlier launches into the winner's column.
+export async function conflictStats() {
+  const active = await prisma.user.findMany({
+    where: { id: { not: "SYSTEM" }, isSetupComplete: true, planets: { some: {} } },
+    select: { id: true },
+  });
+  const shields = await protectedOwners(prisma, active.map((u) => u.id));
+  const launches = await prisma.$queryRaw`
+    WITH targets AS (
+      SELECT a."isNpc" AS bot, d."isNpc" AS rival, d.id,
+        count(*) FILTER (WHERE f."missionType"='SCAN') AS scans,
+        count(*) FILTER (WHERE f."missionType"='ATTACK') AS raids,
+        count(*) FILTER (WHERE f."missionType"='CONQUER') AS conquests,
+        count(*) FILTER (WHERE f."missionType"='HOLD') AS reinforcements
+      FROM "FleetMovement" f
+      JOIN "User" a ON a.id=f."userId"
+      JOIN "User" d ON d.id=f."targetOwner"
+      WHERE f."startTime">now()-interval '24 hours'
+        AND f."missionType" IN ('SCAN','ATTACK','CONQUER','HOLD')
+        AND a.id<>d.id AND a.id<>'SYSTEM' AND d.id<>'SYSTEM'
+      GROUP BY a."isNpc",d."isNpc",d.id
+    )
+    SELECT bot, rival, count(*)::int AS targets, sum(scans)::int AS scans,
+      sum(raids)::int AS raids, sum(conquests)::int AS conquests,
+      sum(reinforcements)::int AS reinforcements,
+      max(raids+conquests+reinforcements)::int AS peak
+    FROM targets GROUP BY bot,rival ORDER BY bot DESC,rival`;
+  return {
+    active: active.length,
+    protected: shields.size,
+    nextExpiry: [...shields.values()].sort((a, b) => +a - +b)[0] ?? null,
+    launches,
+  };
+}
+
 // Shared opportunities, so one asteroid may be in range of multiple colonies.
 async function scarcity(){
   const [snapshot]=await prisma.$queryRaw<{worlds:number;dry:number;mean:number}[]>`
@@ -233,6 +270,7 @@ router.get("/", async (req, res, next) => {
       activities,
       routines,
       mining: await contestStats(),
+      conflict: await conflictStats(),
       scarcity: await scarcity(),
     });
   } catch (e) {

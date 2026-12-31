@@ -1,3 +1,5 @@
+import { finishSiege } from "../chronicle/archive";
+import { reconcilePopulation } from "../resources/population";
 import { botsEnabled } from "../bots/universe";
 import { losePort } from "../freight/freight";
 import { ResourceService } from "../resources/resourc.service";
@@ -68,6 +70,7 @@ export async function closeSiege(
   });
   const p = world.planet!;
   const fleets = world.incomingFleets;
+  const scuttled: { type: string; count: number }[] = [];
   let defeated = false;
   let stock: number[] | undefined;
   await tx.conquest.update({
@@ -102,13 +105,8 @@ export async function closeSiege(
     const { titanium, silicate, isotope } = captured.spaceObject;
     stock = [titanium, silicate, isotope];
     await tx.scanReport.deleteMany({ where: { planetId: p.id } });
-    for (const s of await tx.planetShip.findMany({ where: { planetId: p.id } }))
-      await release(tx, p.id, s.type, s.count);
+    scuttled.push(...await tx.planetShip.findMany({ where: { planetId: p.id } }));
     await tx.planetShip.deleteMany({ where: { planetId: p.id } });
-    for (const q of await tx.shipQueue.findMany({
-      where: { planetId: p.id, status: { in: ["PENDING", "BUILDING"] } },
-    }))
-      await release(tx, p.id, q.shipType, q.quantity - q.completedCount);
     await tx.shipQueue.deleteMany({
       where: { planetId: p.id, status: { in: ["PENDING", "BUILDING"] } },
     });
@@ -117,7 +115,7 @@ export async function closeSiege(
       include: { ships: true },
     });
     for (const f of outgoing) {
-      for (const s of f.ships) await release(tx, p.id, s.type, s.count);
+      scuttled.push(...f.ships);
       await tx.fleetShip.deleteMany({ where: { fleetMovementId: f.id } });
       await tx.fleetMovement.update({ where: { id: f.id }, data: { status: "COMPLETED" } });
       if (f.siegeId && f.status === "HOLDING" && f.missionType === "CONQUER") {
@@ -125,6 +123,7 @@ export async function closeSiege(
         if (other) await closeSiege(tx, other, "The founding fleet lost its home planet.");
       }
     }
+    await reconcilePopulation(tx, [p.id], true);
     if (p.ownerId !== "SYSTEM" && !(await tx.planet.count({ where: { ownerId: p.ownerId } }))) {
       if (botsEnabled()) await tx.botPilot.updateMany({where:{id:p.ownerId},data:{due:null,until:null,pending:Prisma.DbNull}});
       await tx.user.update({
@@ -146,6 +145,7 @@ export async function closeSiege(
       });
     }
   }
+  await finishSiege(tx, world, p.ownerId, c, outcome, defeated, scuttled);
   // The relief combat report already includes the outcome and elapsed time.
   if (outcome === "relieved") return;
   const { ids, ...profiles } = await participants(

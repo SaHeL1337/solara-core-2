@@ -38,7 +38,8 @@ export async function regionReport(now = new Date()) {
     prisma.$queryRaw<Row[]>`
       WITH trips AS (
         SELECT f."encounterStage" stage, f.encounter kind, f."encounterFlux", f."minedFlux",
-          coalesce((SELECT sum(r.amount) FROM "FleetResource" r WHERE r."fleetMovementId"=f.id),0) haul
+          CASE WHEN f.encounter IN ('SIGNAL','EXPEDITION') THEN coalesce(f."deliveredOre",0)
+          ELSE coalesce((SELECT sum(r.amount) FROM "FleetResource" r WHERE r."fleetMovementId"=f.id),0) END haul
         FROM "FleetMovement" f
         WHERE f.status='COMPLETED' AND f.encounter IS NOT NULL
           AND (f."returnArrivalTime" BETWEEN ${since} AND ${now}

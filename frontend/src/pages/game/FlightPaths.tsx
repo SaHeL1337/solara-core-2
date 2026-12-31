@@ -20,6 +20,7 @@ export type Movement = {
   resources?: { type: string; amount: number }[];
   ships?: { type: string; count: number }[];
   scanSeconds?: number;
+  expeditionSeconds?:number;
   startTime: string;
   arrivalTime: string;
   returnArrivalTime?: string;

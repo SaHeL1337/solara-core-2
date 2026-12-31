@@ -281,8 +281,8 @@ export function License({
       await api.post("/empire/license", { slot });
       toast.success("Colony license " + slot + " unlocked");
       review(0);
-    } catch (e) {
-      toast.error(message(e));
+    } catch {
+      // Keep the confirmation open. The API client reports the failed purchase.
     } finally {
       await refreshUser();
       onBuy?.();

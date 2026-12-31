@@ -1,3 +1,4 @@
+import {NewsProvider} from "@/pages/game/ChronicleBrief";
 import { DefenseProvider } from "@/components/game/DefenseAlerts";
 import "./game.css";
 import "./command.css";
@@ -38,6 +39,7 @@ function GameContent() {
   );
   return (
     <DefenseProvider key={user?.id}>
+      <NewsProvider>
       <div className="game-shell">
         <Sidebar />
         <ResourceHeader />
@@ -52,6 +54,7 @@ function GameContent() {
           )}
         </main>
       </div>
+      </NewsProvider>
     </DefenseProvider>
   );
 }
@@ -61,8 +64,9 @@ export default function GameLayout() {
   const [isReady, setIsReady] = useState(false);
 
   useEffect(() => {
-    setupInterceptors(getToken);
+    const cleanup = setupInterceptors(getToken);
     setIsReady(true);
+    return cleanup;
   }, [getToken]);
 
   if (!isReady)

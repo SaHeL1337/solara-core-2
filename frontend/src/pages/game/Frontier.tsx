@@ -10,6 +10,9 @@ import { TitaniumIcon, SilicateIcon, IsotopeIcon } from "@/components/ui/icons";
 import WikiLink from "@/wiki/WikiLink";
 import type { MapDetailPanelProps } from "./MapContextMenu";
 import { useSurveySlots } from "./useSurveySlots";
+import { useRaidEstimate } from "./SiegePlanner";
+import { sum } from "./battlePlan";
+import { pirateArt } from "./pirateArt";
 import { MissionDialog } from "./MissionDialog";
 
 export type FrontierSite = {
@@ -30,28 +33,23 @@ export type FrontierSite = {
   plan?: { count: number; losses: number; replacement: number; profit: number; salvage: number };
   loot?: { titanium: number; silicate: number; isotope: number };
 };
-type Hangar = {
-  current: { type: string; count: number }[];
-  available: Record<string, { distancePerSecond: number }>;
-};
-
 export function FrontierPanel({
   object: o,
   onDispatched,
   onClose,
   movements,
-  refreshTrigger,
+  inventory,
+  shipError,
 }: MapDetailPanelProps) {
   const { selectedPlanet: p, user } = useGame();
-  const [inventory, setInventory] = useState<Hangar>();
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState(false);
   const [now, setNow] = useState(Date.now);
-  const [failed, setFailed] = useState(false);
+  const [error, setError] = useState("");
   const site = o.site!;
   const pirate = site.kind === "PIRATE";
   const ship = pirate ? "FIGHTER" : "SCANNER";
-  const count = inventory?.current.find((s) => s.type === ship)?.count ?? 0;
+  const count = inventory?.counts[ship] ?? 0;
   const distance = p ? Math.hypot(o.x - p.x, o.y - p.y) : 0;
   const seconds = Math.ceil(distance / (inventory?.available[ship]?.distancePerSecond || 1));
   const remaining = (Date.parse(site.ends) - now) / 1000;
@@ -59,7 +57,7 @@ export function FrontierPanel({
   const slots = useSurveySlots(!pirate && known ? o.id : undefined);
   const inbound = movements.find((f) => f.status === "EN_ROUTE");
   const next = site.reinforcement;
-  const eta = inbound ? Date.parse(inbound.arrivalTime) : now + seconds * 1000;
+  const eta = now + seconds * 1000;
   const forecast = next && eta >= Date.parse(next.at) ? next : site;
   const { loot, plan } = forecast;
   const exclusive = site.publicAt ? (Date.parse(site.publicAt) - now) / 1000 : 0;
@@ -76,41 +74,69 @@ export function FrontierPanel({
     const interval = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(interval);
   }, []);
-  useEffect(() => {
-    if (!p) return;
-    const controller = new AbortController();
-    setFailed(false);
-    api
-      .get("/ships/ships?planetId=" + p.id, { signal: controller.signal })
-      .then((r) => setInventory(r.data.data))
-      .catch(() => {
-        if (!controller.signal.aborted) setFailed(true);
-      });
-    return () => controller.abort();
-  }, [p?.id, refreshTrigger]);
-  async function survey() {
-    if (!p || busy || slots.blocked) return;
+  const late = !!inventory && seconds >= remaining;
+  const full = plan?.count ?? forecast.suggestion ?? 0;
+  const sendCount = Math.min(count, full);
+  const partial = pirate && !!sendCount && sendCount < full;
+  const estimate = useRaidEstimate(forecast, partial && !late ? { FIGHTER: sendCount } : {});
+  const result = estimate?.result;
+  const amount = loot ? sum(loot) : 0;
+  const cargo = partial ? sum(result?.loot ?? {}) : amount + (plan?.salvage ?? 0);
+  const profit = partial ? result?.raid?.profit : plan?.profit;
+  const losses = partial ? sendCount - sum(result?.attackerRemaining ?? {}) : plan?.losses;
+  function launchBlock() {
+    if (remaining <= 0) return "Site expired";
+    if (shipError) return "Cannot check ships. Retrying…";
+    if (!p) return "Choose an origin planet";
+    if (!inventory) return "Checking ships…";
+    if (inbound)
+      return (
+        "Fleet already on the way · arrives in " +
+        duration((Date.parse(inbound.arrivalTime) - now) / 1000)
+      );
+    if (late)
+      return "Too late · " + duration(seconds) + " flight, only " + duration(remaining) + " left";
+    if (!pirate && !known) return "Research Prospecting to survey signals";
+    if (!count) return pirate ? "No Fighters at home" : "No Scanners at home";
+    if (!pirate) return slots.blocked ? slots.label : "";
+    if (!full) return "Choose a fleet to preview this battle";
+    if (partial && !result) return estimate?.error ?? "Checking a smaller raid…";
+    if (partial && !result?.attackerWon)
+      return "Defeat expected with " + count + " Fighters. Try a mixed fleet.";
+    if (profit === undefined || profit < 0) return "Check the losses in Plan raid before sending.";
+    return "";
+  }
+  const block = launchBlock();
+  async function launch() {
+    if (!p || busy || block) return;
     setBusy(true);
+    setError("");
     try {
       await api.post("/fleet/dispatch", {
         originId: p.id,
         targetId: o.id,
-        missionType: "EXPLORE",
-        ships: { SCANNER: 1 },
+        missionType: pirate ? "ATTACK" : "EXPLORE",
+        ships: { [ship]: pirate ? sendCount : 1 },
+        expectedOutpost: pirate ? (forecast.name ?? o.name) : undefined,
       });
-      toast.success("Scanner dispatched. Check Messages for the survey.");
+      toast.success(
+        pirate ? "Raid launched" : "Scanner dispatched. Check Messages for the survey.",
+      );
       onDispatched();
-    } catch (error: any) {
-      toast.error(error.response?.data?.error ?? "Survey failed");
+    } catch (e: any) {
+      setError(e.response?.data?.error ?? "Dispatch failed. Try again.");
     } finally {
-      slots.reload();
+      if (!pirate) slots.reload();
       setBusy(false);
     }
   }
   return (
     <>
       <header className="selection-header">
-        <img src={"/assets/map/" + (pirate ? "pirate" : "signal") + ".svg"} alt="" />
+        <img
+          src={"/assets/map/" + (pirate ? pirateArt(site.suggestion) : "signal") + ".svg"}
+          alt=""
+        />
         <div>
           <h2 className={pirate ? "text-orange-300" : "text-cyan-200"}>{o.name}</h2>
           <span>
@@ -122,118 +148,147 @@ export function FrontierPanel({
           <X size={18} />
         </button>
       </header>
-      <div className="selection-body mine-sheet space-y-3">
+      <div className="selection-body mine-sheet">
         {exclusive > 0 && (
           <strong className="text-teal-300">Your lead · public in {duration(exclusive)}</strong>
         )}
-        <div className="intel-row">
-          <span>{remaining > 0 ? "Disperses in" : "Site expired"}</span>
-          <b>{remaining > 0 && duration(remaining)}</b>
-        </div>
         {pirate && loot ? (
           <>
+            <div className="target-summary">
+              <div>
+                <small>{late || partial || !count || inbound ? "Target" : "Recommended"}</small>
+                <strong>{full ? full + " Fighters for full loot" : "Plan a raid"}</strong>
+              </div>
+              <div>
+                <small>At home</small>
+                <strong>{inventory ? fmt(count) : "…"}</strong>
+              </div>
+            </div>
             {next && (
-              <p className="text-sm text-amber-300">
-                {next.name}{" "}
-                {Date.parse(next.at) > now
-                  ? "in " + duration((Date.parse(next.at) - now) / 1000)
-                  : "reinforced"}
+              <p className="decision-note">
                 {forecast === next
-                  ? " · Showing reinforced fleet at arrival"
-                  : ` · ${next.suggestion} Fighters then`}
+                  ? "Showing reinforced fleet at arrival · " + next.name
+                  : next.name +
+                    " in " +
+                    duration((Date.parse(next.at) - now) / 1000) +
+                    " · " +
+                    next.suggestion +
+                    " Fighters then"}
               </p>
             )}
-            <div className="flex flex-wrap items-center gap-3">
-              {guards.map(
-                ([k, n, label]) =>
-                  n > 0 && (
-                    <div className="flex items-center gap-1" key={k}>
-                      <img className="w-12" src={shipArt(k)} alt="" />
-                      <b>
-                        {n} × {label}
-                      </b>
-                    </div>
-                  ),
-              )}
-            </div>
-            <div className="ore-counts">
-              <span title="Titanium">
-                <TitaniumIcon className="size-4" />
-                {loot.titanium}
-              </span>
-              <span title="Silicate">
-                <SilicateIcon className="size-4" />
-                {loot.silicate}
-              </span>
-              <span title="Isotope">
-                <IsotopeIcon className="size-4" />
-                {loot.isotope}
-              </span>
-            </div>
-            {plan && (
-              <div className="space-y-1">
-                <div className="intel-row">
-                  <strong className="text-primary">{plan.count} Fighters for full loot</strong>
-                  <span>{plan.losses ? plan.losses + " lost" : "No losses"}</span>
-                </div>
-                <div className="intel-row">
-                  <span>Est. profit</span>
-                  <strong className={plan.profit < 0 ? "text-red-300" : "text-teal-300"}>
-                    {fmt(plan.profit)} materials
+            {partial && !late && (
+              <p className="decision-note">
+                {full - count} Fighters short
+                {result?.attackerWon
+                  ? " · Sending " + count + " would bring back " + fmt(cargo) + " materials."
+                  : ""}
+              </p>
+            )}
+            {!late && !!plan && profit !== undefined && (!partial || result?.attackerWon) && (
+              <div className="target-summary">
+                <div>
+                  <small>Est. profit</small>
+                  <strong className={profit < 0 ? "text-red-300" : "text-chart-4"}>
+                    {fmt(profit)} materials
                   </strong>
                 </div>
-                <div className="text-sm text-muted-foreground">
-                  {fmt(loot.titanium + loot.silicate + loot.isotope)} loot
-                  {plan.salvage > 0 && ` + ${fmt(plan.salvage)} salvage`}
-                  {plan.replacement > 0 && ` − ${fmt(plan.replacement)} replacements`}
+                <div>
+                  <small>Expected losses</small>
+                  <strong>
+                    {losses} {losses === 1 ? "Fighter" : "Fighters"}
+                  </strong>
                 </div>
               </div>
             )}
-            <p className="text-sm">
-              {forecast.fluxChance}% chance of 1 Flux · Keeps starter protection.
-            </p>
+            <div className="trip-line">
+              <span>
+                {inventory
+                  ? duration(seconds) + " out · " + duration(seconds * 2) + " round trip"
+                  : "Checking flight…"}
+              </span>
+              <span>Disperses in {duration(remaining)}</span>
+            </div>
+            <details className="map-options">
+              <summary>Defenders & loot · {forecast.fluxChance}% chance of 1 Flux</summary>
+              <div className="flex flex-wrap gap-3">
+                {guards.map(
+                  ([k, n, label]) =>
+                    n > 0 && (
+                      <div className="flex items-center gap-1" key={k}>
+                        <img className="w-10" src={shipArt(k)} alt="" />
+                        {n} × {label}
+                      </div>
+                    ),
+                )}
+              </div>
+              <div className="ore-counts">
+                <span>
+                  <TitaniumIcon className="size-4" />
+                  {fmt(loot.titanium)} titanium
+                </span>
+                <span>
+                  <SilicateIcon className="size-4" />
+                  {fmt(loot.silicate)} silicate
+                </span>
+                <span>
+                  <IsotopeIcon className="size-4" />
+                  {fmt(loot.isotope)} isotope
+                </span>
+              </div>
+              {plan && (
+                <p>
+                  Full raid · {fmt(amount)} loot + {fmt(plan.salvage)} salvage −{" "}
+                  {fmt(plan.replacement)} replacements
+                </p>
+              )}
+              <p>Keeps starter protection.</p>
+            </details>
           </>
         ) : (
-          <p>
-            {known
-              ? "First arrival decodes the signal. If a rival wins, your slot reopens immediately."
-              : "Send a Scanner to find ancient data or reveal a shared target for miners or warships."}
-          </p>
-        )}
-        {!pirate && known && <p className="text-sm text-cyan-200">{slots.label}</p>}
-        {failed && <p role="alert">Couldn’t load ships. Reopen this site to retry.</p>}
-        {inventory && (
-          <div className="intel-row">
-            <span>
-              {count} {pirate ? "Fighters" : "Scanners"} idle
-            </span>
-            <strong>
-              {pirate ? duration(seconds * 2) + " round trip" : duration(seconds) + " one way"}
-            </strong>
-          </div>
-        )}
-        {pirate && inventory && remaining > 0 && seconds >= remaining && (
-          <p className="text-amber-300">
-            Fighters will arrive too late. Try a faster ship or a closer planet.
-          </p>
-        )}
-        {inbound && (
-          <div className="intel-row">
-            <span>Your fleet arrives in</span>
-            <strong>{duration(Math.max(0, (Date.parse(inbound.arrivalTime) - now) / 1000))}</strong>
-          </div>
+          <>
+            <div className="target-summary">
+              <div>
+                <small>Survey with 1 Scanner</small>
+                <strong>{inventory ? duration(seconds) + " flight" : "Checking flight…"}</strong>
+              </div>
+              <div>
+                <small>Signal fades in</small>
+                <strong>{duration(remaining)}</strong>
+              </div>
+            </div>
+            <p>First arrival wins materials, Flux or a lead on a new site.</p>
+            {inventory && (
+              <p className="trip-line">
+                {count} Scanners at {p?.name}
+              </p>
+            )}
+          </>
         )}
       </div>
       <footer className="selection-actions">
+        {(error || block) && <p role="status">{block || error}</p>}
         {pirate ? (
-          <button
-            className="main-action"
-            disabled={!p || remaining <= 0}
-            onClick={() => setDialog(true)}
-          >
-            <Swords size={16} />
-            Plan raid
-          </button>
+          <>
+            {!count && inventory ? (
+              <Link to="/shipyard">Build Fighters →</Link>
+            ) : (
+              <button className="main-action" disabled={busy || !!block} onClick={launch}>
+                <Swords size={16} />
+                {busy
+                  ? "Sending…"
+                  : late
+                    ? "Too late"
+                    : partial
+                      ? "Raid · " + sendCount + " Fighters"
+                      : full
+                        ? "Raid · " + full + " Fighters"
+                        : "Raid"}
+              </button>
+            )}
+            <button disabled={!p || remaining <= 0 || busy} onClick={() => setDialog(true)}>
+              Plan raid
+            </button>
+          </>
         ) : !known ? (
           <Link to="/techtree" state={{ reviewNodeId: "PROSPECTING" }}>
             Research Prospecting · 1 Flux →
@@ -241,19 +296,17 @@ export function FrontierPanel({
         ) : inventory && !count && !inbound ? (
           <Link to="/shipyard">Build a Scanner →</Link>
         ) : (
-          <button
-            className="main-action"
-            disabled={!count || slots.blocked || busy || !!inbound || seconds >= remaining}
-            onClick={survey}
-          >
+          <button className="main-action" disabled={!!block || busy} onClick={launch}>
             <Radio size={16} />
-            {inbound || slots.duplicate
-              ? "Survey in progress"
-              : seconds >= remaining
-                ? "Too far away"
-                : slots.blocked
-                  ? "No slot available"
-                  : "Survey · 1 Scanner"}
+            {busy
+              ? "Sending…"
+              : inbound || slots.duplicate
+                ? "Survey in progress"
+                : late
+                  ? "Too far away"
+                  : slots.blocked
+                    ? "Survey busy"
+                    : "Survey · 1 Scanner"}
           </button>
         )}
       </footer>

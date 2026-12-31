@@ -5,6 +5,7 @@ import type { SpaceObject } from "./MapContextMenu";
 
 export function MissionDialog({
   object,
+  initialShips,
   mission,
   distance,
   intel,
@@ -12,6 +13,7 @@ export function MissionDialog({
   onSent,
 }: {
   object: SpaceObject;
+  initialShips?: Record<string, number>;
   mission: Mission;
   distance: number;
   intel: string;
@@ -56,7 +58,7 @@ export function MissionDialog({
             <X size={20} />
           </button>
         </header>
-        <Fleet order={{ target: { ...object, distance }, mission, onSent }} />
+        <Fleet order={{ target: { ...object, distance }, mission, initialShips, onSent }} />
       </div>
     </dialog>
   );

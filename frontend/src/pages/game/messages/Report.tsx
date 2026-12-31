@@ -1,3 +1,4 @@
+import { Discoveries } from "../Expeditions";
 import { Link } from "react-router-dom";
 import { ArrowRight, ArrowRightLeft, Shield, Swords } from "lucide-react";
 import { TitaniumIcon, SilicateIcon, IsotopeIcon, FluxIcon } from "@/components/ui/icons";
@@ -77,6 +78,9 @@ type Data = Queue &
     ended?: boolean;
     wormholeId?: string;
     expiresAt?: string;
+    discovery?:string;
+    publicAt?:string;
+    voyage?:{route:string;minutes:number;condition:string;record:string|null;home:string};
     arrivesAt?: string;
     returnsAt?: string;
     count?: number;
@@ -508,6 +512,29 @@ export function Report({ d, tags, createdAt }: { d: Data; tags: string[]; create
       {mining && <Mining d={d} />}
       {d.type === "FRONTIER" && (
         <>
+          {d.voyage && (
+            <div className="space-y-1 text-sm">
+              <strong className="text-cyan-200">
+                {d.voyage.route} · {d.voyage.condition} · {d.voyage.minutes} min on site
+              </strong>
+              <p>
+                Delivered to {d.voyage.home}
+                {d.voyage.record && (
+                  <span className="text-teal-300"> · Personal best · {d.voyage.record}</span>
+                )}
+              </p>
+            </div>
+          )}
+          {d.discovery && (
+            <>
+              <Discoveries key={d.discovery} id={d.discovery} />
+              {d.publicAt && d.expiresAt && (
+                <small>
+                  Public from {time(d.publicAt)} · Expires {time(d.expiresAt)}
+                </small>
+              )}
+            </>
+          )}
           {([d.attack, d.defense] as const).map(
             (units, i) =>
               units && (
@@ -526,18 +553,27 @@ export function Report({ d, tags, createdAt }: { d: Data; tags: string[]; create
             <p>
               Replacements · {fmt(d.replacement ?? 0)} materials ·{" "}
               <strong className={d.profit < 0 ? "text-red-300" : "text-teal-300"}>
-                Net {d.profit > 0 ? "+" : ""}{fmt(d.profit)}
+                Net {d.profit > 0 ? "+" : ""}
+                {fmt(d.profit)}
               </strong>
             </p>
           )}
           {d.wreckage && (
-            <p>Public salvage · <Place point={d.wreckage} /> · Until {time(d.wreckage.siteEnds)}</p>
+            <p>
+              Public salvage · <Place point={d.wreckage} /> · Until {time(d.wreckage.siteEnds)}
+            </p>
           )}
           {d.lead && (
             <section className="space-y-1 rounded border border-teal-500/40 bg-teal-500/5 p-3">
               <strong className="text-teal-300">Recovered coordinates</strong>
-              <div><Place point={d.lead} /> · {fmt(d.lead.materials)} materials</div>
-              <p>{d.lead.miners ? "Send mining ships" : `${d.lead.suggestion} Fighters for full loot`}</p>
+              <div>
+                <Place point={d.lead} /> · {fmt(d.lead.materials)} materials
+              </div>
+              <p>
+                {d.lead.miners
+                  ? "Send mining ships"
+                  : `${d.lead.suggestion} Fighters for full loot`}
+              </p>
               <p className="text-sm text-muted-foreground">
                 Public from {time(d.lead.publicAt)} · Expires {time(d.lead.siteEnds)}
               </p>

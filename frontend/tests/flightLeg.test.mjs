@@ -20,6 +20,10 @@ test("shows flight progress without counting time working or on station", () => 
   const back = { ...trip, status: "RETURNING", returnArrivalTime: iso(1500) };
   assert.equal(flightLeg(trip, 40000).progress, 0.4);
   assert.equal(flightLeg({ ...trip, scanSeconds: 20 }, 40000).progress, 0.5);
+  assert.equal(flightLeg({ ...trip, arrivalTime: iso(1000), expeditionSeconds: 900 }, 40000).progress, 0.4);
+  const delayed = { ...back, arrivalTime: iso(1000), expeditionSeconds: 900, departedAt: iso(1400) };
+  assert.equal(flightLeg(delayed, 1200000).progress, 0);
+  assert.equal(flightLeg(delayed, 1450000).progress, 0.5);
   assert.equal(flightLeg(back, 1450000).progress, 0.5);
   assert.equal(flightLeg({ ...back, departedAt: iso(1400) }, 1450000).progress, 0.5);
   assert.equal(flightLeg({ ...back, arrivalTime: iso(1400) }, 1450000).progress, 0.5);

@@ -29,7 +29,14 @@ type Day = {
   mining: Cargo & { rare: number; capacity: number; loaded: number; discoveries: number };
   raids: Cargo;
   launches: { total: number; missions: Record<string, number> };
-  flux: { frontier:number; mining: number; rifts: number; total: number; exchanges: number; largest: number };
+  flux: {
+    frontier: number;
+    mining: number;
+    rifts: number;
+    total: number;
+    exchanges: number;
+    largest: number;
+  };
 };
 type Report = { days: Day[]; serverTime: string; resetAt: string };
 const metrics = {
@@ -109,7 +116,7 @@ export function DashboardStats() {
   return (
     <section className="module empire-stats">
       <h2>
-        Empire today <WikiLink topic="statistics" /> <span>Resets 00:00 UTC</span>
+        Empire today <WikiLink topic="statistics" label="Guide" /> <span>Resets 00:00 UTC</span>
       </h2>
       {failed ? (
         <button className="stats-retry" onClick={() => setRetry((r) => r + 1)}>
@@ -135,21 +142,15 @@ export function DashboardStats() {
               onClick={() => setMetric(key)}
               aria-haspopup="dialog"
             >
-              <Icon />
-              <span>
+              <Icon aria-hidden />
+              <span className="stat-label">
                 {name}
-                <small>
-                  {best > 0 && today > best ? (
-                    <b>
-                      <Trophy />
-                      30-day best
-                    </b>
-                  ) : today > yesterday && yesterday > 0 ? (
-                    <b>+{fmt(today - yesterday)} vs yesterday</b>
-                  ) : (
-                    "Yesterday · " + fmt(yesterday)
-                  )}
-                </small>
+                {best > 0 && today > best && (
+                  <small>
+                    <Trophy size={14} aria-hidden />
+                    <span className="sr-only">30-day </span>Best
+                  </small>
+                )}
               </span>
               <span className="stat-spark" aria-hidden="true">
                 {week.map((v, i) => (
@@ -157,11 +158,14 @@ export function DashboardStats() {
                 ))}
               </span>
               <strong>{fmt(today)}</strong>
+              <span className="sr-only">Yesterday {fmt(yesterday)}. View daily report</span>
               <ChevronRight />
             </button>
           );
         })}
-      <Link to="/highscores" className="stat-highscores"><Trophy size={16}/> Highscores <ArrowRight size={16}/></Link>
+      <Link to="/highscores" className="stat-highscores">
+        <Trophy size={16} /> Highscores <ArrowRight size={16} />
+      </Link>
       {metric && report && (
         <ReportDialog days={report.days} metric={metric} close={() => setMetric(undefined)} />
       )}
@@ -310,7 +314,9 @@ function ReportDialog({ days, metric, close }: { days: Day[]; metric: Metric; cl
         </div>
         <Breakdown day={selected} metric={metric} />
         <footer>
-          <Link to={"/highscores?category="+metric}><Trophy size={16}/> Today's rankings</Link>
+          <Link to={"/highscores?category=" + metric}>
+            <Trophy size={16} /> Today's rankings
+          </Link>
           <Link to={link}>
             {action}
             <ArrowRight />
@@ -353,7 +359,9 @@ function Breakdown({ day, metric }: { day: Day; metric: Metric }) {
         <div>
           Mineral discoveries<strong>{fmt(day.flux.mining ?? 0)} Flux</strong>
         </div>
-        <div>Mine finds, surveys and pirates<strong>{fmt(day.flux.frontier ?? 0)} Flux</strong></div>
+        <div>
+          Mine finds, surveys and pirates<strong>{fmt(day.flux.frontier ?? 0)} Flux</strong>
+        </div>
         <small>Before spending.</small>
       </div>
     );

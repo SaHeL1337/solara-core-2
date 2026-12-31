@@ -107,6 +107,7 @@ it("keeps cargo consistent through concurrent ticks, recall and a single deliver
   await Promise.all([jobService.processFleetMovements(), jobService.processFleetMovements()]);
   expect(await prisma.message.count({ where: { recipientId: user } })).toBe(1);
   const report = await prisma.message.findFirstOrThrow({ where: { recipientId: user } });
+  expect(report).toMatchObject({ isRead: true, tags: ["mining", "report", "activity"] });
   expect(JSON.parse(report.body)).toMatchObject({
     type: "MINING_DELIVERY",
     planet: { id: user, name: user, x: 0, y: 1 },
@@ -139,11 +140,30 @@ it("distinguishes empty holds from a delivery lost to storage limits", async () 
   await jobService.processFleetMovements();
   for (const f of [emptyFleet, loaded]) {
     const report = await prisma.message.findFirstOrThrow({ where: { recipientId: f.userId } });
+    expect(report.isRead).toBe(false);
+    expect(report.tags).not.toContain("activity");
     const body = JSON.parse(report.body);
     expect(body.message).toMatch(f.id === emptyFleet.id ? /collect/ : /storage/);
     expect(body.collected.titanium).toBe(f.id === emptyFleet.id ? 0 : 25);
     expect(body.addition).toEqual(empty());
   }
+});
+it("warns about the exact amount of cargo lost on a partial delivery", async () => {
+  await world();
+  const now = Date.now();
+  const loaded = await send(user, 1, now);
+  await prisma.planet.update({ where: { id: user }, data: { storageCapacity: 510 } });
+  await prisma.fleetMovement.update({
+    where: { id: loaded.id },
+    data: {
+      status: "RETURNING",
+      returnArrivalTime: new Date(now - 1),
+      resources: { create: { type: "TITANIUM", amount: 25 } },
+    },
+  });
+  await jobService.processFleetMovements();
+  const { body } = await request(app).get("/api/messages").expect(200);
+  expect(body).toMatchObject([{ title: "Storage overflow · 15 ore lost", isRead: false }]);
 });
 it("reserves finite debris for inbound miners, forbids new orders and respawns elsewhere", async () => {
   await world(120);

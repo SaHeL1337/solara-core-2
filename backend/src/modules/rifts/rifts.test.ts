@@ -108,6 +108,9 @@ it("closes and pays once across concurrent ticks and recalls inbound fleets", as
   await Promise.all([advanceRifts(at(1)), advanceRifts(at(1))]);
   expect(await prisma.fleetMovement.count({ where: { status: "RETURNING" } })).toBe(3);
   expect((await prisma.user.aggregate({ _sum: { flux: true } }))._sum.flux).toBe(25);
+  expect(await prisma.chronicle.findMany()).toMatchObject([
+    { kind: "rift", tier: 1, contributors: [{ share: expect.any(Number) }, { share: expect.any(Number) }] },
+  ]);
   expect((await overview("rookie")).profile).toMatchObject({ closures: 1, assists: 1, highest: 1 });
   expect(await prisma.message.count()).toBe(2);
   const inbox = await prisma.message.findFirstOrThrow({ where: { recipientId: "rookie" } });

@@ -1,4 +1,4 @@
-import {useDefense} from "@/components/game/DefenseAlerts";
+import { useDefense } from "@/components/game/DefenseAlerts";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ShieldCheck, ShieldAlert, Orbit, ArrowRight } from "lucide-react";
@@ -128,30 +128,40 @@ export function RaidWarning({ raid, now }: { raid: Raid; now: number }) {
   );
 }
 
-export function RiftAlerts() {
+export function AttackProtection({
+  shield,
+  now,
+}: Pick<ReturnType<typeof useRifts>, "shield" | "now">) {
+  if (!shield) return null;
+  return (
+    <Link
+      className="protection-badge"
+      to="/wiki/map#attack-protection"
+      aria-describedby="shield-rules"
+    >
+      <strong>
+        <ShieldCheck size={18} aria-hidden /> Protected
+      </strong>
+      <time dateTime={shield}>
+        {remaining(shield, now)}
+        <span className="sr-only"> of attack protection left</span>
+      </time>
+      <span className="sr-only" id="shield-rules">
+        Blocks probes, player and bot attacks, and wormhole raids until{" "}
+        {new Date(shield).toLocaleString()}. Ends if you attack a commander or reinforce an
+        offensive siege.
+      </span>
+    </Link>
+  );
+}
+
+export function RiftAlerts({ state, now, shield }: ReturnType<typeof useRifts>) {
   const { raids } = useDefense();
-  const { state, now, shield } = useRifts();
   return (
     <>
-      {shield && (
-        <Link className="rift-alert-link raid-shield" to="/wiki/map#attack-protection">
-          <ShieldCheck size={22} />
-          <div>
-            <strong>Attack protection</strong>{" "}
-            <time dateTime={shield} title={new Date(shield).toLocaleString()}>
-              {remaining(shield, now)} left
-            </time>
-            <small>
-              Blocks probes, player and bot attacks, and wormhole raids. Attacking another commander
-              or reinforcing an offensive siege ends protection.
-            </small>
-          </div>
-          <ArrowRight size={17} />
-        </Link>
-      )}
       {state?.data.map((w) => {
         const raid = w.raids.find((a) => a.mine);
-        if(raid&&raids.some(r=>r.id===raid.id))return null;
+        if (raid && raids.some((r) => r.id === raid.id)) return null;
         const danger = !shield && w.colonies.length > 0;
         if (!raid && !w.joined && !danger) return null;
         return (

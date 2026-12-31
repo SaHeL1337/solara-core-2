@@ -3,7 +3,7 @@ export function visibleTo(viewer?: string, now = new Date()) {
     OR: [
       { publicAt: null },
       { publicAt: { lte: now } },
-      ...(viewer ? [{ leadOwnerId: viewer }] : []),
+      ...(viewer ? [{ leadOwnerId: viewer }, { discoveredBy: viewer }] : []),
     ],
   };
 }

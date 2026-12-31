@@ -24,10 +24,10 @@ export function forecast(
   maximum: number,
   manual: number | null,
   distance: number,
+  now = Date.now(),
 ) {
   const { field: f } = site;
-  const now = Date.now(),
-    travel = Math.ceil(distance / model.speed),
+  const travel = Math.ceil(distance / model.speed),
     arrival = now + travel * 1000;
   const expiry = f.expiresAt ? Date.parse(f.expiresAt) : Infinity;
   // Search whole milliseconds. With a fractional upper bound (e.g. 29 ore/min)
@@ -47,40 +47,57 @@ export function forecast(
     0,
     Math.min(
       ...ores.map((k) =>
-        site[k] ? ((planet.storageCapacity - planet[k]) * f.available) / site[k] : Infinity,
+        site[k]
+          ? ((planet.storageCapacity - (planet.marketRoom?.[k] ?? 0) - planet[k]) * f.available) /
+            site[k]
+          : Infinity,
       ),
     ),
   );
-  // A partial last hold is useful when the entire forecast haul fits at home.
-  const haul = available(end) || available(arrival) / 2;
-  const ships = haul <= room ? Math.ceil(haul / model.capacity) : Math.floor(room / model.capacity);
-  const recommended = Math.min(maximum, Math.max(1, ships));
+  // Count what a ship can actually extract before a hard deadline. If other
+  // fleets could exhaust the field during a run, aim for a share, not zero.
+  const onArrival = Math.max(0, Math.round(available(arrival)));
+  const yieldPerShip = Math.min(
+    model.capacity,
+    Math.max(0, ((end - arrival) * model.rate) / 60000),
+  );
+  const haul = Math.min(onArrival, Math.max(available(end), onArrival / 2));
+  const needed = yieldPerShip ? Math.ceil(haul / yieldPerShip) : 0;
+  const storageLimit = haul > room && yieldPerShip ? Math.floor(room / yieldPerShip) : needed;
+  const recommended = Math.min(maximum, Math.max(1, Math.min(needed, storageLimit)));
   const count = Math.min(manual ?? recommended, maximum);
-  const load = (t: number) => Math.max(0, (count * model.rate * (t - arrival)) / 60000);
+  // Salvage boosts are rounded once for the combined fleet.
+  const rate = Math.round(count * model.rate);
+  const load = (t: number) => Math.max(0, (rate * (t - arrival)) / 60000);
   let lo = arrival,
-    hi = count ? end : arrival;
+    hi = count
+      ? Math.min(expiry, arrival + Math.ceil((count * model.capacity * 60000) / rate))
+      : arrival;
   while (hi - lo > 1) {
     const mid = Math.floor((hi + lo) / 2);
     if (load(mid) < available(mid)) lo = mid;
     else hi = mid;
   }
-  const cargo = Math.min(count * model.capacity, Math.round(load(hi)));
+  const cargo = Math.min(onArrival, count * model.capacity, Math.max(0, Math.round(load(hi))));
+  const left = Math.max(0, Math.round(available(hi)) - cargo);
   const warning =
     expiry <= arrival
-      ? f.rarity===5 ? "Belt disperses before arrival." : "Site disperses before arrival."
-      : !available(arrival)
-        ? "Likely depleted on arrival. Only shared debris may remain."
+      ? "Disperses before arrival."
+      : !onArrival
+        ? "Likely depleted before arrival."
         : cargo > room
           ? "Storage may overflow. Excess ore is lost."
-          : cargo < count * model.capacity
-            ? "Expect a partial load at current demand."
-            : "";
+          : "";
   return {
     travel,
     count,
     cargo,
     warning,
     recommended,
+    needed,
+    left,
+    onArrival,
+    storageLimited: storageLimit < needed && storageLimit < maximum,
     late: expiry <= arrival,
     roundTrip: 2 * travel + Math.max(0, hi - arrival) / 1000,
   };

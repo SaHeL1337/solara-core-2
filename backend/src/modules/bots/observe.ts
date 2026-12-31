@@ -36,10 +36,11 @@ export function project(
   id: string,
   now: number,
 ) {
-  const sites = [], fields = [],
+  const holes = [], sites = [], fields = [],
     worlds = [];
   for (const o of objects) {
     const pos = { id: o.id, name: o.name, x: o.x, y: o.y };
+    if (o.type === "BLACK_HOLE") holes.push(pos);
     if (o.type === "SITE" && o.siteEnds) sites.push({
       ...pos, kind: o.siteKind, ends: +o.siteEnds, fighters: o.fighters, sentinels: o.sentinels,
       titanium: o.titanium, silicate: o.silicate, isotope: o.isotope,
@@ -85,7 +86,7 @@ export function project(
           : undefined,
     });
   }
-  return { fields, worlds, sites };
+  return { fields, worlds, sites, holes };
 }
 
 export async function observe(bot: BotPilot, policy: Policy, now: number) {
@@ -157,6 +158,7 @@ export async function observe(bot: BotPilot, policy: Policy, now: number) {
       where: { userId: id, status: { not: "COMPLETED" } },
       select: {
         id: true,
+        expeditionSeconds:true,
         missionType: true,
         targetId: true,
         originId: true,
@@ -251,4 +253,4 @@ export async function observe(bot: BotPilot, policy: Policy, now: number) {
     id,
   };
 }
-export type View = NonNullable<Awaited<ReturnType<typeof observe>>>;
+export type View = NonNullable<Awaited<ReturnType<typeof observe>>> & { launchAt?: number };

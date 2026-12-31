@@ -15,7 +15,7 @@ export const capabilities: Record<string, Propose> = {
   respond,
   cooperate,
 };
-export const controllerVersion = 2;
+export const controllerVersion = 3;
 export function plan(v: View, seed: string, version: string) {
   const candidates: Choice[] = [],
     notes: string[] = [];

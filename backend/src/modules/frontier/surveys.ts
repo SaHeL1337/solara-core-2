@@ -6,12 +6,13 @@ const analysisMs = 15 * minute;
 
 // In flight, only a still-undiscovered signal occupies a slot. A successful
 // survey records its operation time on the flight, which outlives the site.
-// A missed survey and an expedition to a black hole never have that timestamp.
+// Black-hole flights use a separate clock and never occupy a survey slot.
 export async function surveyStatus(tx: CommandTx, userId: string, now = Date.now()) {
   const flights = await tx.fleetMovement.findMany({
     where: {
       userId,
       missionType: "EXPLORE",
+      expeditionSeconds: 0,
       OR: [
         { status: { in: ["EN_ROUTE", "OPERATING"] }, target: { siteKind: "SIGNAL" } },
         { operateAt: { gt: new Date(now - analysisMs) } },
@@ -37,5 +38,5 @@ export async function checkSurvey(tx: CommandTx, userId: string, targetId: strin
   const { slots } = await surveyStatus(tx, userId);
   if (slots.some((s) => s.targetId === targetId))
     throw Error("You already have a Scanner heading to this signal.");
-  if (slots.length >= limit) throw Error("Both survey slots are busy across your empire.");
+  if (slots.length >= limit) throw Error("Wait for survey analysis to finish.");
 }

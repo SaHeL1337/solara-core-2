@@ -6,12 +6,12 @@ import { ownership, ownershipLabels, type Ownership } from "@/lib/planets";
 import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { useRifts } from "./RiftStatus";
 import { Circle, CircleMarker, MapContainer, useMap, useMapEvents } from "react-leaflet";
-import { LocateFixed, Minus, Plus, Pickaxe, Layers, Crosshair } from "lucide-react";
+import { LocateFixed, Minus, Plus, Swords, Pickaxe, Layers, Crosshair } from "lucide-react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useGame } from "@/context/GameContext";
 import api from "@/lib/api";
-import { MapDetailPanel, type SpaceObject } from "./MapContextMenu";
+import { MapDetailPanel, type SpaceObject, type MapHangar } from "./MapContextMenu";
 import { MapMarker, OwnershipMark } from "./MapMarker";
 import { MapSelection } from "./MapSelection";
 import { FlightPath, FlightPaths, type Movement } from "./FlightPaths";
@@ -26,7 +26,9 @@ const keyItems = [
   ["planet_1", "Planet"],
   ["asteroid", "Asteroid field"],
   ["signal", "Unknown signal"],
-  ["pirate", "Pirate outpost"],
+  ["pirate", "Pirates · 1–9 Fighters"],
+  ["pirate-base", "Pirates · 10–99 Fighters"],
+  ["pirate-fortress", "Pirates · 100+ Fighters"],
   ["wreck", "Salvage"],
   ["wormhole", "Wormhole"],
   ["black_hole", "Black hole"],
@@ -36,12 +38,12 @@ function MapControls({
   systems,
   filter,
   change,
-  minersAvailable,
+  inventory,
 }: {
   systems: number;
   filter: OreFilter;
   change: (filter: OreFilter) => void;
-  minersAvailable: number | null;
+  inventory?: MapHangar;
 }) {
   const map = useMap();
   const { selectedPlanet } = useGame();
@@ -65,33 +67,47 @@ function MapControls({
   });
   return (
     <div className="sector-hud" ref={tools}>
-      <div className="position-readout">
-        <span className="zoom-label">{zoom <= 2 ? "Galaxy" : zoom === 3 ? "Sector" : zoom === 4 ? "Systems" : "Tactical"}</span>
+      <div className="position-readout" role="group" aria-label="Map center and ships at home">
+        <span className="zoom-label">
+          {zoom <= 2 ? "Galaxy" : zoom === 3 ? "Sector" : zoom === 4 ? "Systems" : "Tactical"}
+        </span>
         <Crosshair size={16} />{" "}
         <strong>
           {Math.round(center.lng)}, {Math.round(center.lat)}
         </strong>
-        {zoom <= 2 ? (
-          <span>{systems} {systems === 1 ? "system" : "systems"}</span>
-        ) : minersAvailable !== null && (
+        {zoom <= 2 && (
           <span>
-            <Pickaxe size={15} />
-            {minersAvailable} miners
+            {systems} {systems === 1 ? "system" : "systems"}
           </span>
+        )}
+        {inventory && (
+          <>
+            <span>
+              <Pickaxe size={15} aria-hidden />
+              {(inventory.counts.MINER || 0) + (inventory.counts.EXCAVATOR || 0)} miners
+              <span className="sr-only"> at home</span>
+            </span>
+            <span>
+              <Swords size={15} aria-hidden />
+              {inventory.counts.FIGHTER || 0} fighters<span className="sr-only"> at home</span>
+            </span>
+          </>
         )}
       </div>
       <div className="map-tools">
-        {zoom > 2 && <button
-          title="Mining filters"
-          aria-label="Mining filters"
-          aria-expanded={ore || !!(filter.grade || filter.kind || filter.quiet || filter.safe)}
-          onClick={() => {
-            setOre(!ore);
-            setLegend(false);
-          }}
-        >
-          <Pickaxe size={19} />
-        </button>}
+        {zoom > 2 && (
+          <button
+            title="Mining filters"
+            aria-label="Mining filters"
+            aria-expanded={ore || !!(filter.grade || filter.kind || filter.quiet || filter.safe)}
+            onClick={() => {
+              setOre(!ore);
+              setLegend(false);
+            }}
+          >
+            <Pickaxe size={19} />
+          </button>
+        )}
         <button
           title="Map key"
           aria-label="Map key"
@@ -178,54 +194,64 @@ function MapControls({
           <WikiLink topic="map" label="Galaxy map guide" />
           {zoom <= 2 ? (
             <>
-              <div><i className="owned-key">◆</i>Your system</div>
-              <div><i className="atlas-key warm" />Inhabited system</div>
-              <div><i className="atlas-key" />Uninhabited system</div>
+              <div>
+                <i className="owned-key">◆</i>Your system
+              </div>
+              <div>
+                <i className="atlas-key warm" />
+                Inhabited system
+              </div>
+              <div>
+                <i className="atlas-key" />
+                Uninhabited system
+              </div>
             </>
-          ) : <>
-          {keyItems.map(([art, label]) => (
-            <div key={art}>
-              <img src={`/assets/map/${art}.svg`} width="31" alt="" />
-              {label}
-            </div>
-          ))}
-          {(Object.keys(ownershipLabels) as Ownership[]).map((state) => (
-            <div key={state}>
-              <OwnershipMark state={state} />
-              {ownershipLabels[state]}
-            </div>
-          ))}
-          <div>
-            <i className="owned-key">◆</i>Your system
-          </div>
-          <div>
-            <span style={{ color: "#ff778d" }}>● ┄</span> Incoming raid
-          </div>
-          <div>
-            <i className="threat-mark">!</i>High threat
-          </div>
-          <div>
-            <i className="siege-ring" />
-            Under conquest
-          </div>
-          <div>
-            <i className="mining-dot" />
-            Mining
-          </div>
-          <div>
-            <i className="scan-wave" />
-            Scanning
-          </div>
-          <div>
-            <i className="scan-badge success">✓</i>Successful scan
-          </div>
-          <div>
-            <i className="scan-badge stale">◷</i>Old intelligence
-          </div>
-          <div>
-            <i className="scan-badge failed">×</i>Failed scan
-          </div>
-          </>}
+          ) : (
+            <>
+              {keyItems.map(([art, label]) => (
+                <div key={art}>
+                  <img src={`/assets/map/${art}.svg`} width="31" alt="" />
+                  {label}
+                </div>
+              ))}
+              {(Object.keys(ownershipLabels) as Ownership[]).map((state) => (
+                <div key={state}>
+                  <OwnershipMark state={state} />
+                  {ownershipLabels[state]}
+                </div>
+              ))}
+              <div>
+                <i className="owned-key">◆</i>Your system
+              </div>
+              <div>
+                <span style={{ color: "#ff778d" }}>● ┄</span> Incoming raid
+              </div>
+              <div>
+                <i className="threat-mark">!</i>High threat
+              </div>
+              <div>
+                <i className="siege-ring" />
+                Under conquest
+              </div>
+              <div>
+                <i className="mining-dot" />
+                Mining
+              </div>
+              <div>
+                <i className="scan-wave" />
+                Scanning
+              </div>
+              <div>
+                <i className="scan-badge success">✓</i>Successful scan
+              </div>
+              <div>
+                <i className="scan-badge stale">◷</i>Old intelligence
+              </div>
+              <div>
+                <i className="scan-badge failed">×</i>Failed scan
+              </div>
+            </>
+          )}
         </div>
       )}
     </div>
@@ -253,12 +279,14 @@ function MapDataFetcher({
   setZoom,
   setCenter,
   setMapObjects,
+  intelTarget,
   setLoadingMap,
   refreshTrigger,
 }: {
   setZoom: (z: number) => void;
   setCenter: (p: L.LatLng) => void;
   setMapObjects: (objects: SpaceObject[]) => void;
+  intelTarget: string | null;
   setLoadingMap: (loading: boolean) => void;
   refreshTrigger: number;
 }) {
@@ -266,6 +294,13 @@ function MapDataFetcher({
   const chart = useRef<SpaceObject[] | undefined>(undefined);
   useEffect(() => {
     let latest = 0;
+    let retry: number | undefined;
+    let retried = false;
+    const retryOnce = () => {
+      if (retried) return;
+      retried = true;
+      retry = window.setTimeout(() => void load(), 1200);
+    };
     const load = async (event?: L.LeafletEvent) => {
       const request = ++latest;
       setZoom(map.getZoom());
@@ -289,13 +324,18 @@ function MapDataFetcher({
         if (request !== latest) return;
         const objects: SpaceObject[] = data.data;
         setMapObjects(objects);
+        if (intelTarget && view === "system" && !objects.some((o) => o.id === intelTarget))
+          retryOnce();
         if (view === "atlas") {
           const first = !chart.current;
           chart.current = objects;
           if (first) fitGalaxy(map, objects);
         }
       } catch (error) {
-        console.error("Failed to fetch map chunk", error);
+        if (request === latest) {
+          console.error("Failed to fetch map chunk", error);
+          retryOnce();
+        }
       } finally {
         if (request === latest) setLoadingMap(false);
       }
@@ -313,10 +353,11 @@ function MapDataFetcher({
     return () => {
       latest++;
       window.clearInterval(poll);
+      window.clearTimeout(retry);
       map.off("moveend", load);
       map.off("resize", resize);
     };
-  }, [map, refreshTrigger, setZoom, setMapObjects, setLoadingMap, setCenter]);
+  }, [map, refreshTrigger, setZoom, setMapObjects, setLoadingMap, setCenter, intelTarget]);
   return null;
 }
 
@@ -341,7 +382,10 @@ export default function GalaxyMap() {
   const [mapObjects, setMapObjects] = useState<SpaceObject[]>([]);
   const [loadingMap, setLoadingMap] = useState(false);
   const { selectedPlanet, user } = useGame();
-  const colonies = useMemo(() => new Set(user?.planets.map((planet) => planet.id)), [user?.planets]);
+  const colonies = useMemo(
+    () => new Set(user?.planets.map((planet) => planet.id)),
+    [user?.planets],
+  );
 
   const searchParams = new URLSearchParams(window.location.search);
   const paramX = searchParams.get("x");
@@ -351,18 +395,23 @@ export default function GalaxyMap() {
   const initial = useMemo<View>(() => {
     if (paramX !== null && paramY !== null && Number.isFinite(+paramX) && Number.isFinite(+paramY))
       return { center: [+paramY, +paramX], zoom: 5 };
-    return views.get(planetId) ?? { center: [selectedPlanet?.y ?? 0, selectedPlanet?.x ?? 0], zoom: 4 };
+    return (
+      views.get(planetId) ?? { center: [selectedPlanet?.y ?? 0, selectedPlanet?.x ?? 0], zoom: 4 }
+    );
   }, [planetId, selectedPlanet?.y, selectedPlanet?.x, paramX, paramY]);
   const [zoom, setZoom] = useState(initial.zoom);
   const [center, setCenter] = useState(() => L.latLng(initial.center));
-  const [minersAvailable, setMinersAvailable] = useState<number | null>(null);
+  const [inventory, setInventory] = useState<MapHangar>();
+  const [shipError, setShipError] = useState(false);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [selectedObject, setSelectedObject] = useState<SpaceObject | null>(null);
   const [movements, setMovements] = useState<Movement[]>([]);
   const [dispatchVersion, setDispatchVersion] = useState(0);
   const [filter, setFilter] = useState(allFields);
   const activeMiningTargets = new Set(
-    movements.filter((m) => m.missionType === "MINE" && m.status !== "RETURNING").map((m) => m.targetId),
+    movements
+      .filter((m) => m.missionType === "MINE" && m.status !== "RETURNING")
+      .map((m) => m.targetId),
   );
   const activeScanTargets = new Set(
     movements
@@ -379,7 +428,10 @@ export default function GalaxyMap() {
             (!filter.quiet || (!f.depletedAt && !f.demand.length)) &&
             (!filter.safe ||
               (!f.depletedAt &&
-                Math.min(f.depletion ?? Infinity, f.expiresAt ? Date.parse(f.expiresAt) : Infinity) >=
+                Math.min(
+                  f.depletion ?? Infinity,
+                  f.expiresAt ? Date.parse(f.expiresAt) : Infinity,
+                ) >=
                   Date.now() + 300000))),
       ),
     [mapObjects, zoom, center, colonies, filter],
@@ -409,13 +461,15 @@ export default function GalaxyMap() {
   const active =
     selectedObject?.wormhole && rifts && !operation
       ? null
-      : selectedObject && (mapObjects.find((o) => o.id === selectedObject.id) ?? (selectedObject.site ? null : selectedObject));
+      : selectedObject &&
+        (mapObjects.find((o) => o.id === selectedObject.id) ??
+          (selectedObject.site ? null : selectedObject));
   useEffect(() => setSelectedObject(null), [initial, zoom]);
   const intelTarget = searchParams.get("intel") ?? searchParams.get("field");
   const openedIntel = useRef<string | null>(null);
   useEffect(() => {
     const target = mapObjects.find(
-      (o) => o.id === intelTarget && ["planet", "asteroid", "site"].includes(o.type),
+      (o) => o.id === intelTarget && ["planet", "asteroid", "site", "anomaly"].includes(o.type),
     );
     if (target && openedIntel.current !== target.id) {
       openedIntel.current = target.id;
@@ -425,24 +479,40 @@ export default function GalaxyMap() {
 
   useEffect(() => {
     if (!planetId) return;
-    let cancelled = false;
-    api
-      .get(`/ships/ships?planetId=${planetId}`)
-      .then(({ data }) => {
-        if (!cancelled)
-          setMinersAvailable(
-            data.data.current.reduce(
-              (n: number, s: { type: string; count: number }) =>
-                n + (["MINER", "EXCAVATOR"].includes(s.type) ? s.count : 0),
-              0,
-            ),
-          );
-      })
-      .catch(console.error);
+    const controller = new AbortController();
+    let timer: number;
+    async function refresh() {
+      try {
+        const { data } = await api.get("/ships/ships?planetId=" + planetId, {
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        const { current, available, mining } = data.data;
+        setInventory({
+          planetId,
+          available,
+          mining,
+          counts: Object.fromEntries(
+            current.map((s: { type: string; count: number }) => [s.type, s.count]),
+          ),
+        });
+        setShipError(false);
+      } catch {
+        if (!controller.signal.aborted) {
+          setShipError(true);
+          setInventory(undefined);
+        }
+      } finally {
+        if (!controller.signal.aborted) timer = window.setTimeout(refresh, 10000);
+      }
+    }
+    void refresh();
     return () => {
-      cancelled = true;
+      controller.abort();
+      clearTimeout(timer);
     };
   }, [planetId, dispatchVersion, refreshTrigger]);
+  const home = inventory?.planetId === planetId ? inventory : undefined;
 
   // Share one movement snapshot between the map, the activity list and the routes.
   const previous = useRef<Movement[]>([]);
@@ -452,7 +522,9 @@ export default function GalaxyMap() {
     let timer: number;
     const fetchMovements = async () => {
       try {
-        const { data } = await api.get("/fleet/movements", { params: { version: movementVersion.current } });
+        const { data } = await api.get("/fleet/movements", {
+          params: { version: movementVersion.current },
+        });
         if (cancelled || !data.data) return;
         movementVersion.current = data.version;
         const list: Movement[] = Array.isArray(data.data) ? data.data : data.data.active || [];
@@ -543,37 +615,44 @@ export default function GalaxyMap() {
                 ))}
             </>
           )}
-          {zoom > 2 && rifts?.data.flatMap((w) =>
-            w.raids
-              .filter((r) => r.mine || w.id === operation?.id)
-              .map((r) => (
-                <FlightPath
-                  key={r.id}
-                  hostile
-                  origin={w}
-                  target={r.target}
-                  progress={Math.max(
-                    0,
-                    Math.min(
-                      1,
-                      (riftTime - Date.parse(r.launchedAt)) /
-                        (Date.parse(r.arrivesAt) - Date.parse(r.launchedAt)),
-                    ),
-                  )}
-                />
-              )),
-          )}
+          {zoom > 2 &&
+            rifts?.data.flatMap((w) =>
+              w.raids
+                .filter((r) => r.mine || w.id === operation?.id)
+                .map((r) => (
+                  <FlightPath
+                    key={r.id}
+                    hostile
+                    origin={w}
+                    target={r.target}
+                    progress={Math.max(
+                      0,
+                      Math.min(
+                        1,
+                        (riftTime - Date.parse(r.launchedAt)) /
+                          (Date.parse(r.arrivesAt) - Date.parse(r.launchedAt)),
+                      ),
+                    )}
+                  />
+                )),
+            )}
           {zoom >= 4 && <FlightPaths movements={movements} />}
           {preview && selectedPlanet && <FlightPath origin={selectedPlanet} target={active} />}
           <MapDataFetcher
             setZoom={setZoom}
             setCenter={setCenter}
+            intelTarget={intelTarget}
             setMapObjects={setMapObjects}
             setLoadingMap={setLoadingMap}
             refreshTrigger={refreshTrigger}
           />
           {zoom <= 2 ? <GalaxyDust stars={visible} /> : <SpaceGridLayer />}
-          <MapControls systems={visible.length} filter={filter} change={setFilter} minersAvailable={minersAvailable} />
+          <MapControls
+            systems={visible.length}
+            filter={filter}
+            change={setFilter}
+            inventory={home}
+          />
           {loadingMap && (
             <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-1000 bg-inset/80 text-foreground px-4 py-2 rounded-full text-sm border border-border pointer-events-none">
               Scanning Sector...
@@ -600,6 +679,8 @@ export default function GalaxyMap() {
                 <StarDetails object={active} onClose={handleClosePanel} />
               ) : (
                 <MapDetailPanel
+                  inventory={home}
+                  shipError={shipError}
                   operation={operation}
                   object={active}
                   onClose={handleClosePanel}
@@ -607,7 +688,10 @@ export default function GalaxyMap() {
                     (m) => m.targetId === active.id || m.originId === active.id,
                   )}
                   refreshTrigger={refreshTrigger + dispatchVersion}
-                  onDispatched={() => setDispatchVersion((v) => v + 1)}
+                  onDispatched={() => {
+                    setInventory(undefined);
+                    setDispatchVersion((v) => v + 1);
+                  }}
                 />
               )}
             </MapSelection>

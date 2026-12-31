@@ -18,7 +18,7 @@ The slowest ship sets the fleet’s speed. A Fighter takes 8 minutes to fly 12 l
 
 ## Mission types
 
-**Mine** collects cargo from an [asteroid](mining.md). **Explore** targets an anomaly. **Scan** sends probes from the map to inspect a [planet](scanning.md).
+**Mine** collects cargo from an [asteroid](mining.md). **Explore** sends one Scanner to an [unknown signal](map.md#signals-and-pirates) or a fleet on a [black hole expedition](map.md#black-hole-expeditions). **Scan** sends probes from the map to inspect a [planet](scanning.md).
 
 Open **Battle simulator** to practice a raid or conquest. **Attack** sends warships to fight and take [spoils](combat.md#spoils). **Conquer** attempts to take ownership with a [Colony Ship](conquest.md).
 

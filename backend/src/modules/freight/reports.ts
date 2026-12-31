@@ -1,3 +1,4 @@
+import { reportFlags } from "../messages/activity";
 import type { Freight } from "../../generated/prisma";
 import type { Tx } from "../empire/holdings";
 import { total, type Ore } from "../mining/rules";
@@ -12,6 +13,7 @@ export type ShippingReport = {
     | `TRADE_${"ACCEPTED" | "DELIVERED" | "FAILED" | "CANCELLED"}`
     | `FREIGHT_${"DELIVERED" | "DIVERTED" | "RETURNED" | "LOST"}`;
   message: string;
+  acceptedByYou?: boolean;
   partner?: { key: string; name: string };
   arrivesAt?: Date | null;
   returnsAt?: Date | null;
@@ -37,11 +39,17 @@ export async function publish(tx: Tx, reports: ShippingReport[]) {
   });
   const ports = new Map(locations.map((p) => [p.id, p]));
   await tx.message.createMany({
-    data: reports.map(({ userId, title, originId, destinationId, ...body }) => ({
+    data: reports.map(({ userId, title, originId, destinationId, acceptedByYou, ...body }) => ({
       recipientId: userId,
       senderId: "0",
       category: "REPORT",
-      tags: [body.type.startsWith("TRADE_") ? "trade" : "freight"],
+      ...reportFlags(
+        [body.type.startsWith("TRADE_") ? "trade" : "freight"],
+        body.type === "TRADE_DELIVERED" ||
+          (body.type === "TRADE_ACCEPTED" && acceptedByYou === true) ||
+          body.type === "FREIGHT_DELIVERED" ||
+          (body.type === "FREIGHT_RETURNED" && !body.lost),
+      ),
       title,
       body: JSON.stringify({
         ...body,

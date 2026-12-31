@@ -1,3 +1,4 @@
+import {NewsDot} from "@/pages/game/ChronicleBrief";
 import { useState, useEffect, useRef } from "react";
 import {
   Rocket,
@@ -17,6 +18,7 @@ import {
   Library,
   Radio,
   Trophy,
+  Newspaper,
   Menu,
   X,
   LogOut,
@@ -46,6 +48,7 @@ const groups = [
       { icon: Globe, label: "Empire", path: "/planets" },
       { icon: Radio, label: "Wormholes", path: "/wormholes" },
       { icon: Trophy, label: "Highscores", path: "/highscores" },
+      { icon: Newspaper, label: "Chronicle", path: "/chronicle" },
     ],
   },
   {
@@ -86,7 +89,7 @@ export function Sidebar() {
             <h2>{group.title}</h2>
             {group.links.map(({ path, label, icon: Icon }) => (
               <NavLink key={path} to={path} onClick={() => menu.current?.close()}>
-                <Icon size={18} /> {label}
+                <Icon size={18} /> {label} {path === "/chronicle" && <NewsDot />}
               </NavLink>
             ))}
           </section>
@@ -149,14 +152,14 @@ export function Sidebar() {
       <nav className="dock" aria-label="Quick navigation">
         {groups
           .flatMap((group) => group.links)
-          .filter((item) => ["/dashboard", "/buildings", "/fleet", "/map"].includes(item.path))
+          .filter((item) => ["/dashboard", "/buildings", "/shipyard", "/map"].includes(item.path))
           .map(({ path, label, icon: Icon }) => (
             <NavLink key={path} to={path}>
               <Icon size={20} />
               {label}
             </NavLink>
           ))}
-        <button onClick={() => menu.current?.showModal()}>
+        <button aria-haspopup="dialog" onClick={() => menu.current?.showModal()}>
           <Menu size={20} />
           More
         </button>

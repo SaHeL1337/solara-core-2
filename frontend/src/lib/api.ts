@@ -5,9 +5,8 @@ const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || "/api",
 });
 
-// We create a helper function that the component can use
 export const setupInterceptors = (getToken: () => Promise<string | null>) => {
-  api.interceptors.request.use(async (config) => {
+  const request = api.interceptors.request.use(async (config) => {
     const token = await getToken(); // Gets fresh JWT from Clerk's local cache
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -15,25 +14,29 @@ export const setupInterceptors = (getToken: () => Promise<string | null>) => {
     return config;
   });
 
-  api.interceptors.response.use(
+  const response = api.interceptors.response.use(
     (response) => response,
     (error) => {
-      if (axios.isCancel(error)) return Promise.reject(error);
-      // Extract backend error message if available
-      const errorMessage = error.response?.data?.error;
-
-      // We only want to show toasts for explicit backend business logic errors
-      // or for non-GET requests that failed generically (like network errors on forms).
-      // This prevents spamming the user if a background GET poll fails momentarily.
-      if (errorMessage) {
-        toast.error(errorMessage);
-      } else if (error.config?.method?.toLowerCase() !== "get") {
-        toast.error(error.message || "An error occurred");
+      // The client owns command failures. Read-only views handle loading
+      // errors locally so background polls never interrupt play.
+      if (!axios.isCancel(error) && error.config?.method?.toLowerCase() !== "get") {
+        const reason = error.response?.data?.error;
+        const text =
+          typeof reason === "string" && reason.trim()
+            ? reason
+            : error.response
+              ? "Couldn’t complete that order. Please try again."
+              : "Connection lost. Check your order before retrying.";
+        toast.error(text, { id: "command-error", duration: 5000, closeButton: true });
       }
-
       return Promise.reject(error);
     },
   );
+
+  return () => {
+    api.interceptors.request.eject(request);
+    api.interceptors.response.eject(response);
+  };
 };
 
 export default api;

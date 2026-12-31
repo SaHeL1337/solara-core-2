@@ -1,6 +1,7 @@
 import { prisma } from "../../lib/prisma";
 import { profileKey } from "../users/names";
 import { MessageCategory, Prisma } from "../../generated/prisma";
+import { activityTag } from "./activity";
 
 export const createMessage = async (params: {
   recipientId: string;
@@ -22,9 +23,14 @@ export const createMessage = async (params: {
   });
 };
 
+const activity = { tags: { has: activityTag } };
+const inbox = { NOT: activity };
+const unread = { ...inbox, isRead: false };
 export const folders = {
+  inbox,
+  activity,
   all: {},
-  unread: { isRead: false },
+  unread,
   defense: { tags: { has: "defense" } },
   combat: { OR: [{ category: "ATTACK" }, { tags: { has: "combat" } }] },
   conquest: { category: "CONQUEST" },
@@ -52,14 +58,15 @@ export const getMessages = async (
     before?: { createdAt: Date; id: string };
   } = {},
 ) => {
-  const { before, folder = "all" } = options;
+  const { before, folder = "inbox" } = options;
   // Stable across new arrivals, tied timestamps, and deletion of the last row.
   const where: Prisma.MessageWhereInput = {
     recipientId: userId,
-    isRead: options.isRead,
+    // Historical receipts keep their original read flag in storage.
+    ...(options.isRead === false ? unread : {}),
     category: options.category,
     tags: options.tag ? { has: options.tag } : undefined,
-    AND: [folders[folder]],
+    AND: [folders[folder], ...(options.isRead === true ? [{ OR: [activity, { isRead: true }] }] : [])],
     ...(before && {
       OR: [
         { createdAt: { lt: before.createdAt } },
@@ -154,6 +161,7 @@ export const getMessages = async (
     // Already-open tabs still use the old system marker. Never expose a login ID.
     return {
       ...row,
+      isRead: row.isRead || row.tags.includes(activityTag),
       senderId: sender ? profileKey(sender.id) : "0",
       sender: sender ? profile(sender) : null,
     };
@@ -161,27 +169,27 @@ export const getMessages = async (
 };
 
 export async function summary(recipientId: string) {
-  const [unread, latest] = await prisma.$transaction([
-    prisma.message.count({ where: { recipientId, isRead: false } }),
+  const [count, latest] = await prisma.$transaction([
+    prisma.message.count({ where: { recipientId, ...unread } }),
     prisma.message.findFirst({
-      where: { recipientId },
+      where: { recipientId, ...inbox },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       select: { id: true },
     }),
   ]);
-  return { unread, latest: latest?.id ?? null };
+  return { unread: count, latest: latest?.id ?? null };
 }
 
 export function readFolder(recipientId: string, folder: Folder, through: Date) {
   return prisma.message.updateMany({
-    where: { recipientId, isRead: false, createdAt: { lte: through }, AND: [folders[folder]] },
+    where: { recipientId, ...unread, createdAt: { lte: through }, AND: [folders[folder]] },
     data: { isRead: true },
   });
 }
 
 export const markAsRead = async (userId: string, messageId: string) => {
   return await prisma.message.updateMany({
-    where: { id: messageId, recipientId: userId },
+    where: { id: messageId, recipientId: userId, ...unread },
     data: { isRead: true },
   });
 };

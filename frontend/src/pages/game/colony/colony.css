@@ -1,4 +1,9 @@
 .colony {
+  display: flex;
+  align-items: center;
+  gap: 0 12px;
+  flex-wrap: wrap;
+  border: 1px solid var(--border);
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -9,6 +14,7 @@
 }
 .colony-stage {
   position: relative;
+  width: 100%;
   aspect-ratio: 800/300;
   background-size: 100% 100%;
 }
@@ -22,31 +28,28 @@
 }
 .colony-stage:after {
   content: "";
-  background:
-    radial-gradient(ellipse 32% 54% at 1% 100%, #04161afb 1%, #07191aa1 51%, transparent 84%),
-    linear-gradient(0deg, #0214195c, transparent 23%);
   box-shadow: inset 0 0 44px #0015215e;
 }
 .colony-title {
-  position: absolute;
-  bottom: 5%;
-  left: 2.4%;
-  max-width: 21%;
-  text-shadow: 0 1px 5px #021319;
-  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 6px 12px;
+  flex: 1;
+  flex-wrap: wrap;
+  padding: 12px 0 12px 15px;
+  min-width: 0;
 }
 .colony-title > span {
   text-transform: capitalize;
-  color: #e3e5de;
+  color: var(--muted-foreground);
   font-size: 14px;
 }
 .game-space .colony h1 {
-  font-size: clamp(23px, 3cqw, 40px);
-  margin: 2px 0 10px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  line-height: 1.13;
+  font-size: clamp(20px, 2.7cqw, 26px);
+  overflow-wrap: anywhere;
+}
+.colony .colony-title .planet-heading {
+  margin: 0;
 }
 .colony-title a,
 .colony button,
@@ -64,27 +67,30 @@
   border: 1px solid #bbd0d44d;
   border-radius: 5px;
   font-size: 14px;
-  color: #fff;
-  pointer-events: auto;
+  color: var(--foreground);
+}
+.colony-title a,
+.colony button {
+  min-height: 34px;
+  padding: 5px 9px;
 }
 .colony-title a {
-  padding: 6px 10px;
+  margin-left: auto;
 }
-.colony-tools,
-.colony-fold {
+.colony-tools {
   position: absolute;
   z-index: 3;
-  top: 14px;
-  right: 58px;
+  top: 9px;
+  right: 10px;
   display: flex;
   gap: 6px;
 }
-.colony button {
-  width: 36px;
-  height: 36px;
+.colony-tools button {
+  font-size: 13px;
+  font-weight: 550;
 }
 .colony .colony-fold {
-  right: 16px;
+  margin-right: 12px;
 }
 .colony a:hover span,
 .colony a:focus-visible span,
@@ -127,22 +133,6 @@
 .colony-stage[data-labels="off"] .colony-site:not(:hover, :focus-visible) span {
   visibility: hidden;
 }
-.colony[data-compact="true"] .colony-title {
-  position: static;
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  max-width: none;
-  padding: 14px 70px 14px 20px;
-}
-.colony[data-compact="true"] h1 {
-  font-size: 23px;
-  margin: 0;
-}
-.colony[data-compact="true"] a {
-  margin-left: auto;
-  white-space: nowrap;
-}
 .colony-site em {
   font-style: normal;
   padding-left: 6px;
@@ -150,31 +140,9 @@
 .colony-stage[data-labels="levels"] .colony-site:not(:hover, :focus-visible) span > em {
   display: none;
 }
-.colony-title {
-  z-index: 2;
-}
-@container (max-width:940px) {
-  .colony-title a {
-    font-size: 12px;
-    padding: 4px 6px;
-  }
-  .colony-site span {
-    font-size: 12px;
-  }
-  .game-space .colony h1 {
-    margin-bottom: 4px;
-  }
-}
 .colony .world-switch {
   display: flex;
   align-items: center;
-}
-.colony .world-switch button.preview-world {
-  font-size: 13px;
-  font-weight: 550;
-  gap: 6px;
-  padding: 0 9px;
-  width: auto;
 }
 .world-switch[data-preview="true"] button {
   color: #ffbf7c;
@@ -186,7 +154,6 @@
 .world-switch[data-preview="true"] button + button {
   border-radius: 0 5px 5px 0;
   border-left: 0;
-  width: 30px;
 }
 .colony-structures {
   filter: saturate(0.91) contrast(0.96);
@@ -200,20 +167,19 @@
 .colony-stage[data-world="BANDED"] .colony-structures {
   filter: sepia(0.18) contrast(0.96);
 }
+.colony-panorama {
+  position: relative;
+  width: 100%;
+}
+.colony-panorama .protection-badge {
+  position: absolute;
+  bottom: 14px;
+  right: 14px;
+  z-index: 2;
+  box-shadow: 0 2px 12px #02141666;
+}
 .colony-stage {
   background-repeat: no-repeat;
-}
-@container (max-width:940px) {
-  .colony-tools,
-  .colony-fold {
-    top: 8px;
-  }
-  .colony-tools {
-    right: 50px;
-  }
-  .colony .colony-fold {
-    right: 8px;
-  }
 }
 .colony-stage[data-labels="levels"] .colony-site:not(:hover, :focus-visible) span {
   border-radius: 6px;
@@ -248,4 +214,30 @@
 /* Keep the illuminated banks visible even with full building names on. */
 .colony-site[data-site="SHIELD_GENERATOR"] span {
   transform: translateY(calc(100% + 4px));
+}
+
+/* Keep the lower edge of the landscape clear of a separate title bar. */
+@container (min-width: 930px) {
+  .colony[data-compact="false"] .colony-title {
+    position: absolute;
+    inset: auto 0 0;
+    background: linear-gradient(transparent, #031116da 78%);
+    padding: 38px 140px 15px 20px;
+    pointer-events: none;
+    color: #fff;
+    text-shadow: 0 1px 5px #031116;
+  }
+  .colony[data-compact="false"] .colony-title > span {
+    color: #e2eeee;
+  }
+  .colony[data-compact="false"] .colony-title :is(button, a) {
+    pointer-events: auto;
+    margin-left: 0;
+  }
+  .colony[data-compact="false"] .colony-fold {
+    position: absolute;
+    top: 9px;
+    left: 10px;
+    font-size: 13px;
+  }
 }

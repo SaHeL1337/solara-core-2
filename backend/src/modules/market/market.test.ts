@@ -88,6 +88,10 @@ it("reports both sides of a trade exactly once with public profiles and mapped p
     type: "TRADE_DELIVERED", received: { titanium: 1000 },
   }));
   expect(await reports(c)).toEqual([]);
+  expect(await prisma.message.findMany({ where: { isRead: false } })).toMatchObject([
+    { recipientId: a, title: "Trade accepted", tags: ["trade"] },
+  ]);
+  expect(await prisma.message.count({ where: { tags: { has: "activity" } } })).toBe(3);
 });
 
 it("groups forced closures per port and skips voluntary withdrawals", async () => {
@@ -351,7 +355,8 @@ it.each([true, false])(
       : ({ want: "flux", wantAmount: 1, give: "isotope", giveAmount: 1700 } as const);
     const { id } = await postOffer(a, { ...listing, ...terms });
     const { arrivesAt } = await acceptOffer(b, buy(id));
-    expect(JSON.stringify(await getMessages(b))).toContain(profileKey(a));
+    expect(await getMessages(b)).toEqual([]);
+    expect(JSON.stringify(await getMessages(b, { folder: "trade" }))).toContain(profileKey(a));
     await deleteUser(a);
     await settleMarket(arrivesAt);
     await settleMarket(arrivesAt);
@@ -365,7 +370,8 @@ it.each([true, false])(
       ...(sellerPaidFlux ? { returning: { isotope: 1700 } } : { refunded: { flux: 1 } }),
       target: expect.objectContaining({ name: "aa", x: 0, y: 0 }),
     }));
-    expect(JSON.stringify(await getMessages(b))).not.toContain(profileKey(a));
+    expect(await getMessages(b)).toMatchObject([{ title: "Trade interrupted", isRead: false }]);
+    expect(JSON.stringify(await getMessages(b, { folder: "trade" }))).not.toContain(profileKey(a));
   },
 );
 

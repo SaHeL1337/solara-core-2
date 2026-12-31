@@ -26,6 +26,7 @@ type Report = { since: string; now: string; passive: number; stages: Stage[]; tr
 const names: Record<string, string> = {
   PIRATE: "Pirate raids",
   SIGNAL: "Surveys",
+  EXPEDITION:"Black hole expeditions",
   FIELD: "Asteroids",
   CACHE: "Caches",
   VEIN: "Deposits",

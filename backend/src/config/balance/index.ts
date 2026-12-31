@@ -446,7 +446,7 @@ const frontierProjects = [
     45,
     "",
     "Trace unidentified signals with a single Scanner.",
-    "Survey signals to reveal deposits, wrecks, pirates, cargo or ancient data.",
+    "Decode signals with one Scanner and unlock 45-minute black hole expeditions.",
   ],
   [
     "CARGO_RACKS",
@@ -500,6 +500,9 @@ export function materialize(input: Snapshot): Rules {
   });
   for (const [id,name,costFlux,seconds,parent,description,benefits] of frontierProjects)
     r.tech[id] = { name, costFlux, buildTimeInSeconds: seconds, requirements: parent ? [parent] : [], classes: [], description, benefits, icon: "Settings" };
+  r.tech.ANALYSIS.benefits = "Gain 50% more progress toward Flux discoveries. Run a second black hole expedition.";
+  r.tech.DEEP_MINING.benefits = "Unlock the Deep Space Excavator at Shipyard level 5 and two-hour deep dives at black holes.";
+  r.tech.LOGISTICS.benefits = "Coordinate independent military fleets to arrive together. Run one additional black hole expedition.";
   if (fields.every((f) => v[f.key] === f.value)) return r;
   r.game.asteroidsPerPlayer = v.settledFields;
   for (const key of Object.keys(fieldRules) as (keyof typeof fieldRules)[]) r.rules[key] = v[key];

@@ -1,3 +1,7 @@
+import { reportFlags } from "../messages/activity";
+import { fight, reinforce, volley } from "../chronicle/archive";
+import { debris } from "../frontier/pirates";
+import { resolveExpedition, deliverExpedition } from "../frontier/voyages";
 import { wreck, resolveSite } from "../frontier/sites";
 import { protectionUntil } from "../users/protection";
 import {interruptOffers} from "../market/settlement";
@@ -83,7 +87,7 @@ export class JobService {
               recipientId: item.userId,
               senderId: "0",
               category: "SYSTEM",
-              tags: ["progress", "research"],
+              ...reportFlags(["progress", "research"], true),
               title: "Research complete · " + name,
               body: JSON.stringify({
                 type: "RESEARCH_COMPLETE",
@@ -108,7 +112,7 @@ export class JobService {
     try {
       const now = new Date();
       await prisma.fleetMovement.updateMany({
-        where: { missionType: "SCAN", status: "EN_ROUTE", operateAt: { lte: now } },
+        where: { OR:[{missionType: "SCAN"},{expeditionSeconds:{gt:0}}], status: "EN_ROUTE", operateAt: { lte: now } },
         data: { status: "OPERATING" },
       });
       await advanceMining(now);
@@ -156,6 +160,16 @@ export class JobService {
 
     await prisma.$transaction(async (tx: any) => {
       const { id, missionType, targetId, ships } = fleet;
+      if (missionType === "EXPLORE" && fleet.originId)
+        await tx.$queryRaw`SELECT id FROM "Planet" WHERE id=${fleet.originId} FOR UPDATE`;
+      if (fleet.expeditionSeconds) {
+        const claimed = await tx.fleetMovement.updateMany({
+          where: { id, status: { in: ["EN_ROUTE", "OPERATING"] } },
+          data: { status: "RETURNING" },
+        });
+        if (claimed.count) await resolveExpedition(tx, fleet);
+        return;
+      }
 
       if (
         fleet.target?.type !== "WORMHOLE" &&
@@ -310,6 +324,7 @@ export class JobService {
         data: { status: "HOLDING", guardUntil: c ? null : new Date(Date.now() + 1800000) },
       });
       if (c) {
+        await reinforce(tx, target, p.ownerId, c, fleet);
         const strength = holdingPopulation([fleet]);
         await tx.conquest.update({
           where: { id: c.id },
@@ -357,7 +372,8 @@ export class JobService {
     const attackerShips = fleet.ships.map(({ type, count }: any) => ({ type, count }));
     const before = defenders.map(({ type, count }: any) => ({ type, count }));
     const combatResult = resolveBattle(attackerShips, before, defenseLevel);
-    await wreck(tx, target, attackerShips, before, combatResult);
+    const wreckage = await wreck(tx, target, attackerShips, before, combatResult);
+    const debrisValue = wreckage ? total(debris(attackerShips, before, combatResult).stock) : 0;
     const noEscort = opening && p.ownerId !== "SYSTEM" && !combatResult.occupation;
     const draw = combatResult.draw || (combatResult.attackerWon && noEscort);
     const attackerWon = combatResult.attackerWon && !draw;
@@ -399,6 +415,7 @@ export class JobService {
       shieldLevel: missionType === "ATTACK" ? shieldLevel : undefined,
     };
     if (relief) {
+      await fight(tx, target, p.ownerId, fleet, attackerShips, before, combatResult, { siege: c, draw, debris: debrisValue });
       const message = attackerWon
         ? "Siege broken. Survivors are returning."
         : draw
@@ -415,6 +432,7 @@ export class JobService {
     }
     if (opening) {
       if (!attackerWon) {
+        await fight(tx, target, p.ownerId, fleet, attackerShips, before, combatResult, { draw, debris: debrisValue });
         return battleReports(tx, fleet, target, {
           ...battle,
           message: "The Colony Ship and all escorts were destroyed. No siege began.",
@@ -451,6 +469,7 @@ export class JobService {
         where: { planetId: targetId, status: "BUILDING" },
         data: { pausedAt: new Date() },
       });
+      await fight(tx, target, p.ownerId, fleet, attackerShips, before, combatResult, { siege, debris: debrisValue });
       if (colonizing && !before.length)
         return notice(tx, userId, target, message, { origin, missionType });
       return battleReports(tx, fleet, target, { ...battle, message });
@@ -480,6 +499,7 @@ export class JobService {
         });
       }
     }
+    await fight(tx, target, p.ownerId, fleet, attackerShips, before, combatResult, { loot: lootedResources, debris: debrisValue });
     await battleReports(tx, fleet, target, { ...battle, lootedResources });
   }
 
@@ -573,6 +593,7 @@ export class JobService {
             },
           });
         }
+        if (fleet.expeditionSeconds) await deliverExpedition(tx,fleet,planet.spaceObject,addition,lost);
         if (fleet.missionType === "MINE") await deliver(tx, fleet, addition, planet.spaceObject);
         console.log(
           `  Returned resources to ${planet.spaceObject.name}: titanium:${addition.titanium}, silicate:${addition.silicate}, isotope:${addition.isotope}`,
@@ -657,6 +678,7 @@ export class JobService {
       const counts = units.map((s) => s.count);
       const hit = fireVolley(units, damage + c.defenseCarry);
       const losses = hit.losses;
+      if (losses) await volley(tx, c.spaceObject, p.ownerId, c, counts, units);
       for (const [i, s] of units.entries())
         if (counts[i] !== s.count) {
           await tx.fleetShip.update({ where: { id: s.id }, data: { count: s.count } });

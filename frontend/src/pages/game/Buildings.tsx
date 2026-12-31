@@ -1,11 +1,10 @@
 import { useQueueFinish } from "./useQueueFinish";
 import WikiLink from "@/wiki/WikiLink";
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useLayoutEffect, useState, useCallback, useRef } from "react";
 import { formatNumber, formatTime } from "@/lib/utils";
 import { useGame } from "@/context/GameContext";
 import api from "@/lib/api";
 import { Link } from "react-router-dom";
-import { toast } from "sonner";
 import { OrderRow, stock } from "@/components/game/Orders";
 import { buildingArt, buildingSlug } from "@/lib/buildingArt";
 
@@ -75,10 +74,32 @@ export default function Buildings() {
   const [isUpgrading, setIsUpgrading] = useState(false);
   const prevPlanetId = useRef<string | null>(null);
 
+  // A queue can grow or disappear above the viewport. Keep the first visible
+  // building in place even in browsers without native scroll anchoring.
+  const list = useRef<HTMLElement>(null);
+  const anchor = useRef<{ row: Element; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const saved = anchor.current;
+    anchor.current = null;
+    const pane = list.current?.closest(".game-space");
+    if (pane && saved?.row.isConnected) {
+      const shift = saved.row.getBoundingClientRect().top - saved.top;
+      if (Math.abs(shift) >= 1) pane.scrollTop += shift;
+    }
+  }, [availableBuildings]);
+
   const fetchBuildings = useCallback(async () => {
     if (!selectedPlanet?.id) return;
     try {
       const { data } = await api.get(`/buildings/buildings?planetId=${selectedPlanet.id}`);
+      const pane = list.current?.closest(".game-space");
+      if (pane && list.current) {
+        const top = pane.getBoundingClientRect().top;
+        if (list.current.getBoundingClientRect().top <= top) {
+          const row = Array.from(list.current.children).find(el => el.getBoundingClientRect().bottom > top);
+          if (row) anchor.current = { row, top: row.getBoundingClientRect().top };
+        }
+      }
       setNow(Date.now());
       setAvailableBuildings(data.data.available);
       setQueue(data.data.queue);
@@ -127,11 +148,11 @@ export default function Buildings() {
         planetId: selectedPlanet.id,
         buildingType: type,
       });
-      await fetchBuildings();
-      await refreshUser();
     } catch {
-      toast.error("Could not start construction. Check your resources and queue.");
+      // The API client reports failures. Reconcile the queue in case the
+      // request reached the server but the response never reached the phone.
     } finally {
+      await Promise.all([fetchBuildings(), refreshUser()]);
       setIsUpgrading(false);
     }
   };
@@ -187,7 +208,7 @@ export default function Buildings() {
           })}
         </ol>
       )}
-      <section className="order-list buildings" aria-label="Buildings">
+      <section ref={list} className="order-list buildings" aria-label="Buildings">
         {Object.entries(availableBuildings).map(([type, config]) => {
           const { level, targetLevel, maxLevel, productionIncrease, missingTech = [] } = config;
           const queued = targetLevel - level - 1;

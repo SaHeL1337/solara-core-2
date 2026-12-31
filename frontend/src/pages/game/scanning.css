@@ -2,7 +2,7 @@
   inset: 0;
   margin: auto;
   padding: 0;
-  width: min(410px, calc(100vw - 24px));
+  width: min(570px, calc(100vw - 24px));
   max-height: calc(100dvh - 26px);
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -189,4 +189,29 @@
   .probe-dialog small {
     font-size: 12px;
   }
+}
+
+.probe-plan {
+  display: grid;
+  gap: 5px;
+  padding: 12px;
+  border-radius: 6px;
+  background: var(--panel);
+}
+.probe-plan strong {
+  color: var(--chart-4);
+}
+.probe-plan p, .probe-dialog .map-options p {
+  font-size: 14px;
+  color: var(--muted-foreground);
+}
+.probe-info strong {
+  text-align: right;
+}
+.probe-dialog .map-options button {
+  font-size: 14px;
+}
+.probe-dialog button[type=submit] {
+  position: sticky;
+  bottom: 0;
 }

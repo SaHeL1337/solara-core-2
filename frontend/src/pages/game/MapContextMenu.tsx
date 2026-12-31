@@ -1,7 +1,8 @@
+import { Expedition } from "./Expeditions";
 import { FrontierPanel, type FrontierSite } from "./Frontier";
-import {Commander} from "./Commander";
+import { Commander } from "./Commander";
 import { MiningPanel, type Field } from "./Mining";
-import { Intelligence, ScanDialog, ScanCountdown, type Intel } from "./Scanning";
+import { scanPlan, Intelligence, ScanDialog, ScanCountdown, type Intel } from "./Scanning";
 import WikiLink from "@/wiki/WikiLink";
 import { ownership, ownershipLabels, type PlanetType } from "@/lib/planets";
 import "./conquest.css";
@@ -16,7 +17,6 @@ import {
   WifiHigh,
   X,
   Orbit,
-  Compass,
   Timer,
   Crown,
   Shield,
@@ -43,7 +43,7 @@ export type SpaceObject = {
   owner?: string;
   protected?: boolean;
   housing?: { free: number; capacity: number };
-  commander?: { key:string; npc: boolean; name: string; planets: number };
+  commander?: { key: string; npc: boolean; name: string; planets: number };
   planetType?: PlanetType;
   titanium?: number;
   silicate?: number;
@@ -63,7 +63,15 @@ export type SpaceObject = {
   };
 };
 
+export type MapHangar = {
+  planetId: string;
+  counts: Record<string, number>;
+  available: Record<string, { distancePerSecond: number; offense: number }>;
+  mining: Record<string, import("@/lib/miningForecast").Model>;
+};
 export interface MapDetailPanelProps {
+  inventory?: MapHangar;
+  shipError: boolean;
   operation?: import("./RiftStatus").Rift;
   object: SpaceObject;
   movements: Movement[];
@@ -73,16 +81,24 @@ export interface MapDetailPanelProps {
 }
 
 export function MapDetailPanel(props: MapDetailPanelProps) {
-  const {selectedPlanet}=useGame();
-  if(props.object.type==="site" && props.object.site) return <FrontierPanel key={props.object.id+selectedPlanet?.id+props.object.site.kind} {...props}/>;
+  const { selectedPlanet } = useGame();
+  if (props.object.type === "site" && props.object.site)
+    return (
+      <FrontierPanel
+        key={props.object.id + selectedPlanet?.id + props.object.site.kind}
+        {...props}
+      />
+    );
   return props.object.type === "asteroid" ? (
-    <MiningPanel key={props.object.id} {...props} />
+    <MiningPanel key={props.object.id + selectedPlanet?.id} {...props} />
   ) : (
-    <ObjectPanel {...props} />
+    <ObjectPanel key={props.object.id + selectedPlanet?.id} {...props} />
   );
 }
 function ObjectPanel({
   operation,
+  inventory,
+  shipError,
   object,
   movements,
   refreshTrigger,
@@ -97,28 +113,12 @@ function ObjectPanel({
 
   const isPlanet = object.type === "planet";
 
-  const [scannersAvailable, setScannersAvailable] = useState<number | null>(null);
+  const scannersAvailable = inventory ? (inventory.counts.SCANNER ?? 0) : null;
   const [scanReport, setScanReport] = useState<Intel>();
 
   const distance = selectedPlanet
     ? Math.sqrt(Math.pow(object.x - selectedPlanet.x, 2) + Math.pow(object.y - selectedPlanet.y, 2))
     : 0;
-
-  useEffect(() => {
-    if (selectedPlanet && isPlanet) {
-      api
-        .get(`/ships/ships?planetId=${selectedPlanet.id}`)
-        .then((res) => {
-          const data = res.data.data;
-          const ships = data.current;
-          if (isPlanet) {
-            const scanner = ships.find((s: any) => s.type === "SCANNER");
-            setScannersAvailable(scanner ? scanner.count : 0);
-          }
-        })
-        .catch((err) => console.error(err));
-    }
-  }, [object.id, isPlanet, selectedPlanet?.id, revision, refreshTrigger]);
 
   useEffect(() => {
     if (!isPlanet || !selectedPlanet) return;
@@ -134,7 +134,15 @@ function ObjectPanel({
         if (!controller.signal.aborted) setScanReport(undefined);
       });
     return () => controller.abort();
-  }, [isPlanet, object.id, object.owner, object.scanStatus, selectedPlanet?.id, refreshTrigger]);
+  }, [
+    isPlanet,
+    object.id,
+    object.owner,
+    object.scanStatus,
+    selectedPlanet?.id,
+    revision,
+    refreshTrigger,
+  ]);
 
   const control = ownership(object.owner, user?.id);
   const isSelf = isPlanet && control === "own";
@@ -162,6 +170,19 @@ function ObjectPanel({
       m.targetId === object.id,
   );
   const occupied = isPlanet && control !== "empty";
+  const suggested = scannersAvailable ? scanPlan(scannersAvailable, scanReport) : undefined;
+  const military = scanReport?.shipsOnPlanet;
+  const outdated =
+    object.scanStatus === "stale" ||
+    !!scanReport?.failed ||
+    (scanReport?.times?.shipsOnPlanet &&
+      Date.now() - Date.parse(scanReport.times.shipsOnPlanet) > 3600000);
+  const scanFirst = !military || outdated;
+  const observed = scanReport?.resources;
+  const warships = Object.entries(inventory?.counts ?? {}).reduce(
+    (sum, [type, n]) => sum + ((inventory?.available[type]?.offense ?? 0) > 0 ? n : 0),
+    0,
+  );
   const closed = object.wormhole?.isClosed;
   const intel = isPlanet
     ? isSelf
@@ -193,6 +214,7 @@ function ObjectPanel({
           </span>
         </div>
         <WikiLink
+          section={object.type === "anomaly" ? "black-hole-expeditions" : undefined}
           topic={
             object.wormhole
               ? "wormholes"
@@ -224,34 +246,22 @@ function ObjectPanel({
             </div>
           </button>
         )}
-        {selectedPlanet && (
-          <div className="sheet-extras">
-            <div className="intel-row">
-              <span>Origin</span>
-              <strong>
-                {selectedPlanet.name} [{selectedPlanet.x}, {selectedPlanet.y}]
-              </strong>
-            </div>
-            {isPlanet && !isSelf && (
-              <div className="intel-row">
-                <span>Available probes</span>
-                <strong>{scannersAvailable ?? "…"}</strong>
-              </div>
-            )}
-            {userPlanet && object.housing && (
-              <div className="intel-row">
-                <span>Population</span>
-                <strong>
-                  {formatNumber(object.housing.free)} / {formatNumber(object.housing.capacity)}
-                </strong>
-              </div>
-            )}
+        {userPlanet && object.housing && (
+          <div className="intel-row">
+            <span>Population available</span>
+            <strong>
+              {formatNumber(object.housing.free)} / {formatNumber(object.housing.capacity)}
+            </strong>
           </div>
         )}
         {isPlanet && (
           <div className="intel-row">
             <span>
-              {object.commander && !isSelf ? <Commander profile={object.commander}/> : ownershipLabels[control]}
+              {object.commander && !isSelf ? (
+                <Commander profile={object.commander} />
+              ) : (
+                ownershipLabels[control]
+              )}
             </span>
             {!isSelf && <span>{pending ? <ScanCountdown fleet={pending} /> : intel}</span>}
           </div>
@@ -271,7 +281,9 @@ function ObjectPanel({
             </button>
             {showMapTagsDropdown && (
               <div>
-                {!userTags.length && <button onClick={() => navigate("/tags")}>Create a tag</button>}
+                {!userTags.length && (
+                  <button onClick={() => navigate("/tags")}>Create a tag</button>
+                )}
                 {userTags.map((tag) => {
                   const attached = userPlanet.tags?.some((t) => t.id === tag.id) ?? false;
                   return (
@@ -290,13 +302,97 @@ function ObjectPanel({
           </div>
         )}
 
-        {isPlanet && !isSelf && scanReport && <Intelligence report={scanReport} />}
+        {isPlanet && !isSelf && (
+          <>
+            {object.protected ? (
+              <p className="decision-note">Protected from scans, attacks and conquest.</p>
+            ) : (
+              <>
+                {scanReport && (
+                  <div className="target-summary">
+                    <div>
+                      <small>
+                        Garrison ·{" "}
+                        {scanReport.times?.shipsOnPlanet
+                          ? formatScanAge(scanReport.times.shipsOnPlanet) + " ago"
+                          : "last report"}
+                      </small>
+                      <strong>
+                        {military
+                          ? formatNumber(military.reduce((n, s) => n + s.count, 0)) + " ships"
+                          : "Unknown"}
+                      </strong>
+                    </div>
+                    <div>
+                      <small>
+                        Resources ·{" "}
+                        {scanReport.times?.resources
+                          ? formatScanAge(scanReport.times.resources) + " ago"
+                          : "last report"}
+                      </small>
+                      <strong>
+                        {observed
+                          ? formatNumber(
+                              Math.floor(Object.values(observed).reduce((a, b) => a + b, 0)),
+                            )
+                          : "Unknown"}
+                      </strong>
+                    </div>
+                  </div>
+                )}
+                {!pending && !object.conquest?.isActive && scanFirst && (
+                  <p className="trip-line">
+                    {suggested
+                      ? "Scan first · " +
+                        suggested.count +
+                        " " +
+                        suggested.mode.toLowerCase() +
+                        (suggested.count === 1 ? " probe" : " probes") +
+                        " to check defenses."
+                      : shipError
+                        ? "Ship counts unavailable. Retrying…"
+                        : scannersAvailable === 0
+                          ? "Build Scanner Probes to check defenses before attacking."
+                          : "Checking probes…"}
+                  </p>
+                )}
+                {military && !object.conquest?.isActive && !outdated && (
+                  <p className="trip-line">
+                    {occupied
+                      ? "Attack for loot or conquer to take control."
+                      : "Raid for loot or send a Colony Ship to settle here."}
+                  </p>
+                )}
+              </>
+            )}
+            {scanReport && (
+              <details className="map-options">
+                <summary>
+                  Full scan report · {scanReport.resistance ?? "Unknown"} resistance
+                </summary>
+                <Intelligence report={scanReport} />
+              </details>
+            )}
+          </>
+        )}
+        {selectedPlanet && object.type !== "anomaly" && !isSelf && !object.protected && !closed && (
+          <div className="trip-line">
+            <span>
+              From {selectedPlanet.name} [{selectedPlanet.x}, {selectedPlanet.y}]
+            </span>
+            {inventory && (
+              <span>
+                {formatNumber(warships)} warships{isPlanet && " · " + scannersAvailable + " probes"}
+              </span>
+            )}
+          </div>
+        )}
         {object.wormhole && (
           <div className="intel-row">
             <span>{closed ? "Closed" : (operation?.phase ?? "Active")}</span>
             {!closed && (
               <span className="threat-level">
-                Threat{" "}
+                Threat {object.wormhole.threatLevel} / 5{" "}
                 {Array.from({ length: 5 }, (_, i) => (
                   <i key={i} data-lit={i < object.wormhole!.threatLevel} />
                 ))}
@@ -306,34 +402,56 @@ function ObjectPanel({
         )}
         {operation && (
           <>
-            <div className="intel-row">
-              <span>{Math.floor(operation.progress * 100)}% sealed</span>
-              <strong>{operation.pool} Flux pool</strong>
+            <div className="target-summary">
+              <div>
+                <small>Closure progress</small>
+                <strong>{Math.floor(operation.progress * 100)}% sealed</strong>
+              </div>
+              <div>
+                <small>Shared reward</small>
+                <strong>{operation.pool} Flux</strong>
+              </div>
             </div>
             <div className="intel-row">
-              <span>{operation.power} strength</span>
+              <span>{formatNumber(operation.power)} strength</span>
               <span>{operation.radius ? operation.radius + " ly radius" : "No raids"}</span>
             </div>
+            <p className="trip-line">
+              {operation.joined
+                ? "You’re participating."
+                : "Send warships to close the rift and earn a share of the pool."}
+            </p>
             {operation.raids.map((r) => (
               <div key={r.id} className="intel-row">
-                Raid targeting {r.target.name}
+                Raid targeting {r.target.name} · {formatNumber(r.strength)} strength
               </div>
             ))}
           </>
         )}
+        {object.type === "anomaly" && selectedPlanet && (
+          <Expedition
+            key={object.id + selectedPlanet.id}
+            target={object.id}
+            onSent={() => {
+              toast.success("Expedition launched");
+              onDispatched();
+            }}
+          />
+        )}
         {/* Active Fleet Activities */}
         {movements.length > 0 && (
-          <Section title="Active Fleets" icon={Timer}>
+          <details className="map-options">
+            <summary>Active fleets · {movements.length}</summary>
             <div className="space-y-2">
               {movements.map((m) => (
                 <FleetActivityItem key={m.id} fleet={m} />
               ))}
             </div>
-          </Section>
+          </details>
         )}
       </div>
 
-      {!closed && (
+      {!closed && object.type !== "anomaly" && (
         <footer className="selection-actions">
           {object.wormhole ? (
             <>
@@ -354,13 +472,18 @@ function ObjectPanel({
                 <Orbit size={16} /> Manage colony
               </button>
               {user && user.planets.length > 1 && (
-                <button onClick={() => navigate("/trading?tab=transport&to=" + encodeURIComponent(object.id))}>
+                <button
+                  onClick={() =>
+                    navigate("/trading?tab=transport&to=" + encodeURIComponent(object.id))
+                  }
+                >
                   <Truck size={16} /> Send resources
                 </button>
               )}
               {selectedPlanet?.id !== object.id && (
                 <button onClick={() => setMission("SUPPORT")}>
-                  <Shield size={16} /> {object.conquest?.isActive ? "Break siege" : "Guard · 30 min"}
+                  <Shield size={16} />{" "}
+                  {object.conquest?.isActive ? "Break siege" : "Guard · 30 min"}
                 </button>
               )}
             </>
@@ -373,27 +496,27 @@ function ObjectPanel({
                 <button onClick={() => setMission("SUPPORT")}>Support defender</button>
               )}
             </>
-          ) : object.type === "anomaly" ? (
-            <button className="main-action" onClick={() => setMission("EXPLORE")}>
-              <Compass size={16} /> Explore
-            </button>
           ) : (
             <>
-              {isPlanet && (
-                <button
-                  className={!occupied ? "main-action" : ""}
-                  disabled={!scannersAvailable || !!pending}
-                  onClick={() => configure(true)}
-                >
-                  <WifiHigh size={16} />{" "}
-                  {pending
-                    ? "Scanning…"
-                    : scannersAvailable === 0
-                      ? "No probes"
-                      : scanReport?.failed
-                        ? "Retry scan"
-                        : "Scan"}
-                </button>
+              {isPlanet && scannersAvailable === 0 && !pending ? (
+                <button onClick={() => navigate("/shipyard")}>Build probes</button>
+              ) : (
+                isPlanet && (
+                  <button
+                    className={scanFirst && !pending && !!scannersAvailable ? "main-action" : ""}
+                    disabled={!scannersAvailable || !!pending}
+                    onClick={() => configure(true)}
+                  >
+                    <WifiHigh size={16} />{" "}
+                    {pending
+                      ? "Scanning…"
+                      : scannersAvailable === 0
+                        ? "No probes"
+                        : scanReport?.failed
+                          ? "Retry scan"
+                          : "Scan"}
+                  </button>
+                )
               )}
               {object.conquest?.isActive ? (
                 <>
@@ -409,12 +532,15 @@ function ObjectPanel({
               ) : (
                 <>
                   <button
-                    className={occupied || !isPlanet ? "main-action" : ""}
+                    className={!scanFirst || !scannersAvailable || !!pending ? "main-action" : ""}
                     onClick={() => setMission("ATTACK")}
                   >
                     <Crosshair size={16} /> Attack
                   </button>
-                  <button disabled={object.conquest?.isActive} onClick={() => setMission("CONQUER")}>
+                  <button
+                    disabled={object.conquest?.isActive}
+                    onClick={() => setMission("CONQUER")}
+                  >
                     <Crown size={16} /> {object.owner === "SYSTEM" ? "Colonize" : "Conquer"}
                   </button>
                 </>
@@ -423,20 +549,25 @@ function ObjectPanel({
           )}
         </footer>
       )}
-      {scanning && !object.protected && selectedPlanet && !isSelf && !!scannersAvailable && !pending && (
-        <ScanDialog
-          origin={selectedPlanet}
-          target={object}
-          available={scannersAvailable}
-          report={scanReport}
-          onClose={() => configure(false)}
-          onSent={() => {
-            configure(false);
-            setRevision((r) => r + 1);
-            onDispatched();
-          }}
-        />
-      )}
+      {scanning &&
+        !object.protected &&
+        selectedPlanet &&
+        !isSelf &&
+        !!scannersAvailable &&
+        !pending && (
+          <ScanDialog
+            origin={selectedPlanet}
+            target={object}
+            available={scannersAvailable}
+            report={scanReport}
+            onClose={() => configure(false)}
+            onSent={() => {
+              configure(false);
+              setRevision((r) => r + 1);
+              onDispatched();
+            }}
+          />
+        )}
       {mission && !closed && (
         <MissionDialog
           mission={mission}
@@ -458,28 +589,6 @@ function ObjectPanel({
 
 /* ── Helpers ─────────────────────────────────────────── */
 
-function Section({
-  title,
-  icon: Icon,
-  iconColor,
-  children,
-}: {
-  title: string;
-  icon?: any;
-  iconColor?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div>
-      <div className="flex items-center gap-1.5 mb-2">
-        {Icon && <Icon className={`size-3 ${iconColor || "text-subtle"}`} />}
-        <span className="text-[13px] font-bold uppercase tracking-[0.15em] text-subtle">{title}</span>
-      </div>
-      {children}
-    </div>
-  );
-}
-
 function FleetActivityItem({ fleet }: { fleet: any }) {
   const [timeLeft, setTimeLeft] = useState<number>(0);
 
@@ -487,7 +596,11 @@ function FleetActivityItem({ fleet }: { fleet: any }) {
     const updateTime = () => {
       let targetTime = 0;
       if (["EN_ROUTE", "OPERATING"].includes(fleet.status)) {
-        targetTime = new Date(fleet.arrivalTime).getTime();
+        targetTime = new Date(
+          fleet.expeditionSeconds && Date.now() < Date.parse(fleet.operateAt)
+            ? fleet.operateAt
+            : fleet.arrivalTime,
+        ).getTime();
       } else if (fleet.returnArrivalTime) {
         targetTime = new Date(fleet.returnArrivalTime).getTime();
       }
@@ -529,12 +642,16 @@ function FleetActivityItem({ fleet }: { fleet: any }) {
         </span>
         <span className="text-[13px] font-mono font-semibold uppercase tracking-wide opacity-80">
           {["EN_ROUTE", "OPERATING"].includes(fleet.status)
-            ? fleet.scanMode && timeLeft <= fleet.scanSeconds
-              ? "Scanning"
-              : "En Route"
+            ? fleet.expeditionSeconds && Date.now() >= Date.parse(fleet.operateAt)
+              ? "Exploring"
+              : fleet.scanMode && timeLeft <= fleet.scanSeconds
+                ? "Scanning"
+                : "En Route"
             : fleet.status === "HOLDING"
               ? "Holding"
-              : "Returning"}
+              : fleet.expeditionSeconds && Date.now() < Date.parse(fleet.departedAt)
+                ? "Delayed"
+                : "Returning"}
         </span>
       </div>
       <div className="flex justify-between items-center text-sm">

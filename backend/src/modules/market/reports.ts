@@ -34,6 +34,7 @@ export async function reportTrade(
       return {
         ...route,
         title: "Trade accepted",
+        acceptedByYou: !maker,
         message: maker
           ? "Your offer was accepted. Delivery is underway."
           : "You accepted this offer. Delivery is underway.",

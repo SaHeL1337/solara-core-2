@@ -17,7 +17,9 @@ export async function markPresent(userId: string, now = new Date()) {
     ), seen AS (
       INSERT INTO "CommanderPresence" ("userId", "lastSeen")
       SELECT ${userId}, ${now} FROM (SELECT count(*) FROM previous) prior
-      ON CONFLICT ("userId") DO UPDATE SET "lastSeen" = EXCLUDED."lastSeen"
+      ON CONFLICT ("userId") DO UPDATE SET "lastSeen" = EXCLUDED."lastSeen",
+        "previousVisit"=CASE WHEN EXCLUDED."lastSeen"-"CommanderPresence"."lastSeen">interval '15 minutes'
+          THEN "CommanderPresence"."lastSeen" ELSE "CommanderPresence"."previousVisit" END
       WHERE "CommanderPresence"."lastSeen" < EXCLUDED."lastSeen"
       RETURNING "userId"
     )

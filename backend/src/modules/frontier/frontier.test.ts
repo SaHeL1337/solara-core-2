@@ -383,7 +383,7 @@ it("serializes empire-wide slots and keeps failed orders, espionage and anomalie
   );
   expect(orders.filter((o) => o.status === "fulfilled")).toHaveLength(2);
   expect(orders.find((o) => o.status === "rejected")).toMatchObject({
-    reason: expect.objectContaining({ message: expect.stringMatching(/slots/) }),
+    reason: expect.objectContaining({ message: expect.stringMatching(/survey analysis/) }),
   });
   const ships = await prisma.planetShip.aggregate({
     where: { planetId: { in: ["moon", "home"] }, type: "SCANNER" },

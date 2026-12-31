@@ -70,22 +70,43 @@ export function surveyFind(stage: number, random: () => number) {
   if (roll < 0.2)
     return {
       kind: "flux" as const,
-      flux: r.flux[0] + Math.floor(random() * (r.flux[1] - r.flux[0] + 1)),
+      flux: r.flux[0] + Math.floor(random() * (Math.max(3, r.flux[1]) - r.flux[0] + 1)),
     };
-  if (roll < 0.4)
+  if (roll < 0.35)
     return {
       kind: "raid" as const,
+      flux: 1,
       tier: (["camp", "hideout", "fortress", "base", "station"] as Tier[])[stage],
     };
-  if (roll < 0.6)
+  if (roll >= 0.7 && roll < 0.8)
+    return {
+      kind: "VEIN" as const,
+      name: "Ancient mineral vault",
+      flux: 2 + Math.floor(random() * 4) + stage,
+      stock: stock(Math.round(18000 * r.ore), [25, 35, 40]),
+    };
+  const rich = roll >= 0.8;
+  const sample = stock(Math.round((rich ? 300 : 500) * (1 + random()) * r.ore), [45, 33, 22]);
+  if (roll < 0.45)
     return {
       kind: "WRECK" as const,
       name: "Derelict freighter",
-      stock: stock(r.wreck, [44, 29, 27]),
+      sample,
+      stock: stock(Math.max(3000, r.wreck), [44, 29, 27]),
     };
-  if (roll < 0.8)
-    return { kind: "CACHE" as const, name: "Lost cargo", stock: stock(r.cargo, [18, 27, 36]) };
-  return { kind: "VEIN" as const, name: "Rich deposit", stock: stock(r.vein, [115, 81, 44]) };
+  if (!rich)
+    return {
+      kind: "CACHE" as const,
+      name: "Lost cargo",
+      sample,
+      stock: stock(r.cargo, [18, 27, 36]),
+    };
+  return {
+    kind: "VEIN" as const,
+    name: "Rich deposit",
+    sample,
+    stock: stock(Math.min(75000, Math.round((8000 + random() * 7000) * r.ore)), [115, 81, 44]),
+  };
 }
 export function followUp(stage: number, roll: number) {
   if (roll < 0.25)

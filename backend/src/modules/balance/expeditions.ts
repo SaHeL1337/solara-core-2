@@ -57,8 +57,14 @@ export function expeditions(r: Rules, stage: number, rivals: number, random: () 
     isLead: boolean,
     back = 0,
   ) {
-    const expires = t + 2700,
-      privateUntil = isLead ? t + 480 + (find.kind === "raid" ? Math.min(900, back) : 0) : t;
+    const privateUntil = isLead
+      ? t + 480 + (find.kind === "raid" ? Math.min(900, back) : 0)
+      : t +
+        600 +
+        Math.ceil(
+          scanDistance / spec(find.kind === "raid" ? "FIGHTER" : "MINER").distancePerSecond,
+        );
+    const expires = (isLead ? t : privateUntil) + 2700;
     const pos = { expires, privateUntil, distance: isLead ? distance() : scanDistance };
     if (find.kind === "raid") camps.push({ ...pos, lead: isLead, tier: find.tier });
     else caches.push({ ...pos, stock: find.stock, salvage: find.kind === "WRECK" });
@@ -125,10 +131,22 @@ export function expeditions(r: Rules, stage: number, rivals: number, random: () 
       else {
         stats.decoded++;
         const find = surveyFind(stage, random);
-        if (find.kind === "flux") bonus += find.flux;
-        else {
+        bonus += find.flux ?? 0;
+        if (find.sample) {
+          returned ??= empty();
+          for (const k of materials) {
+            returned[k] += find.sample[k];
+            cargo[k] += find.sample[k];
+          }
+        }
+        if (find.kind !== "flux") {
           reveal(t, find, false);
-          signal = t + 2700;
+          signal =
+            t +
+            3300 +
+            Math.ceil(
+              scanDistance / spec(find.kind === "raid" ? "FIGHTER" : "MINER").distancePerSecond,
+            );
         }
       }
     }

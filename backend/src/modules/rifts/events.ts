@@ -1,3 +1,4 @@
+import { closure } from "../chronicle/archive";
 import { protectedOwners, protectionUntil } from "../users/protection";
 import { eligibleOwner } from "../bots/universe";
 import { command, type CommandTx } from "../../lib/command";
@@ -279,6 +280,7 @@ async function tick(tx: Tx, id: string, now: Date, recall?: string) {
         );
     }
   if (done) {
+    if (closed !== null) await closure(tx, r.spaceObject, r.openedAt, now, level, entries);
     const cancelled = await tx.riftRaid.updateManyAndReturn({
       where: { wormholeId: id, result: null },
       data: { result: "CANCELLED" },

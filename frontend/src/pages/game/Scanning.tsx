@@ -26,7 +26,13 @@ export type Intel = {
   resources?: Record<string, number>;
   buildings?: { type: string; level: number }[];
   shipsOnPlanet?: Units;
-  shipsAway?: { target?: Location; targetName: string; missionType: string; returnAt?: string; ships: Units }[];
+  shipsAway?: {
+    target?: Location;
+    targetName: string;
+    missionType: string;
+    returnAt?: string;
+    ships: Units;
+  }[];
 };
 const human = (s: string) =>
   s
@@ -69,7 +75,8 @@ function Age({ date, now }: { date: string; now: number }) {
     >
       {m === 0
         ? "Just now"
-        : (m < 60 ? m + "m" : m < 1440 ? Math.floor(m / 60) + "h" : Math.floor(m / 1440) + "d") + " ago"}
+        : (m < 60 ? m + "m" : m < 1440 ? Math.floor(m / 60) + "h" : Math.floor(m / 1440) + "d") +
+          " ago"}
     </time>
   );
 }
@@ -165,6 +172,39 @@ type Forecast = {
   min: number | null;
   max: number | null;
 };
+// Match the public forecast bands in modules/scans/rules.ts. Never infer
+// the target's current inventory. The server previews the actual order.
+const resistanceEstimate: Record<string, number> = {
+  Minimal: 5,
+  Low: 11,
+  Moderate: 18,
+  High: 30,
+  Extreme: 55,
+};
+export function scanPlan(available: number, report?: Intel) {
+  const strength = report?.resistance ? resistanceEstimate[report.resistance] : undefined;
+  const standard = Math.ceil((strength ?? 10) / 2);
+  const deep = Math.ceil((strength ?? 5) / 3);
+  const mode: Mode = available >= standard || (!strength && available >= 3) ? "STANDARD" : "DEEP";
+  const count = Math.min(available, mode === "STANDARD" ? standard : deep);
+  const reason = !strength
+    ? "Check resistance first. Light defenses may also reveal the garrison."
+    : available < deep
+      ? "Too few for a reliable garrison report. Aim for " +
+        deep +
+        " Deep probes or " +
+        standard +
+        " Standard."
+      : mode === "DEEP"
+        ? "A longer scan can reveal the garrison with fewer probes."
+        : "Aims to reveal stationed ships without the extra exposure of a Deep scan.";
+  return { mode, count, reason };
+}
+const modeHelp: Record<Mode, string> = {
+  QUICK: "Fastest and least likely to be detected. Best for a light check with plenty of probes.",
+  STANDARD: "Balanced for checking resources and defenders before a raid.",
+  DEEP: "Strongest per probe. Better against resistance, but easier to detect.",
+};
 function preferences() {
   try {
     return JSON.parse(localStorage.getItem("scan-orders") ?? "null");
@@ -189,13 +229,16 @@ export function ScanDialog({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [settings] = useState(preferences);
-  const [mode, select] = useState<Mode>(modes.includes(settings?.mode) ? settings.mode : "STANDARD");
-  const [raw, set] = useState(String(Math.min(available, Number(settings?.count) || 5)));
+  const recommended = scanPlan(available, report);
+  const [mode, select] = useState<Mode>(recommended.mode);
+  const [raw, set] = useState(String(recommended.count));
   const [busy, send] = useState(false);
   const [error, warn] = useState("");
   const [estimate, show] = useState<Forecast>();
-  const [durations, setDurations] = useState<Record<Mode, { seconds: number; multiplier: number }>>();
+  const [durations, setDurations] =
+    useState<Record<Mode, { seconds: number; multiplier: number }>>();
   const count = Number(raw);
+  const usingPlan = mode === recommended.mode && count === recommended.count;
   const valid = Number.isSafeInteger(count) && count >= 1 && count <= available;
   const change = (n: number) => set(String(Math.min(available, Math.max(1, n))));
   useEffect(() => {
@@ -281,6 +324,24 @@ export function ScanDialog({
             <X size={20} />
           </button>
         </header>
+        <div className="probe-plan">
+          <strong>
+            Recommended · {recommended.count} {human(recommended.mode)}{" "}
+            {recommended.count === 1 ? "probe" : "probes"}
+          </strong>
+          <p>{recommended.reason}</p>
+          {!usingPlan && (
+            <button
+              type="button"
+              onClick={() => {
+                change(recommended.count);
+                select(recommended.mode);
+              }}
+            >
+              Use recommendation
+            </button>
+          )}
+        </div>
         <label className="scan-line" htmlFor="probe-count">
           Scanner probes <small>{formatNumber(available)} available</small>
         </label>
@@ -301,36 +362,53 @@ export function ScanDialog({
             <Plus size={16} />
           </button>
         </div>
-        <div className="probe-choices">
-          {[5, 10, 25, 50].map((n) => (
-            <button type="button" key={n} disabled={n > available} onClick={() => change(n)}>
-              {n}
+        <details className="map-options">
+          <summary>Adjust scan mode · {human(mode)}</summary>
+          <div className="probe-choices">
+            {[5, 10, 25, 50].map((n) => (
+              <button type="button" key={n} disabled={n > available} onClick={() => change(n)}>
+                {n}
+              </button>
+            ))}
+            <button type="button" onClick={() => change(available)}>
+              Max
             </button>
-          ))}
-          <button type="button" onClick={() => change(available)}>
-            Max
-          </button>
-        </div>
-        {report?.retry && report.retry <= available && (
-          <button
-            className="probe-retry"
-            type="button"
-            onClick={() => {
-              change(report.retry!);
-              select(report.mode!);
-            }}
-          >
-            Try {report.retry} probes · {human(report.mode!)}
-          </button>
-        )}
-        <div className="probe-choices">
-          {modes.map((m) => (
-            <button type="button" key={m} aria-pressed={mode === m} onClick={() => select(m)}>
-              {human(m)}
-              <small>{durations ? durations[m].seconds + "s · ×" + durations[m].multiplier : "…"}</small>
+          </div>
+          {report?.retry && report.retry <= available && (
+            <button
+              className="probe-retry"
+              type="button"
+              onClick={() => {
+                change(report.retry!);
+                select(report.mode!);
+              }}
+            >
+              Try {report.retry} probes · {human(report.mode!)}
             </button>
-          ))}
-        </div>
+          )}
+          <div className="probe-choices">
+            {modes.map((m) => (
+              <button type="button" key={m} aria-pressed={mode === m} onClick={() => select(m)}>
+                {human(m)}
+                <small>
+                  {durations ? durations[m].seconds + "s · ×" + durations[m].multiplier : "…"}
+                </small>
+              </button>
+            ))}
+          </div>
+          <p>{modeHelp[mode]}</p>
+          {modes.includes(settings?.mode) && settings.count > 0 && settings.count <= available && (
+            <button
+              type="button"
+              onClick={() => {
+                change(settings.count);
+                select(settings.mode);
+              }}
+            >
+              Last order · {settings.count} {human(settings.mode)}
+            </button>
+          )}
+        </details>
         <div className="probe-info">
           {valid && (
             <div className="scan-line">
@@ -341,7 +419,15 @@ export function ScanDialog({
             Last resistance<strong>{report?.resistance ?? "Unknown"}</strong>
           </div>
           <div className="scan-line">
-            Expected intel<strong>{estimate?.expected ?? (report?.resistance ? "…" : "Unknown")}</strong>
+            Expected intel
+            <strong>
+              {estimate?.expected === "Military"
+                ? "Resources, buildings & garrison"
+                : estimate?.expected === "Deep intelligence"
+                  ? "Garrison & away fleets"
+                  : (estimate?.expected ??
+                    (report?.resistance ? "…" : "Resistance check"))}
+            </strong>
           </div>
           <div className="scan-line">
             Detection risk
@@ -369,10 +455,19 @@ export function ScanDialog({
         <div className="scan-line">
           <span>
             Report in
-            {estimate && <small className="block">{duration(travel)} flight + {duration(estimate.seconds)} scan</small>}
+            {estimate && (
+              <small className="block">
+                {duration(travel)} flight + {duration(estimate.seconds)} scan
+              </small>
+            )}
           </span>
           <strong>{estimate ? formatTime(travel + estimate.seconds) : "…"}</strong>
         </div>
+        {estimate?.expected === "Intercepted" && (
+          <p className="decision-note">
+            Interception likely. Build more probes or increase scan strength before sending.
+          </p>
+        )}
         {!valid && <p>Choose 1 to {available} probes.</p>}
         {error && <p role="alert">{error}</p>}
         <button type="submit" disabled={!valid || busy}>

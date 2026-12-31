@@ -177,9 +177,14 @@ it("warns defenders at launch and gives escorted colony ships the full 15 minute
 
 it("settles an empty world in one tick with no escort and no ship transfer", async () => {
   await setup("SYSTEM");
+  await prisma.planetBuilding.createMany({
+    data:["TITANIUM_MINE","SILICATE_MINE","ISOTOPE_COLLECTOR"].map(type=>({type,level:1,planetId:"world"}))
+  });
   await send("a", "home", "CONQUER", 0);
   await tick("world");
-  expect(await prisma.planet.findUnique({ where: { id: "world" } })).toMatchObject({ ownerId: "a" });
+  expect(await prisma.planet.findUnique({ where: { id: "world" } })).toMatchObject({
+    ownerId:"a", population:482, populationCapacity:500
+  });
   expect(await prisma.planetShip.count({ where: { planetId: "world" } })).toBe(0);
   expect((await prisma.planet.findUniqueOrThrow({ where: { id: "home" } })).population).toBe(50);
 });
@@ -208,11 +213,15 @@ it("pauses construction, protects the colony ship and lets relief fight only occ
   expect((await send("a", "home", "CONQUER", 25)).status).toBe("HOLDING");
   const order = () => prisma.shipQueue.findUniqueOrThrow({ where: { id: q.id } });
   expect((await order()).pausedAt).toBeTruthy();
+  expect(await prisma.chronicle.findMany()).toMatchObject([{ kind: "siege", publish: null }]);
   await expect(send("b", "reserve", "HOLD", 20)).rejects.toThrow();
   await expect(send("friend", "ally", "ATTACK", 20)).rejects.toThrow();
   await send("friend", "ally", "HOLD", 10);
   await send("b", "reserve", "SUPPORT", 100);
   expect((await order()).pausedAt).toBeNull();
+  expect(await prisma.chronicle.findMany()).toMatchObject([
+    { kind: "siege", waves: 3, outcome: "relieved", publish: expect.any(Date) },
+  ]);
   expect(await conquestService.getConquestStatus("world", "b")).toBeNull();
   expect(await prisma.planetShip.count({ where: { planetId: "world", count: { gt: 0 } } })).toBe(0);
 });
@@ -243,6 +252,9 @@ it("destroys ships on missions when their home is captured", async () => {
     },
   });
   for (let i = 0; i < 6; i++) await tick("world");
+  const fall = await prisma.chronicle.findFirstOrThrow();
+  expect(fall.outcome).toBe("captured");
+  expect(fall.defenseLoss).toBeGreaterThanOrEqual(12 * 470);
   expect(
     await prisma.fleetMovement.findUnique({ where: { id: away.id }, include: { ships: true } }),
   ).toMatchObject({ status: "COMPLETED", ships: [] });

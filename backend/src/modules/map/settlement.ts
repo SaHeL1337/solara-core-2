@@ -1,3 +1,4 @@
+import { neutralWorld } from "../resources/population";
 import { PlanetType, Prisma } from "../../generated/prisma";
 import { randomInt } from "node:crypto";
 import { rules } from "../../config/balance";
@@ -36,7 +37,8 @@ export async function addOutpost(tx: Tx, star: Point & { id: string }) {
       y: star.y + Math.round(0.8 * r * Math.sin(a)),
     };
     if (!nearby.every((p) => separated(p, point))) continue;
-    const { buildings, ships, ...world } = outpost(point, name + " " + suffix);
+    const { buildings: levels, ships, ...world } = outpost(point, name + " " + suffix);
+    const { buildings, ...population } = neutralWorld(levels, ships);
     const types = Object.values(PlanetType);
     const object = await tx.spaceObject.create({ data: { ...world, systemId: star.id } });
     await tx.planet.create({
@@ -44,8 +46,7 @@ export async function addOutpost(tx: Tx, star: Point & { id: string }) {
         id: object.id,
         ownerId: "SYSTEM",
         planetType: types[randomInt(types.length)],
-        population: 500,
-        populationCapacity: 1000,
+        ...population,
         storageCapacity: storageCapacity(0),
         buildings: { create: buildings },
       },

@@ -274,7 +274,7 @@
   bottom: 0;
   right: 0;
 }
-@media (max-width: 640px) {
+@media (max-width: 800px) {
   .map-tools {
     top: auto;
     bottom: 24px;
@@ -299,8 +299,10 @@
   font-size: 13px;
   font-weight: 800;
   border-radius: 50%;
-  width: 18px;
+  min-width: 18px;
+  padding-inline: 4px;
   height: 18px;
+  border-radius: 12px;
   box-shadow: 0 0 0 2px var(--inset);
 }
 .celestial .threat-mark {
@@ -332,8 +334,8 @@
   z-index: 10;
   display: flex;
   flex-direction: column;
-  width: 326px;
-  max-height: min(480px, calc(100% - 20px));
+  width: min(clamp(420px, 36vw, 540px), calc(100% - 24px));
+  max-height: calc(100% - 26px);
   font-size: 14px;
   color: var(--foreground);
   background: #0b191ffb;
@@ -479,7 +481,7 @@
   gap: 7px;
   border-top: 1px solid var(--border);
 }
-.selection-actions button,
+.selection-actions :is(button,a),
 .mission-confirm button {
   display: flex;
   align-items: center;
@@ -491,7 +493,8 @@
   font-weight: 600;
   background: var(--panel);
 }
-.selection-actions button:first-child:nth-last-child(odd) {
+.selection-actions :is(a, button):first-child:nth-last-child(odd),
+.selection-actions p + :last-child {
   grid-column: span 2;
 }
 .selection-actions .main-action,
@@ -512,7 +515,7 @@
   display: none;
 }
 .game-shell .mission-dialog {
-  width: min(720px, 94vw);
+  width: min(920px, 94vw);
   max-height: 90dvh;
   overflow: auto;
   overscroll-behavior: contain;
@@ -579,7 +582,7 @@
     left: 0;
     right: 0;
     width: 100%;
-    max-height: min(47%, 320px);
+    max-height: min(62%, 425px);
     border-radius: 14px 14px 0 0;
     border-bottom: 0;
   }
@@ -590,7 +593,7 @@
     display: none;
   }
   .map-selection[data-expanded="true"] {
-    max-height: 72%;
+    max-height: calc(100% - 84px);
   }
   .map-space .sheet-grip {
     display: grid;
@@ -890,4 +893,153 @@ img.NEUTRON_STAR {
   inset: -2px;
   border-radius: 50%;
   border: 1px dashed #ff8296;
+}
+
+/* Target details keep the decision and any launch restriction in view. */
+.map-selection .selection-header h2 {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+.map-selection .selection-header > div {
+  display: grid;
+  gap: 3px;
+}
+.map-selection .selection-actions > :is(button,a) {
+  height: auto;
+  min-height: 44px;
+  padding: 6px 9px;
+  text-align: center;
+}
+.selection-actions p {
+  grid-column: 1 / -1;
+  font-weight: 600;
+  color: #ffbd87;
+}
+.selection-actions a {
+  color: var(--primary);
+}
+.selection-body.mine-sheet {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 12px;
+}
+.target-summary,.trip-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  font-variant-numeric: tabular-nums;
+}
+.target-summary > div {
+  display: grid;
+  gap: 2px;
+}
+.target-summary > div + div {
+  text-align: right;
+}
+.target-summary small,.trip-line {
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+.target-summary strong {
+  font-size: clamp(15px,1.15vw,18px);
+}
+.decision-note {
+  padding: 9px 12px;
+  border-left: 3px solid #ffc678;
+  background: #eab36610;
+  color: #ffdaaa;
+}
+.map-options {
+  border-top: 1px solid var(--border);
+}
+.map-options summary {
+  cursor: pointer;
+  padding-top: 10px;
+  color: var(--muted-foreground);
+  font-weight: 550;
+}
+.map-options[open] > summary, .map-options summary:hover,.map-options a {
+  color: var(--primary);
+}
+.map-options[open] > :not(summary) {
+  margin-top: 8px;
+}
+.selection-body .ore-counts {
+  font-size: 14px;
+}
+.map-selection :is(button,a,summary):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.position-readout > span {
+  white-space: nowrap;
+}
+@media(min-width:701px) {
+  .map-selection .selection-body {
+    padding: 16px 19px;
+  }
+  .map-selection .selection-header {
+    padding: 14px 14px 14px 18px;
+  }
+  .map-selection .selection-header img {
+    width: 56px;
+    height: 56px;
+  }
+  .map-selection .selection-header h2 {
+    font-size: 20px;
+  }
+  .map-selection .selection-actions {
+    padding: 12px 18px 15px;
+    font-size: 15px;
+  }
+}
+@media(max-width: 1000px) {
+  .position-readout {
+    gap: 6px;
+    padding: 8px;
+    flex-wrap: wrap;
+    max-width: calc(100% - 24px);
+    font-size: 13px;
+  }
+  .position-readout > span {
+    padding-left: 6px;
+    gap: 4px;
+  }
+}
+@media (max-width: 520px) {
+  .position-readout .zoom-label,.position-readout > span svg {
+    display:none;
+  }
+}
+
+.mission-confirm .launch-block {
+  border-left: 3px solid var(--primary);
+  padding-left: 10px;
+  font-weight: 600;
+}
+.mission-confirm button:disabled {
+  opacity: .58;
+}
+.mission-dialog .mission-confirm > div {
+  flex-wrap: wrap;
+}
+@media(min-width:1001px) {
+  .mission-dialog .fleet-options {
+    grid-template-columns: repeat(2, minmax(0,1fr));
+  }
+}
+
+@media(max-width:700px) {
+  .selection-body.mine-sheet {
+    gap: 9px;
+  }
+  .selection-body .ore-counts {
+    font-size: 13px;
+  }
+  .selection-header {
+    gap: 8px;
+  }
 }

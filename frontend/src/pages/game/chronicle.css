@@ -1,0 +1,367 @@
+.game-space > .chronicle {
+  max-width: 1080px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 17px;
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.chronicle
+  :is(
+    .cr-head,
+    .cr-tools,
+    nav,
+    button,
+    .cr-open,
+    .cr-head a,
+    .cr-medals,
+    .cr-medals a,
+    .cr-side header,
+    .cr-share
+  ),
+.cr-brief > a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.chronicle :is(.cr-head, .cr-tools, .cr-side header, .cr-share) {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.chronicle :is(.cr-head, .cr-tools, nav, .cr-medals) {
+  flex-wrap: wrap;
+}
+.chronicle :is(button, .cr-head a, select) {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  min-height: 39px;
+  padding: 7px 13px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.chronicle :is([aria-current="page"], [aria-pressed="true"], button:hover, .cr-head a:hover) {
+  color: var(--primary);
+  background: #2c231e;
+  border-color: #985531;
+}
+.chronicle button:disabled {
+  opacity: 0.5;
+}
+.chronicle .cr-hero {
+  position: relative;
+  overflow: hidden;
+  padding: clamp(20px, 3.8cqw, 42px);
+  border: 1px solid #446064;
+  border-radius: 8px;
+  background:
+    linear-gradient(95deg, #071518fa, #071518e0 40%, #06111660),
+    url("/scenes/fleet.webp") center 48% / cover;
+  text-shadow: 0 1px 5px #000;
+}
+.cr-hero > span,
+.cr-side header,
+.cr-list h3,
+.cr-legend {
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.065em;
+  color: var(--muted-foreground);
+}
+.cr-hero > span,
+.cr-medals,
+.cr-brief > a svg,
+.cr-rank,
+.cr-open b,
+.cr-head > a,
+.cr-empty a {
+  color: var(--primary);
+}
+.chronicle .cr-hero :is(h1, h2) {
+  font-size: clamp(28px, 4cqw, 40px);
+  margin: 7px 0;
+  font-weight: 700;
+  line-height: 1.12;
+}
+.cr-hero p {
+  max-width: 55ch;
+}
+.cr-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.chronicle > .cr-stats,
+.cr-list,
+.cr-side,
+.cr-empty {
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--card);
+  overflow: hidden;
+}
+.chronicle > .cr-stats,
+.cr-side,
+.cr-empty,
+.cr-share {
+  padding: 20px;
+}
+.cr-hero .cr-stats {
+  margin-top: 15px;
+}
+.cr-stats strong {
+  font-size: clamp(22px, 3cqw, 32px);
+  line-height: 1.25;
+  display: block;
+  letter-spacing: -0.03em;
+}
+.cr-stats span {
+  font-size: 15px;
+}
+.cr-stats > div:first-child strong {
+  color: var(--primary);
+}
+.cr-list h3 {
+  background: var(--panel);
+  padding: 10px 20px;
+}
+.cr-line {
+  display: grid;
+  grid-template-columns: 46px 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 15px 20px;
+  position: relative;
+}
+.cr-line,
+.cr-list details,
+.cr-share,
+.cr-brief > a {
+  border-top: 1px solid var(--border);
+}
+.cr-line:hover,
+.cr-brief > a:hover,
+.cr-list summary:hover {
+  background: #ffffff05;
+}
+.cr-line > svg,
+.cr-hulls small {
+  color: #ffa082;
+}
+.cr-line.cr-pirate > svg {
+  color: #f6cb70;
+}
+.cr-line.cr-rift > svg {
+  color: #c6a9ec;
+}
+.cr-line:is(.cr-colony, .cr-siege) > svg,
+.cr-side header b {
+  color: #7ed7b7;
+}
+.cr-line time,
+.cr-title > div,
+.cr-open small,
+.cr-brief :is(time, small),
+.cr-note,
+.cr-side p,
+.cr-list details p,
+.cr-list summary time {
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+.cr-title a,
+.cr-place {
+  position: relative;
+  z-index: 1;
+}
+.cr-place {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.cr-place:hover,
+.cr-title a:hover,
+.cr-side a:hover,
+.cr-brief > a:hover strong {
+  color: var(--primary);
+}
+.cr-open {
+  text-align: right;
+}
+.cr-open small,
+.cr-brief small {
+  display: block;
+}
+.cr-open:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.cr-open:focus-visible:after {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.cr-sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.cr-side h2 {
+  margin-top: 8px;
+  font-size: 24px;
+  font-weight: 700;
+}
+.cr-legend,
+.cr-hulls > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 85px 60px;
+  align-items: center;
+  text-align: right;
+  gap: 6px;
+}
+.cr-legend {
+  margin-top: 22px;
+  text-align: left;
+  font-size: 12px;
+}
+.cr-legend span {
+  text-align: right;
+}
+.cr-hulls > div {
+  grid-template-columns: 52px minmax(0, 1fr) 85px 60px;
+  min-height: 56px;
+  border-top: 1px solid var(--border);
+  margin-top: 5px;
+}
+.cr-hulls img {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+}
+.cr-hulls span {
+  text-align: left;
+}
+.cr-list details summary {
+  display: grid;
+  grid-template-columns: 55px minmax(0, 1.3fr) 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 40px 14px 20px;
+  position: relative;
+  cursor: pointer;
+}
+.cr-list summary:after {
+  content: "⌄";
+  position: absolute;
+  right: 18px;
+  color: var(--primary);
+}
+.cr-list details[open] summary:after {
+  transform: rotate(180deg);
+}
+.cr-list details .cr-sides,
+.cr-list details p {
+  margin: 8px 18px 16px;
+}
+.cr-list details p {
+  color: var(--foreground);
+}
+.cr-list details h3 {
+  padding: 8px;
+}
+.cr-medals a {
+  padding: 8px 14px;
+  border: 1px solid #795c26;
+  background: #31281a;
+  border-radius: 5px;
+  color: #ffce72;
+  font-weight: 600;
+}
+.cr-share progress {
+  accent-color: #7ed7b7;
+  max-width: 36%;
+}
+.cr-brief > a {
+  padding: 12px 18px;
+  gap: 12px;
+}
+.cr-brief > a div {
+  flex: 1;
+}
+.cr-dot {
+  background: var(--primary);
+  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+}
+@container (max-width:770px) {
+  .cr-sides {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cr-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cr-line {
+    grid-template-columns: 44px minmax(0, 1fr);
+    gap: 5px 10px;
+    padding: 14px;
+  }
+  .cr-line > svg {
+    display: none;
+  }
+  .cr-line time,
+  .cr-line .cr-rank {
+    align-self: start;
+    padding-top: 2px;
+  }
+  .cr-open {
+    grid-column: 2;
+    text-align: left;
+    justify-content: space-between;
+  }
+  .cr-open b {
+    font-size: 15px;
+  }
+  .cr-list summary {
+    font-size: 14px;
+  }
+  .cr-list details summary {
+    grid-template-columns: 46px minmax(0, 1fr);
+    gap: 3px 8px;
+    padding-left: 13px;
+  }
+  .cr-list summary span,
+  .cr-list summary b {
+    grid-column: 2;
+  }
+  .chronicle :is(button, .cr-head a, select) {
+    font-size: 14px;
+    padding: 6px 10px;
+  }
+}
+@container (max-width:440px) {
+  .cr-stats span {
+    font-size: 13px;
+  }
+  .cr-stats {
+    gap: 12px;
+  }
+  .cr-hulls > div {
+    grid-template-columns: 36px minmax(0, 1fr) 48px 45px;
+    font-size: 14px;
+  }
+  .cr-legend {
+    grid-template-columns: minmax(0, 1fr) 70px 45px;
+  }
+  .cr-side,
+  .chronicle > .cr-stats {
+    padding: 14px;
+  }
+  .cr-hulls img {
+    width: 36px;
+  }
+}

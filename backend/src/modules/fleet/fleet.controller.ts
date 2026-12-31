@@ -26,6 +26,8 @@ export class FleetController {
         req.body.expectedSiege,
         undefined,
         req.body.expectedOutpost,
+        req.body.expeditionMode,
+        req.body.condition,
       );
 
       res.status(201).json({

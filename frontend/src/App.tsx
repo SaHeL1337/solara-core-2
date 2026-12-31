@@ -26,6 +26,7 @@ import Trading from "@/pages/game/Trading";
 import ConquestOverview from "@/pages/game/ConquestOverview";
 import WormholeInvasions from "@/pages/game/WormholeInvasions";
 
+const Chronicle = lazy(() => import("./pages/game/Chronicle"));
 const Profile = lazy(() => import("./pages/game/Profile"));
 const BotConsole=lazy(()=>import("./pages/game/bots/BotConsole"));
 const BalanceLab = lazy(() => import("./pages/game/balance/BalanceLab"));
@@ -33,6 +34,7 @@ const Wiki = lazy(() => import("./wiki/Wiki"));
 function PrivateGame() {
   const wiki = useMatch("/wiki/*");
   const profile = useMatch("/profile/*");
+  const chronicle = useMatch("/chronicle/*");
   const { isLoaded, isSignedIn } = useAuth();
   const wasSignedIn = useRef(false);
   useEffect(() => {
@@ -42,14 +44,13 @@ function PrivateGame() {
   if (!isLoaded) return null;
   if (isSignedIn) return <GameLayout />;
   // A shared wiki link should still prompt for login on a fresh visit.
-  if ((wiki || profile) && !wasSignedIn.current) return <RedirectToSignIn />;
+  if ((wiki || profile || chronicle) && !wasSignedIn.current) return <RedirectToSignIn />;
   return <Navigate to="/" replace />;
 }
 
 export default function App() {
   return (
     <BrowserRouter>
-      <Toaster position="bottom-center" richColors theme="dark" />
       <Routes>
         {/* --- PUBLIC SECTION --- */}
         <Route element={<PublicLayout />}>
@@ -68,6 +69,7 @@ export default function App() {
             }
           />
           <Route path="/profile/:key?" element={<Suspense fallback={<p>Loading profile…</p>}><Profile /></Suspense>} />
+          <Route path="/chronicle/:id?" element={<Suspense fallback={<p>Loading Chronicle…</p>}><Chronicle /></Suspense>} />
           <Route path="/highscores" element={<Highscores />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/buildings" element={<Buildings />} />
@@ -102,6 +104,16 @@ export default function App() {
           }
         />
       </Routes>
+      <Toaster
+        className="game-notices"
+        theme="dark"
+        position="top-center"
+        offset={12}
+        mobileOffset={10}
+        visibleToasts={1}
+        duration={2400}
+        toastOptions={{ unstyled: true, className: "game-notice" }}
+      />
     </BrowserRouter>
   );
 }
