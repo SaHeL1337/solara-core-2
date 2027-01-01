@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from types import SimpleNamespace
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -27,17 +28,33 @@ class Verification(unittest.TestCase):
         self.api = patch.object(v, "api", side_effect=lambda path:
                                 run if path.startswith("actions") else
                                 dict(protected=True, commit=dict(sha=SHA), status="ahead")).start()
-        self.command = patch.object(v, "command", return_value=json.dumps(dict(
-            Descriptor=dict(platform=dict(os="linux", architecture="arm64"))))).start()
+        self.manifest = dict(Descriptor=dict(platform=dict(os="linux", architecture="arm64")),
+                             OCIManifest=dict(layers=[dict(digest="sha256:" + "0" * 64, size=100)]))
+        self.command = patch.object(v, "command", return_value=json.dumps(self.manifest)).start()
         self.attest = patch.object(v, "attest").start()
         self.addCleanup(patch.stopall)
 
     def test_allowed_images(self):
+        other = dict(Descriptor=dict(platform=dict(os="linux", architecture="amd64")))
+        layers = self.manifest["OCIManifest"]["layers"]
+        second = dict(Descriptor=self.manifest["Descriptor"], SchemaV2Manifest=dict(
+            layers=layers + [dict(digest="sha256:" + "1" * 64, size=200)]))
+        self.command.side_effect = [json.dumps([other, self.manifest]), json.dumps(second)]
         target = v.verify(RAW, OLD)
         self.assertEqual(self.attest.call_count, 3)
+        self.assertEqual(target["layer_bytes"], 300)
         for service, ref in target["refs"].items():
             name = "frontend" if service == "frontend" else "backend"
             self.assertEqual(ref, v.ROOT + "/" + name + "@" + FIXTURE[name]["digest"])
+
+    def test_missing_or_invalid_sizes_block_pulls(self):
+        for size in (0, -1, True, None, "100"):
+            self.manifest["OCIManifest"]["layers"][0]["size"] = size
+            with self.subTest(size=size), self.assertRaises(v.Hold):
+                list(v.arm_layers(self.manifest))
+        del self.manifest["OCIManifest"]
+        with self.assertRaises(v.Hold):
+            list(v.arm_layers(self.manifest))
 
     def test_untrusted(self):
         self.attest.side_effect = v.Hold("bad provenance")
@@ -59,6 +76,24 @@ class Verification(unittest.TestCase):
             v.ancestor(SHA, OLD)
 
 
+class Headroom(unittest.TestCase):
+    def test_reserve_scales_with_database_and_layers(self):
+        gib = d.GIB
+        for db, layers, minimum in (
+            (gib // 5, 200_000_000, 4 * gib + 2 * (gib // 5)),
+            (gib // 2, gib, 7 * gib),
+            (gib // 2, None, 3 * gib),
+        ):
+            disk = SimpleNamespace(free=minimum)
+            with self.subTest(db=db, layers=layers), patch.object(d, "compose", return_value=str(db)), \
+                    patch.object(d.shutil, "disk_usage", return_value=disk) as usage:
+                d.headroom(layers)
+                self.assertEqual(usage.call_count, 3)
+                disk.free -= 1
+                with self.assertRaisesRegex(d.Hold, "GiB required"):
+                    d.headroom(layers)
+
+
 class Deployment(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -69,7 +104,7 @@ class Deployment(unittest.TestCase):
         self.state = dict(live=dict(ids=ids, refs=ids, manual=BASE, commit=OLD), history=[],
                           baseline=BASE, managed=[], floor=OLD, paused=False)
         new = dict(ids, frontend=SHA)
-        self.target = dict(ids=new, refs=new, manual=BASE, commit=SHA)
+        self.target = dict(ids=new, refs=new, manual=BASE, commit=SHA, layer_bytes=123)
         for name in ("latest", "verify", "headroom", "healthy", "backup", "switch",
                      "notifier", "command", "image_id", "running"):
             setattr(self, name, patch.object(d, name).start())
@@ -106,6 +141,18 @@ class Deployment(unittest.TestCase):
                 d.poll(self.state, False)
             method.side_effect = None
         self.switch.assert_not_called()
+
+    def test_low_disk_after_pull_or_backup_keeps_old_services(self):
+        self.ready()
+        for checks in ([None, d.Hold("low disk")], [None, None, d.Hold("low disk")]):
+            self.headroom.reset_mock()
+            self.headroom.side_effect = checks
+            with self.assertRaisesRegex(d.Hold, "low disk"):
+                d.poll(self.state, False)
+            self.assertEqual(self.headroom.call_args_list[0].args, (123,))
+            self.assertEqual(self.headroom.call_args_list[-1].args, ())
+            self.switch.assert_not_called()
+        self.backup.assert_called_once()
 
     def test_failure_and_recovery(self):
         self.ready()

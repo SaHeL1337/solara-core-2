@@ -21,7 +21,8 @@ class MonitorTests(unittest.TestCase):
             previous = current
 
     def test_disk_reserve_and_inodes(self):
-        for free, severity in [(11, ""), (8, "Disk space warning"), (4, "Critical disk")]:
+        for free, severity in [(11, ""), (8, "Disk space warning"), (4, "Disk space warning"),
+                               (2, "Critical disk")]:
             stats = SimpleNamespace(f_blocks=42, f_bfree=free+2, f_bavail=free,
                                     f_frsize=2**30, f_files=100, f_favail=20)
             alerts = set()

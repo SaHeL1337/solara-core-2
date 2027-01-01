@@ -49,8 +49,8 @@ def disk_pressure(stats, alerts):
     used = stats.f_blocks - stats.f_bfree
     free = stats.f_bavail * stats.f_frsize
     available_total = used + stats.f_bavail
-    if used >= .90 * available_total or free <= 3 * 2**30:
-        alerts.add("Critical disk pressure (90% used or at most 3 GiB free)")
+    if used >= .95 * available_total or free <= 2 * 2**30:
+        alerts.add("Critical disk pressure (95% used or at most 2 GiB free)")
     elif used >= .80 * available_total or free <= 6 * 2**30:
         alerts.add("Disk space warning (80% used or at most 6 GiB free)")
     if stats.f_files and stats.f_favail <= .15 * stats.f_files:
