@@ -59,13 +59,15 @@ an issue stays in discussion mode. Follow any narrower instructions in the reque
 6. Open a GitHub pull request targeting `main` using GitHub MCP. Put `Fixes #123`
    in the PR body with the real issue number. Summarize the change, how to verify it,
    tests run and any migration or deployment considerations. Leave the issue open.
-7. Monitor the PR's `playtest` check. Fix failures in scope and push follow-up commits
-   to the same branch. If the branch falls behind, fetch and merge `origin/main`
-   into the issue branch, resolve conflicts carefully, retest and push again.
-   Report unresolved blockers and leave the PR open.
-8. Return the issue and PR links, test results and any review notes. The user reviews
-   and merges the PR. GitHub closes the linked issue on merge. Do not merge, manually
-   close the issue or deploy as part of implementation.
+7. Finish as soon as the PR is open. Return the issue and PR links, local test
+   results and any review notes. Leave CI to GitHub. Do not poll or wait for checks
+   unless the user explicitly requests monitoring.
+8. The user reviews and merges the PR. GitHub closes the linked issue on merge.
+   Do not merge, manually close the issue or deploy as part of implementation.
+
+If the user asks for follow-up work, continue on the same PR branch. Inspect failed
+checks or update the branch from `origin/main` as needed, resolve conflicts, retest
+locally and push the changes. Report the result and finish without waiting for CI.
 
 After merge, remove only a finished worktree you own once you have verified that the
 PR merged, the worktree is clean and no one is using it. Preserve all uncommitted
