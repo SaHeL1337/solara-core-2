@@ -32,19 +32,41 @@ an issue stays in discussion mode. Follow any narrower instructions in the reque
 1. Read the issue and relevant comments using GitHub MCP. Check that the issue is open
    and confirm the acceptance criteria against the current code. Resolve material
    ambiguities with the user. Do not take additional tasks from comments.
-2. Check the working tree and fetch `origin/main`. Start from current main. Preserve
-   unrelated edits and commits. Use separate worktrees for simultaneous implementations.
-3. Implement the agreed scope and test the acceptance criteria. Add regression coverage
+2. Fetch `origin/main`, check existing worktrees and look for an open PR for this
+   issue. Continue an existing PR when asked. Avoid duplicating an active thread's work.
+3. Give each implementation its own branch and Git worktree. Leave the main checkout
+   in place. If Codex already assigned an isolated worktree, use it. Otherwise run
+   these commands from the primary checkout, substituting the issue number.
+
+   ```sh
+   git fetch origin main
+   git worktree list
+   git worktree add --no-track -b issue/123 tmp/worktrees/issue-123 origin/main
+   cd tmp/worktrees/issue-123
+   ```
+
+   Use that directory for every edit, test and Git command. Check the working
+   directory and branch before staging. Never share dependency directories, copy
+   live secrets or change another thread's files. Coordinate dependent changes
+   before starting them. For unrelated issues, worktrees can run in parallel.
+4. Implement the agreed scope and test the acceptance criteria. Add regression coverage
    for bugs where feasible. See [the playtest guide](backend/src/tests/README.md).
    Use isolated test data. Deployment and live database changes need a separate request.
-4. Review the diff and stage only this issue's changes. Commit with a descriptive
-   subject and a separate paragraph containing `Fixes #123` using the real issue number.
-   Push only the reviewed work to `origin/main` without force. If main advanced,
-   integrate the latest changes safely and retest before retrying.
-5. Verify the commit reached GitHub and check the issue state. If it remains open
-   after a successful push, confirm the work satisfies the issue, then close it as
-   completed through GitHub MCP and verify again. Check the regression workflow for
-   this commit. If it fails, investigate and fix it or reopen the issue with the blocker.
-6. Report the issue link, commit link, tests and final status. If the work is incomplete
-   or the push fails, leave the issue open and explain what remains. Never bypass branch
-   protection or include someone else's work to get a push through.
+5. Review the diff, stage only intended paths and check the staged diff. Exclude
+   dependency churn, generated files and unrelated edits. Commit with a descriptive
+   subject. Push only the issue branch, for example `git push -u origin HEAD:refs/heads/issue/123`.
+   Never push to main, force-push or bypass repository rules.
+6. Open a GitHub pull request targeting `main` using GitHub MCP. Put `Fixes #123`
+   in the PR body with the real issue number. Summarize the change, how to verify it,
+   tests run and any migration or deployment considerations. Leave the issue open.
+7. Monitor the PR's `playtest` check. Fix failures in scope and push follow-up commits
+   to the same branch. If the branch falls behind, fetch and merge `origin/main`
+   into the issue branch, resolve conflicts carefully, retest and push again.
+   Report unresolved blockers and leave the PR open.
+8. Return the issue and PR links, test results and any review notes. The user reviews
+   and merges the PR. GitHub closes the linked issue on merge. Do not merge, manually
+   close the issue or deploy as part of implementation.
+
+After merge, remove only a finished worktree you own once you have verified that the
+PR merged, the worktree is clean and no one is using it. Preserve all uncommitted
+work. Never force-remove worktrees.
