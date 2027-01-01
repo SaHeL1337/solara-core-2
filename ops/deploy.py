@@ -104,12 +104,17 @@ def healthy(target):
             time.sleep(5)
 
 
-def headroom(pull):
+def headroom(layer_bytes=None):
     size = int(compose("exec", "-T", "db", "sh", "-ec",
                        '''psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc 'SELECT pg_database_size(current_database())' '''))
-    reserve = 6 * GIB + 2 * size + (6 * GIB if pull else 0)
+    # Registry sizes are compressed. Budget for downloads and expansion even
+    # when layers may be cached, then check actual free space before switching.
+    unpack = 0 if layer_bytes is None else max(2 * GIB, 4 * layer_bytes)
+    reserve = 2 * GIB + 2 * size + unpack
     for path in (BACKUP, Path("/var/lib/docker"), STATE):
-        require(shutil.disk_usage(path).free >= reserve, "insufficient disk headroom")
+        free = shutil.disk_usage(path).free
+        require(free >= reserve, f"insufficient disk headroom at {path} "
+                f"({free / GIB:.2f} GiB free, {reserve / GIB:.2f} GiB required)")
 
 
 def backup():
@@ -178,9 +183,9 @@ def rollout(state, target, rollback=False):
     if changed:
         if not rollback:
             notifier(old["ids"])
-        headroom(False)
+        headroom()
         backup()
-        headroom(False)
+        headroom()
         if not rollback:
             require(latest(state["candidate"])[1] is None, "release superseded during preparation")
         job = dict(id=os.urandom(16).hex(), commit=target["commit"], services=changed, rollback=rollback)
@@ -219,7 +224,7 @@ def poll(state, dry):
     target = verify(raw, state.get("floor"))
     sha = target["commit"]
     print(sha, "verified, manual fingerprint", target["manual"], flush=True)
-    headroom(True)
+    headroom(target["layer_bytes"])
     if dry:
         if state.get("live"):
             healthy(state["live"])

@@ -61,7 +61,7 @@ The monitor runs every minute. It checks the public website and health endpoint,
 
 - CPU at least 35% for ten minutes, based on host CPU samples.
 - Available memory below 10% for five minutes.
-- Disk warning at 80% used or 6 GiB free, critical at 90% used or 3 GiB free, and a separate alert when at most 15% of inodes remain.
+- Disk warning at 80% used or 6 GiB free, critical at 95% used or 2 GiB free, and a separate alert when at most 15% of inodes remain.
 - Disabled Docker startup, inactive maintenance timers or a failed cleanup job.
 - A verified backup older than 26 hours, recent 502 responses or a missing or unhealthy service.
 - A worker that cannot finish its regular tick stops refreshing its temporary heartbeat. Docker marks it unhealthy after two stale checks. Investigate before restarting it.

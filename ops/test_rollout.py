@@ -23,7 +23,8 @@ class Rollout(unittest.TestCase):
         patch.object(d.monitor, "web").start()
         patch.object(d, "notifier").start()
         latest = patch.object(d, "latest", return_value=("tag", None)).start()
-        patch.object(d, "headroom").start()
+        disk = patch.object(d.shutil, "disk_usage").start()
+        disk.return_value.free = 5 * d.GIB
         source = Path(__file__).with_name("backup").read_text()
         script = root / "backup"
         script.write_text(source.replace("/etc/solara-deploy", str(root))
@@ -51,7 +52,7 @@ class Rollout(unittest.TestCase):
         db = d.compose("ps", "-q", "db")
         local = dict(commit=OLD, ids=d.running(), refs=dict.fromkeys(d.SERVICES, old), manual=BASE)
         state = dict(live=local, candidate="tag", history=[], baseline=BASE)
-        target = dict(commit=SHA, ids=dict.fromkeys(d.SERVICES, d.image_id(new)),
+        target = dict(commit=SHA, layer_bytes=100, ids=dict.fromkeys(d.SERVICES, d.image_id(new)),
                       refs=dict.fromkeys(d.SERVICES, new), manual=BASE)
         state.update(managed=[], floor=OLD, paused=False)
         real_command = d.command
@@ -76,9 +77,13 @@ class Rollout(unittest.TestCase):
             with self.assertRaisesRegex(d.Hold, "manual review"):
                 d.poll(state, False)
             state.update(baseline=BASE)
-            for name in ("headroom", "backup"):
-                with patch.object(d, name, side_effect=d.Hold(name)), self.assertRaises(d.Hold):
-                    d.poll(state, False)
+            disk.return_value.free = 4 * d.GIB
+            with self.assertRaisesRegex(d.Hold, "insufficient disk headroom"):
+                d.poll(state, False)
+            self.assertEqual(d.running(), local["ids"])
+            disk.return_value.free = 5 * d.GIB
+            with patch.object(d, "backup", side_effect=d.Hold("backup")), self.assertRaises(d.Hold):
+                d.poll(state, False)
             self.assertEqual(d.running(), local["ids"])
             latest.side_effect = [("two", b"two"), ("two", None), ("two", None)]
             d.poll(state, False)

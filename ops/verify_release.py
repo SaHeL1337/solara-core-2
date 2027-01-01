@@ -114,6 +114,22 @@ def attest(target, commit, name, digest):
             "wrong attestation subject")
 
 
+def arm_layers(info):
+    rows = info if isinstance(info, list) else [info]
+    matches = [row for row in rows
+               if row["Descriptor"].get("platform", {}).get("os") == "linux"
+               and row["Descriptor"]["platform"].get("architecture") == "arm64"]
+    require(len(matches) == 1, "expected linux/arm64 image")
+    image = matches[0]
+    manifest = image.get("OCIManifest") or image.get("SchemaV2Manifest") or {}
+    layers = manifest.get("layers")
+    require(isinstance(layers, list) and layers, "missing ARM64 image layers")
+    for layer in layers:
+        require(re.fullmatch(DIGEST, layer.get("digest", "")) and
+                type(layer.get("size")) is int and layer["size"] > 0, "invalid image layer")
+        yield layer["digest"], layer["size"]
+
+
 def verify(raw, floor):
     release = json.loads(raw)
     validate(release)
@@ -136,6 +152,7 @@ def verify(raw, floor):
     if floor:
         ancestor(floor, sha)
     refs = {}
+    layers = {}
     for component in COMPONENTS:
         item = release[component]
         ancestor(item["commit"], sha)
@@ -143,9 +160,7 @@ def verify(raw, floor):
         ref = refs[component] = name + "@" + item["digest"]
         attest("oci://" + ref, item["commit"], name, item["digest"][7:])
         info = json.loads(command("docker", "manifest", "inspect", "--verbose", ref))
-        platforms = [row["Descriptor"]["platform"] for row in
-                     (info if isinstance(info, list) else [info])]
-        require(sum(p["os"] == "linux" and p["architecture"] == "arm64"
-                    for p in platforms) == 1, "expected linux/arm64 image")
-    return dict(commit=sha, manual=release["manual"], refs=dict(
+        for digest, size in arm_layers(info):
+            require(layers.setdefault(digest, size) == size, "conflicting image layer sizes")
+    return dict(commit=sha, manual=release["manual"], layer_bytes=sum(layers.values()), refs=dict(
         refs, worker=refs["backend"], bots=refs["backend"]))
