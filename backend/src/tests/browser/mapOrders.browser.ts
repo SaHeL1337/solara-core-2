@@ -2,7 +2,50 @@ import { expect, it } from "vitest";
 import { prisma } from "../../lib/prisma";
 import { player, button, fits } from "./game";
 import { colony, launch, movement } from "./universe";
+import { refreshHighscores } from "../../modules/statistics/highscores";
 import { outpost } from "../../modules/frontier/pirates";
+
+it("keeps the selected commander’s public standing beside scan controls on desktop and phone", async () => {
+  const name = "WWWWWWWWWWWWWWWW";
+  await colony("Helios", "Aster", 10, { SCANNER: 10 });
+  await colony("Orion", name, 19);
+  await colony("Far", name, 90);
+  await colony("Empty", "SYSTEM", 22);
+  await refreshHighscores();
+  await prisma.highscore.updateMany({
+    where: { userId: name },
+    data: { units: 8_000_000_000_000_000n },
+  });
+  await colony("New", "Beryl", 16);
+  const page = await player("Aster");
+  const panel = page.getByRole("region", { name: "Map details" });
+  const standing = panel.locator(".commander-standing");
+  await page.goto("/map?x=19&y=10&intel=Orion");
+  await panel.getByText("No scan report").waitFor();
+  await panel.getByText(/Scan first ·/).waitFor({ timeout: 15_000 });
+  expect(await standing.innerText()).toContain("2 planets · Rank #1");
+  expect(await standing.innerText()).toContain("8.000.000.000.000.000 points");
+  const pointsFit = () => standing.evaluate((el) => el.scrollHeight <= el.clientHeight + 1);
+  expect(await pointsFit()).toBe(true);
+  await page.setViewportSize({ width: 320, height: 760 });
+  await button(panel, "Scan").click();
+  await launch(page, "Dispatch probes");
+  await panel.getByText(/(Inbound|Scanning) · /).waitFor();
+  await panel.getByRole("link", { name: /View WWWW/ }).waitFor();
+  expect(await pointsFit()).toBe(false);
+  expect(
+    await panel.locator(".selection-body").evaluate((el) => el.scrollWidth <= el.clientWidth),
+  ).toBe(true);
+  await fits(page);
+  await page.setViewportSize({ width: 1366, height: 900 });
+  const select = (name: RegExp) =>
+    page.locator(".sector-marker").filter({ has: page.getByAltText(name) }).click();
+  await select(/^New ·/);
+  expect(await standing.innerText()).toBe("1 planet · Unranked");
+  await select(/^Empty ·/);
+  await panel.getByText("Uninhabited").waitFor();
+  expect(await standing.count()).toBe(0);
+});
 
 it("explains timing and inventory limits, and launches the displayed raid from the map", async () => {
   await colony("Helios", "Aster", 10, { FIGHTER: 6, SCANNER: 5, MINER: 5 });
