@@ -9,18 +9,19 @@ permissions:
   contents: read
 
 concurrency:
-  group: playtest-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: playtest-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   playtest:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - run: python3 -m unittest discover -s .github/release
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
@@ -33,10 +34,63 @@ jobs:
       - run: ./node_modules/.bin/playwright install --with-deps --only-shell chromium
         working-directory: backend
       - run: npm --prefix backend run test:all
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
           name: browser-diagnostics
           path: backend/test-results/
           if-no-files-found: ignore
           retention-days: 7
+
+  publish:
+    needs: playtest
+    if: >-
+      success() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.ref_protected && github.repository == 'SaHeL1337/solara-core-2' &&
+      !github.event.repository.fork && github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      DOCKER_BUILD_RECORD_UPLOAD: 'false'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Authenticate to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Build, smoke-test and check both digests
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VITE_CLERK_PUBLISHABLE_KEY: ${{ vars.VITE_CLERK_PUBLISHABLE_KEY }}
+          BOOTSTRAP_SHA: ${{ vars.RELEASE_BOOTSTRAP_SHA }}
+        run: python3 .github/release/release.py prepare
+      - name: Attest frontend
+        if: steps.prepare.outputs.frontend
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-name: ghcr.io/sahel1337/solara-core-2/frontend
+          subject-digest: ${{ steps.prepare.outputs.frontend }}
+      - name: Attest backend
+        if: steps.prepare.outputs.backend
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-name: ghcr.io/sahel1337/solara-core-2/backend
+          subject-digest: ${{ steps.prepare.outputs.backend }}
+      - name: Attest complete release
+        if: steps.prepare.outputs.ready
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: release.json
+      - name: Promote only the current main revision
+        if: steps.prepare.outputs.ready
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/release/release.py promote

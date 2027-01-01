@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "repository": "SaHeL1337/solara-core-2",
+  "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "run": 100,
+  "attempt": 1,
+  "manual": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "frontend": {
+    "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "inputs": "sha256:dcb68abaad19cdfbe4b19de7a68b29884daf03c57260c94573c44e451f9340ed",
+    "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+  },
+  "backend": {
+    "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "inputs": "sha256:862f960595064c6d9923bb163db1296ad41e81129416136d0993929bb7840baf",
+    "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+  }
+}
