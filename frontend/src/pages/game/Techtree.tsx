@@ -339,15 +339,9 @@ export default function Techtree() {
         <h1 className="flex items-center gap-2">
           Research <WikiLink topic="research" />
         </h1>
-        <nav>
-          <span>
-            {complete} / {tree.visible.length} complete
-          </span>
-          <Link to="/trading">
-            <FluxIcon />
-            {formatNumber(flux)} Flux
-          </Link>
-        </nav>
+        <span>
+          {complete} / {tree.visible.length} complete
+        </span>
       </header>
       {loading ? (
         <p>Loading research…</p>
