@@ -1,0 +1,33 @@
+[Unit]
+Description=Solara private Discord reports and GitHub issue sync
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=solara-tickets
+StateDirectoryMode=0700
+LoadCredential=connection.json:/root/.config/solara-discord/connection.json
+LoadCredential=layout.json:/root/.config/solara-discord/layout.json
+LoadCredential=github-token:/root/.config/solara-discord/github-token
+WorkingDirectory=/opt/solara-tickets
+ExecStart=/usr/bin/python3 -I -B -u /opt/solara-tickets/tickets.py
+Restart=always
+RestartSec=15
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+MemoryMax=192M
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

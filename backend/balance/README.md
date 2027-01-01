@@ -1,4 +1,21 @@
-# First Light v13
+# First Light v14
+
+[First Light v14](../src/config/balance/active.json) shifts demand toward isotope as colonies grow. From levels 11 through 20, the Titanium Mine gradually replaces 12.5% of its titanium cost with isotope. Storage, Government Building, Shipyard and Trading Hub replace 20% each. Those shares stay fixed after level 20. The level 24 Titanium Mine costs 80,355 titanium, 45,917 silicate and 22,958 isotope.
+
+These are the new ship costs. Total materials, population, construction times and points stay the same. Existing orders have already been paid for.
+
+| Ship | Titanium | Silicate | Isotope |
+|---|---:|---:|---:|
+| Fighter | 200 | 150 | 120 |
+| Deep Space Excavator | 1,200 | 800 | 850 |
+| Battleship | 2,450 | 1,500 | 1,200 |
+| Bulwark | 900 | 2,400 | 820 |
+| Dreadnought | 3,200 | 4,000 | 2,350 |
+| Colony Ship | 12,500 | 11,500 | 16,000 |
+
+Use the [v13 snapshot](first-light-v13.json) for comparison in the Balance Lab. To evaluate market demand during playtesting, compare fulfilled trades in both directions alongside open offers. The simulator does not include player trading.
+
+## First Light v13
 
 Miners cost 160 titanium, 110 silicate and 95 isotope. Mixed fields carry less isotope and ordinary deposits have a 12% chance of being Radioactive. Basic Production gives 3%. The simulator includes mine discoveries, guaranteed analysis, and researched cargo and time savings. It does not simulate other players or shared encounters. Use the bot console to compare local availability within 15 ly, competition, load, distance and ore per ship-hour in the live test.
 

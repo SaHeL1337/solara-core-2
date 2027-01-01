@@ -6,6 +6,7 @@ import { send, settleFreight, recall, losePort, freightState, capacity } from ".
 import { balance, balanceDue, pause } from "./balance";
 import { playerState } from "../users/users.service";
 import { getTradingState } from "../trading/trading.service";
+import { getBuildingConfig } from "../buildings/buildings.config.service";
 
 const userId = "test-user-buildings";
 const post = (path: string, data: object) =>
@@ -180,6 +181,7 @@ it("shares stock below 90% without compounding transfers on each worker check", 
 
 it("protects the local upgrade when sharing and prioritizes a distant build over a refill", async () => {
   await unlock();
+  const reserve = getBuildingConfig("TITANIUM_MINE", 16, 17).cost.titanium;
   const plan = await prisma.planetTemplate.create({
     data: { userId, name: "Build", buildings: Array(17).fill("TITANIUM_MINE"), ships: {} },
   });
@@ -187,7 +189,7 @@ it("protects the local upgrade when sharing and prioritizes a distant build over
     await prisma.planetBuilding.create({ data: { planetId: id, type: "TITANIUM_MINE", level: 16 } });
     await prisma.planet.update({ where: { id }, data: { planId: plan.id } });
     await prisma.spaceObject.update({
-      where: { id }, data: { titanium: id === "a" ? 9000 : 6000, updatedAt: new Date() },
+      where: { id }, data: { titanium: id === "a" ? reserve + 289 : 6000, updatedAt: new Date() },
     });
   }
   await balance(userId, { ...both, ids: ["b", "c"], role: "receive" });
@@ -234,13 +236,16 @@ it("funds the next planned upgrade first and reserves its cost before exporting"
     data: ["a", "b"].map((planetId) => ({ planetId, type: "TITANIUM_MINE", level: 16 })),
   });
   await prisma.planet.updateMany({ where: { id: { in: ["a", "b"] } }, data: { planId: plan.id } });
-  await prisma.spaceObject.update({ where: { id: "b" }, data: { titanium: 6000, isotope: 7000, silicate: 7000 } });
+  await prisma.spaceObject.update({ where: { id: "b" }, data: { titanium: 5000, isotope: 7000, silicate: 7000 } });
   const quote = await freightState(userId, "a", "b");
-  expect(quote.destination?.next?.cost.titanium).toBe(8711);
+  const reserve = getBuildingConfig("TITANIUM_MINE", 16, 17).cost;
+  expect(quote.destination?.next?.cost).toMatchObject({
+    titanium: reserve.titanium, silicate: reserve.silicate, isotope: reserve.isotope,
+  });
   await balance(userId, both);
   await balanceDue();
   const f = await prisma.freight.findFirstOrThrow();
-  expect(f.cargo).toEqual({ titanium: 1289, silicate: 0, isotope: 0 });
+  expect(f.cargo).toEqual({ titanium: 10000 - reserve.titanium, silicate: 0, isotope: 0 });
 });
 it("keeps freight pools separate and previews 1000 planets in a bounded response", async () => {
   await unlock();

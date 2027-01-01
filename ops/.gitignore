@@ -25,3 +25,11 @@
 !/systemd/solara-monitor.service
 !/systemd/solara-monitor.timer
 !/systemd/cloud-init-python.conf
+!/tickets/
+/tickets/*
+!/tickets/github.py
+!/tickets/tickets.py
+!/tickets/test_tickets.py
+!/tickets/README.md
+!/tickets/requirements.txt
+!/systemd/solara-tickets.service

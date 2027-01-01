@@ -4,6 +4,8 @@ This folder contains deployment-specific examples for Solara. Commands that refe
 
 The installed services run on Ubuntu under systemd. The project lives in `/root/solara-core`. Keep that directory and the Docker socket writable only by trusted administrators. SSH requires a public key. SSH forwarding still works for pgAdmin.
 
+The [Discord ticket service](tickets/README.md) runs independently of the game. Players file private reports. Only moderators can publish a separate summary to the existing GitHub tracker.
+
 ## Adding the optional Hetzner firewall
 
 Use the [Hetzner Cloud firewall guide](https://docs.hetzner.com/cloud/firewalls/getting-started/creating-a-firewall/). In the project that owns the server, open **Firewalls**, create a firewall named `solara-web`, and add these inbound rules before attaching it.
@@ -90,6 +92,10 @@ Test restores in a new, empty, isolated PostgreSQL 15 database. Use `pg_restore 
 Ubuntu applies security patches daily. Check `/var/run/reboot-required` and schedule a maintenance restart if needed. The weekly Sunday image check compares platform-specific image metadata against local builds and live containers. It downloads no new layers and never deploys changes. A different digest is a review prompt. Check the release notes before changing a database or administration image, especially across major versions.
 
 For a reviewed app or Nginx update, build from the intended working tree and take a fresh backup before replacing containers. Use only the services you intend to change. Check the application after deployment.
+
+On the playtest host, stage a short player-facing summary before deploying with the `stage_patch_notes` Discord MCP tool or `solara-discord note "Player-facing summary"`. The next healthy game image rollout within two hours publishes that draft to **#patch-notes**. Leave out player data, credentials and internal logs. The notifier runs separately from the game and sends a generic update if no draft is available. It combines closely spaced image changes, waits for two healthy observations and checks the public site and API. Restarts on unchanged images do not trigger announcements.
+
+Use `solara-discord status` for the connection and draft state, `solara-discord check` for a read-only health check and `journalctl -u solara-discord.service` for delivery errors. The connector, its systemd timer and its private settings are local to the host.
 
 ```bash
 docker compose build --pull backend worker frontend nginx

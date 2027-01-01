@@ -22,6 +22,47 @@ import { curves } from "./curves";
 import { simulate, allStyles } from "./simulate";
 import { prisma } from "../../lib/prisma";
 
+it("phases in isotope after level 10 without changing upgrade or ship values", () => {
+  const previous = materialize(require("../../../balance/first-light-v13.json"));
+  const before = curves(previous);
+  const after = curves(live);
+  expect(after.warnings).toEqual([]);
+  const changed = ["TITANIUM_MINE", "SHIPYARD", "STORAGE", "GOVERNMENT_BUILDING", "TRADING_HUB"];
+  for (const [type, rows] of Object.entries(after.buildings)) {
+    for (const row of rows) {
+      const old = before.buildings[type][row.level];
+      const progress = Math.min(1, Math.max(0, (row.level - 10) / 10));
+      const share = type === "TITANIUM_MINE" ? 0.125 : changed.includes(type) ? 0.2 : 0;
+      const moved = Math.floor(old.cost.titanium * share * progress);
+      expect(row.cost).toEqual({
+        ...old.cost,
+        titanium: old.cost.titanium - moved,
+        isotope: old.cost.isotope + moved,
+      });
+      expect(row.cumulative).toBe(old.cumulative);
+    }
+  }
+  expect(after.buildings.TITANIUM_MINE[24].cost).toMatchObject({
+    titanium: 80355, silicate: 45917, isotope: 22958,
+  });
+  const deltas: Record<string, number> = {
+    FIGHTER: 30, COLONY_SHIP: 5500, EXCAVATOR: 400, BATTLESHIP: 550, BULWARK: 300, DREADNOUGHT: 800,
+  };
+  for (const [type, ship] of Object.entries(previous.ships)) {
+    const moved = deltas[type] ?? 0;
+    const silicate = type === "COLONY_SHIP" ? 2000 : 0;
+    expect(live.ships[type as keyof typeof live.ships]).toEqual({
+      ...ship,
+      cost: {
+        ...ship.cost,
+        titanium: ship.cost.titanium - moved + silicate,
+        silicate: ship.cost.silicate - silicate,
+        isotope: ship.cost.isotope + moved,
+      },
+    });
+  }
+});
+
 it("upgrades the original First Light revision without changing existing settings", () => {
   const old = require("../../../balance/first-light.json");
   const preset = validate(old);

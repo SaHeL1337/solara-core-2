@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { prisma } from "../../lib/prisma";
 import { total } from "../mining/rules";
-import { mines } from "../../config/balance";
+import { mines, ships } from "../../config/balance";
 import { outpost } from "../frontier/pirates";
 import { marketState, postOffer } from "../market/market";
 import { frontier, mining, supply, train, type Propose } from "./economy";
@@ -23,6 +23,7 @@ function actions(fn: Propose, view: View) {
   return choices;
 }
 
+const colonyCost = ships.COLONY_SHIP.cost;
 async function setup() {
   const bot = await prisma.botPilot.create({
     data: { id: "pilot", style: "Builder", routine: "Regular" },
@@ -45,8 +46,8 @@ async function setup() {
         name: id,
         x: id === "pilot" ? 0 : -5,
         y: 0,
-        titanium: id === "pilot" ? 16700 : 10000,
-        silicate: 13500,
+        titanium: id === "pilot" ? colonyCost.titanium + 700 : 10000,
+        silicate: colonyCost.silicate,
         isotope: id === "pilot" ? 5000 : 12000,
         planet: {
           create: {
@@ -404,39 +405,43 @@ it("targets the missing material, spends only surplus, and keeps normal market c
   if (post.action.kind === "list") expect(post.action.terms.giveAmount).toBeLessThanOrEqual(700);
   const buy = trades.find((c) => c.subject === offer.id)!;
   expect(buy.action.kind).toBe("accept");
-  const noSurplus = { ...v, p: { ...v.p, titanium: 16000 } };
+  const noSurplus = { ...v, p: { ...v.p, titanium: colonyCost.titanium } };
   expect(actions(supply, noSurplus)).toHaveLength(0);
   const shortTitanium = {
     ...v,
-    p: { ...v.p, titanium: 10000, isotope: 15000 },
-    market: { ...v.market!, space: { ...v.market!.space, titanium: 6700 } },
+    p: { ...v.p, titanium: colonyCost.titanium - 1000, isotope: colonyCost.isotope + 700 },
+    market: { ...v.market!, space: { ...v.market!.space, titanium: v.p.storageCapacity - colonyCost.titanium + 1000 } },
   };
   expect(actions(supply, shortTitanium)[0].action).toMatchObject({
     kind: "list",
-    terms: { give: "isotope", want: "titanium", wantAmount: 6000 },
+    terms: { give: "isotope", want: "titanium", wantAmount: 1000 },
   });
-  expect(actions(train, { ...v, p: { ...v.p, isotope: 10500 } })[0].action).toMatchObject({
+  expect(actions(train, { ...v, p: { ...v.p, isotope: colonyCost.isotope } })[0].action).toMatchObject({
     type: "COLONY_SHIP",
   });
   await prisma.$transaction((tx) => execute(tx, "pilot", "pilot", buy.action));
-  expect((await read()).p.titanium).toBeGreaterThanOrEqual(16000);
+  expect((await read()).p.titanium).toBeGreaterThanOrEqual(colonyCost.titanium);
   expect(actions(supply, await read())).toHaveLength(0);
 });
 it("withdraws a listing that locks space needed for a Colony Ship", async () => {
   const read = await setup();
+  await prisma.spaceObject.update({
+    where: { id: "pilot" },
+    data: { titanium: 5000, isotope: 16700 },
+  });
   const offer = await postOffer("pilot", {
     planetId: "pilot",
-    give: "titanium",
+    give: "isotope",
     giveAmount: 1000,
-    want: "isotope",
-    wantAmount: 400,
+    want: "titanium",
+    wantAmount: 2500,
     maxSeconds: 3600,
     requestId: "old",
   });
   const [cancel] = actions(supply, await read());
   expect(cancel.action).toEqual({ kind: "cancel", offer: offer.id });
   await prisma.$transaction((tx) => execute(tx, "pilot", "pilot", cancel.action));
-  expect((await read()).p.titanium).toEqual(16700);
+  expect((await read()).p.isotope).toEqual(16700);
 });
 
 it("spends a spare probe on a normal expedition and waits for it to return", async () => {
@@ -643,7 +648,7 @@ it("takes a real second order before logout without skipping work or overbooking
 it("defers even a funded expansion after defeat and stops spending the home reserve twice", async () => {
   const read = await setup();
   const base = await read();
-  const v: View = { ...base, style: "Pioneer", p: { ...base.p, isotope: 10500 } };
+  const v: View = { ...base, style: "Pioneer", p: { ...base.p, isotope: colonyCost.isotope } };
   const orders = (v: View) =>
     actions(train, v).map((c) => (c.action.kind === "ship" ? c.action.type : ""));
   expect(orders(v)).toEqual(["COLONY_SHIP"]);
@@ -780,7 +785,7 @@ it("buys only the useful portion of a large offer and protects reserved colony s
   if (buy.kind !== "accept") throw Error("No purchase");
   expect(buy.purchase).toMatchObject({ receive: 250, pay: 650, remaining: 5000 });
   await prisma.$transaction((tx) => execute(tx, "pilot", v.p.id, buy));
-  expect((await read()).p.titanium).toBeGreaterThanOrEqual(16000);
+  expect((await read()).p.titanium).toBeGreaterThanOrEqual(colonyCost.titanium);
   expect(
     (await marketState("seller", "seller")).mine.find((o) => o.phase === "OPEN")?.sendAmount,
   ).toBe(4750);
@@ -789,7 +794,7 @@ it("buys only the useful portion of a large offer and protects reserved colony s
 it("discounts overflowing inventory, values better offers and rejects expensive partial purchases", async () => {
   const read = await setup();
   await prisma.user.update({ where: { id: "pilot" }, data: { colonyLicenses: 1 } });
-  await prisma.spaceObject.update({ where: { id: "pilot" }, data: { isotope: 100 } });
+  await prisma.spaceObject.update({ where: { id: "pilot" }, data: { titanium: 16700, isotope: 100 } });
   await prisma.spaceObject.update({ where: { id: "seller" }, data: { titanium: 1000 } });
   const make = (requestId: string, wantAmount: number) =>
     postOffer("seller", {

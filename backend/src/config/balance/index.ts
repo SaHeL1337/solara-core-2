@@ -355,7 +355,6 @@ add("Starting stock", "baseStorage", "Initial storage per material", sourceRules
 registerCatalog(freightSource);
 add("Pacing", "finalBuildHours", "Final building level · base hours (0 disables)", 0, 0, 168);
 add("Pacing", "governmentPercent", "Build time saved per Government level (%)", 0, 0, 2, 0.1);
-export const defaults = Object.fromEntries(fields.map((f) => [f.key, f.value]));
 registerCatalog(freightSource);
 // Keep old presets importable. All presets share the combat rules on this server.
 const combatShips = structuredClone(sourceShips);
@@ -379,7 +378,17 @@ Object.assign(combatShips.DREADNOUGHT, {
   defVsFighter: 330, defVsBattleship: 330,
   description: "Bastion heavy escort. Covers both attack types and can join a counterattack.",
 });
-export const base = registerCatalog({ ...freightSource, ships: combatShips });
+const combatSource = { ...freightSource, ships: combatShips };
+registerCatalog(combatSource);
+for (const type of ["TITANIUM_MINE", "STORAGE", "GOVERNMENT_BUILDING", "SHIPYARD", "TRADING_HUB"] as const)
+  add(
+    "Material mix",
+    "isotopeShift." + type,
+    sourceBuildings[type].name + " · titanium replaced by isotope at levels 11–20 (final %)",
+    0, 0, 50, 0.5,
+  );
+export const defaults = Object.fromEntries(fields.map((f) => [f.key, f.value]));
+export const base = registerCatalog(combatSource);
 export function snapshot(name: string, changes: Values = {}): Snapshot {
   return validate({ schema, base, name, values: { ...defaults, ...changes } });
 }
@@ -421,7 +430,12 @@ export function validate(data: unknown): Snapshot {
     throw new Error("Free population exceeds housing.");
   for (const key of mines) {
     const max = sourceBuildings[key].maxLevel;
-    const largest = Math.max(...materials.map((k) => values[`mix.${key}.${k}`])) / 100;
+    const shifted = values[`mix.${key}.titanium`] * (values["isotopeShift." + key] ?? 0) / 100;
+    const largest = Math.max(
+      values[`mix.${key}.titanium`],
+      values[`mix.${key}.silicate`],
+      values[`mix.${key}.isotope`] + shifted,
+    ) / 100;
     if (
       values["mine.cost"] *
         largest *
@@ -549,8 +563,8 @@ export function materialize(input: Snapshot): Rules {
         v["output." + k] + " * " + v.productionSpeed + " * " + v["mine.outputGrowth"] + " ^ level";
     }
     const growth = k === "HOUSING_BLOCK" ? v.housingGrowth : v.infrastructureGrowth;
+    const cost = b.cost as Record<string, string>;
     for (const key of materials) {
-      const cost = b.cost as Record<string, string>;
       if (!cost[key] || cost[key] === "0") continue;
       if (mine) cost[key] = v["mine.cost"] + " * " + v["mine.costGrowth"] + " ^ (level - 1)";
       else if (growth) {
@@ -561,6 +575,14 @@ export function materialize(input: Snapshot): Rules {
       if (v["price." + k] !== 1) cost[key] = "(" + cost[key] + ") * " + v["price." + k];
       const percent = v[`mix.${k}.${key}`];
       if (percent !== 100) cost[key] = `(${cost[key]}) * ${percent} / 100`;
+    }
+    const shift = v["isotopeShift." + k];
+    if (shift) {
+      // Move whole units after rounding so every upgrade keeps its point value.
+      const titanium = `Math.floor(${cost.titanium})`;
+      const transfer = `Math.floor(${titanium} * ${shift} * Math.min(10, Math.max(0, level - 10)) / 1000)`;
+      cost.titanium = `${titanium} - ${transfer}`;
+      cost.isotope = `Math.floor(${cost.isotope ?? "0"}) + ${transfer}`;
     }
     // With a 10-second opening, cap levels 1–5 at 10/20/30/45/60s.
     // The cap rises faster after 5, gradually restoring each normal timer.
