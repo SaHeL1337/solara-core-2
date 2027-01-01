@@ -33,3 +33,11 @@
 !/tickets/README.md
 !/tickets/requirements.txt
 !/systemd/solara-tickets.service
+!/deploy.py
+!/verify_release.py
+!/test_deploy.py
+!/test_rollout.py
+!/DEPLOY.md
+!/systemd/solara-deploy.service
+!/systemd/solara-deploy.timer
+!/systemd/discord-deploy.conf

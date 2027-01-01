@@ -98,6 +98,8 @@ def web(alerts):
 
 
 def maintenance(alerts):
+    if Path("/var/lib/solara-deploy/alert").exists():
+        alerts.add("Solara deployment needs attention. Check deploy status and journal.")
     backups = (ROOT / "data/backups").glob("solara-????????T??????Z.dump")
     newest = max((p.stat().st_mtime for p in backups if p.stat().st_size), default=0)
     if time.time() - newest > 26 * 3600:

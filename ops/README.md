@@ -2,6 +2,8 @@
 
 This folder contains deployment-specific examples for Solara. Commands that refer to `ops/` assume this directory sits inside the game checkout. Review the host paths, domain, interface, service names and schedules before reusing them elsewhere. The local `.gitignore` lists the files intended for version control. Review new sources before adding them to that list. Keep credentials, private keys, backups and incident records outside this directory.
 
+See [verified release deployment](DEPLOY.md) for the disabled-by-default timer, separate activation checklist and rollback procedure. Once activated, follow that procedure for application updates.
+
 The installed services run on Ubuntu under systemd. The project lives in `/root/solara-core`. Keep that directory and the Docker socket writable only by trusted administrators. SSH requires a public key. SSH forwarding still works for pgAdmin.
 
 The [Discord ticket service](tickets/README.md) runs independently of the game. Players file private reports. Only moderators can publish a separate summary to the existing GitHub tracker.
