@@ -1,8 +1,14 @@
 #!/bin/bash
 set -euo pipefail
 umask 077
-cd /root/solara-core
-dir="$PWD/data/backups"
+case "${1:-}" in
+  "") cd /root/solara-core ;;
+  --deployment) cd /etc/solara-deploy
+    export COMPOSE_FILE="$PWD/docker-compose.yml" COMPOSE_PROJECT_NAME=solara-core ;;
+  *) exit 2 ;;
+esac
+dir="/root/solara-core/data/backups"
+if [[ ${1:-} == --deployment ]]; then dir="$dir/deployment"; fi
 install -d -m 700 "$dir"
 exec 9>/run/lock/solara-backup.lock
 flock -n 9
@@ -14,5 +20,11 @@ docker compose exec -T db sh -ec 'exec pg_dump --format=custom -U "$POSTGRES_USE
 docker compose exec -T db pg_restore --exit-on-error --file=/dev/null < "$tmp"
 mv -T "$tmp" "$dir/$name"
 echo "Verified $name ($(stat -c %s "$dir/$name") bytes)"
+if [[ ${1:-} == --deployment ]]; then
+  # Only this dedicated directory, newest three verified archives.
+  find "$dir" -maxdepth 1 -type f -name 'solara-????????T??????Z.dump' -print0 |
+    sort -zr | tail -z -n +4 | xargs -0r -n1 unlink
+  exit 0
+fi
 # Only expire scheduled dumps after a new verified backup exists.
 find "$dir" -maxdepth 1 -type f -name 'solara-????????T??????Z.dump' -mtime +13 -delete

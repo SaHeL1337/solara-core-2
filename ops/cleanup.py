@@ -6,6 +6,8 @@ from datetime import datetime, timezone, timedelta
 import fcntl
 import json
 import shutil
+from pathlib import Path
+import re
 import subprocess
 
 REPOS = {"solara-core-" + s for s in ("frontend", "nginx", "backend", "worker", "bots", "api")}
@@ -82,6 +84,44 @@ def inspect(ids):
     return images
 
 
+DEPLOY = Path("/var/lib/solara-deploy")
+
+
+def release_plan(state, images, refs, used):
+    retained = [state["live"], *state["history"]]
+    keep = {ref for item in retained for ref in item["refs"].values()}
+    protected = used | {i for item in retained for i in item["ids"].values()}
+    by_id = {image.ident: image for image in images}
+    for ref in sorted(set(state["managed"]) - keep):
+        if not re.fullmatch(r"solara-local:[0-9a-f]{64}|ghcr\.io/sahel1337/solara-core-2/"
+                            r"(frontend|backend)@sha256:[0-9a-f]{64}", ref):
+            continue
+        image = by_id.get(refs.get(ref))
+        if image and image.ident not in protected and not image.pinned and not set(image.tags) - {ref}:
+            yield ref, image
+
+
+def release_cleanup(images, apply):
+    path = DEPLOY / "state.json"
+    if not path.exists():
+        return set()
+    state = json.loads(path.read_text())
+    refs = {}
+    rows = docker("image", "ls", "--no-trunc", "--digests", "--format",
+                  "{{.Repository}} {{.Tag}} {{.Digest}} {{.ID}}")
+    for row in rows.splitlines():
+        repo, tag, digest, ident = row.split()
+        refs[repo + ":" + tag] = refs[repo + "@" + digest] = ident
+    if not (DEPLOY / "switching").exists():
+        for ref, image in release_plan(state, images, refs, referenced()):
+            print("Remove" if apply else "Would remove", ref, flush=True)
+            if apply:
+                if image.ident in referenced() or inspect([ref]) != [image]:
+                    raise RuntimeError("Release references changed")
+                docker("image", "rm", ref)
+    return {i for item in [state["live"], *state["history"]] for i in item["ids"].values()}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true")
@@ -92,7 +132,8 @@ def main():
         ids = set(docker("image", "ls", "--no-trunc", "-q").split())
         dangling = set(docker("image", "ls", "--filter", "dangling=true", "--no-trunc", "-q").split())
         images = inspect(sorted(ids | dangling))
-        candidates = plan(images, referenced(), dangling, datetime.now(timezone.utc), args.initial)
+        protected = release_cleanup(images, args.apply)
+        candidates = plan(images, protected | referenced(), dangling, datetime.now(timezone.utc), args.initial)
         before = shutil.disk_usage("/var/lib/docker").free
         for image in candidates:
             print("Remove" if args.apply else "Would remove", image.ident[7:19], *image.tags, flush=True)

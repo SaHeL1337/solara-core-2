@@ -1,0 +1,15 @@
+[Unit]
+Description=Check verified Solara releases
+After=docker.service network-online.target
+Requires=docker.service
+ConditionPathExists=/etc/solara-deploy/enabled
+
+[Service]
+Type=oneshot
+StateDirectory=solara-deploy
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/python3 /opt/solara-deploy/deploy.py tick
+TimeoutStartSec=90min
+NoNewPrivileges=yes
+PrivateTmp=yes
