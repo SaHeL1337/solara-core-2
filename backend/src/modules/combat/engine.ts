@@ -2,6 +2,8 @@ import { empty, materials, split, take, type Ore } from "../mining/rules";
 import { spec as liveSpec } from "../rifts/rules";
 
 export type Unit = { type: string; count: number };
+// Minimum attack-to-defense ratio targeted by the fleet planner and scan raids.
+export const suggestedMargin = 1.5;
 export const defensePercent = (level: number) => 1.5 * Math.max(0, Math.min(20, level));
 export const shieldPercent = (level: number) => Math.max(0, Math.min(25, level));
 

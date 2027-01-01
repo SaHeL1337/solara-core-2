@@ -11,6 +11,7 @@ export interface Tag {
 }
 
 export interface PlanetTemplate {
+  description?: string;
   id: string;
   name: string;
   buildings: string[];
@@ -55,6 +56,9 @@ export interface Planet {
   marketTrips?: number;
   marketRoom?: Partial<Record<"titanium"|"silicate"|"isotope", number>>;
   tags: Tag[];
+  planId?: string | null;
+  autoBuild?: boolean;
+  autoShips?: boolean;
   queue?: any[];
   conquest?: {
     isActive: boolean;
@@ -86,6 +90,10 @@ export interface UserState {
   playerClass: string | null;
   tags: Tag[];
   templates: PlanetTemplate[];
+}
+
+export function hasPlanning(user: UserState | null) {
+  return !!user?.researchedNodes.some(node => node.nodeId === "PLANNING");
 }
 
 interface GameContextType {

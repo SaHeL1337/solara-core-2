@@ -12,7 +12,7 @@ import { buyLicense, licenses, price } from "./licenses";
 import { automate, order } from "./orders";
 import { launch } from "./operations";
 import { queueShips } from "../ships/ships.service";
-import { addToQueue } from "../buildings/buildings.service";
+import { addToQueue, getBuildings } from "../buildings/buildings.service";
 import { exchangeFlux } from "../trading/trading.service";
 
 const userId = "test-user-buildings";
@@ -20,10 +20,11 @@ const post = (path: string, data: object) =>
   request(app)
     .post("/api/empire/" + path)
     .send(data);
-async function setup(n = 2) {
+async function setup(n = 2, planning = true) {
   await prisma.user.createMany({
     data: [{ id: userId, colonyLicenses: n, flux: 1000 }, { id: "SYSTEM" }],
   });
+  if (planning) await prisma.researchedNode.create({ data: { userId, nodeId: "PLANNING" } });
   const worlds = Array.from({ length: n }, (_, i) => ({
     id: "p" + i,
     name: "Colony " + i,
@@ -118,7 +119,7 @@ it("respects targets, pending orders, fleets in flight, ownership, queue length 
   });
   const ids = ["p0", "p1"];
   await post("manage", { ids, kind: "automation", ships: true }).expect(400);
-  await post("orders", { ids, kind: "fill" }).expect(400);
+  await post("orders", { ids, kind: "fill", preview: true }).expect(200);
   await post("orders", { ids: [...ids, "goal"], kind: "next" }).expect(400);
   await post("orders", { ids, kind: "next", preview: true }).expect(200);
   expect(await prisma.buildingQueue.count()).toBe(0);
@@ -126,7 +127,7 @@ it("respects targets, pending orders, fleets in flight, ownership, queue length 
   await queueShips(userId, "p0", "FIGHTER", 3);
   await fleetService.dispatchFleet(userId, "p0", "goal", "ATTACK", { FIGHTER: 5 });
   await prisma.researchedNode.createMany({
-    data: ["QUEUE_1", "QUEUE_2", "QUEUE_3", "PRODUCTION_1", "AUTO_BUILD", "AUTO_SHIPS", "PLANNING", "REGIONAL"].map((nodeId) => ({ userId, nodeId })),
+    data: ["QUEUE_1", "QUEUE_2", "QUEUE_3", "PRODUCTION_1", "AUTO_BUILD", "AUTO_SHIPS", "REGIONAL"].map((nodeId) => ({ userId, nodeId })),
   });
   await post("manage", { ids, kind: "automation", build: true, ships: true }).expect(200);
   await automate();
@@ -394,4 +395,50 @@ it("reports completed steps, the blocked level and completion for automated colo
     status: "Not enough titanium",
   });
   expect(body.rows[1].autoConstruction).toMatchObject({ done: 8, total: 8, status: "Plan complete" });
+});
+
+it("unlocks management and the directory together, leaving manual building and licenses available", async () => {
+  await setup(2, false);
+  const state = await playerState(userId, "p0", "");
+  expect(state?.templates).toEqual([]);
+  expect((await getBuildings(userId, "p0")).guidance).toBeUndefined();
+  for (const path of ["empire", "templates", "templates/config", "tags"])
+    await request(app).get("/api/" + path).expect(403);
+  await request(app).post("/api/tags").send({ name: "Capital" }).expect(403);
+  await post("manage", { ids: ["p0"], kind: "assign", plan: "predefined-basic-outpost" }).expect(403);
+  await post("orders", { ids: ["p0"], kind: "fill" }).expect(403);
+  await post("license", { slot: 3 }).expect(200);
+  await addToQueue(userId, "p0", "TITANIUM_MINE");
+  await prisma.researchedNode.create({ data: { userId, nodeId: "PLANNING" } });
+  const unlocked = await playerState(userId, "p0", state!.version);
+  expect(unlocked?.templates?.length).toBeGreaterThan(1);
+  expect((await getBuildings(userId, "p0")).guidance).toMatchObject({
+    next: "TITANIUM_MINE", autoBuild: false, assigned: "test",
+  });
+});
+
+it("keeps suggestions in sync with tag priority, direct plans and pending builds", async () => {
+  await setup();
+  const ids = ["p0"];
+  const tag = await prisma.tag.create({ data: { userId, name: "Mine" } });
+  await prisma.planetTemplate.update({ where: { id: "test" }, data: { tagId: tag.id } });
+  await post("manage", { ids, kind: "tag", tag: tag.id }).expect(200);
+  await post("manage", { ids, kind: "assign", plan: null }).expect(200);
+  const guide = async () => (await getBuildings(userId, "p0")).guidance;
+  expect(await guide()).toMatchObject({ assigned: "test", direct: null, next: "TITANIUM_MINE" });
+  const second = await prisma.tag.create({ data: { userId, name: "Export" } });
+  await post("manage", { ids, kind: "tag", tag: second.id }).expect(200);
+  await prisma.planetTemplate.create({
+    data: { name: "Conflict", userId, tagId: second.id, buildings: [], ships: {} },
+  });
+  expect(await guide()).toMatchObject({ assigned: null, next: null });
+  await prisma.planetBuilding.deleteMany({ where: { planetId: "p0" } });
+  await post("manage", { ids, kind: "assign", plan: "predefined-industrial-core" }).expect(200);
+  expect(await guide()).toMatchObject({ next: "TITANIUM_MINE", autoBuild: false });
+  expect(await prisma.buildingQueue.count()).toBe(0);
+  await post("orders", { ids, kind: "next" }).expect(200);
+  expect(await guide()).toMatchObject({ next: "SILICATE_MINE" });
+  await prisma.researchedNode.create({ data: { userId, nodeId: "QUEUE_1" } });
+  expect((await post("orders", { ids, kind: "fill", preview: true })).body.result[0].queued)
+    .toEqual(["Silicate Mine 1"]);
 });

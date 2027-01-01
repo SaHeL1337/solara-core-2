@@ -14,6 +14,14 @@ Divide your scan strength by the target’s resistance. **Below 25%** your probe
 
 **At 150%** you also see fleets away from home, destinations and estimated returns where known. Holding fleets have no fixed return date.
 
+## Raiding from a report
+
+Open an espionage report in Messages or expand **Full scan report** on the map. **Attack** immediately sends the displayed Fighters from your selected planet. **Plan manually** opens the [fleet planner](fleet.md) for a different fleet.
+
+The estimate uses the reported defenders, planetary defense and shields. It aims for a 50% combat margin and enough surviving cargo space for the exposed stock. If fewer Fighters are home, check the smaller haul and expected losses before launching. The shortcut is unavailable for a predicted loss or draw.
+
+A hidden garrison gives a **cargo-only** estimate. Missing information about fleets away means reinforcements may arrive unseen. For fleets seen on the same scan as the garrison, the estimate counts ships due back by impact and those with unknown return times. A later return is excluded. No scan guarantees what will be there at impact.
+
 ## Counter-espionage
 
 Resistance is 5 plus twice the square root of stationed probes. Probes on missions offer no protection at home. The game checks the defending force when the scan finishes.

@@ -52,7 +52,7 @@ const branches: Record<string, Record<string, string>> = {
     DEEP_MINING: "Unlock Excavators",
   },
   Administration: {
-    PLANNING: "Queue templates",
+    PLANNING: "Empire & templates",
     AUTO_BUILD: "Build offline",
     AUTO_SHIPS: "Replace lost ships",
   },

@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 import { NavLink, Link, useLocation } from "react-router-dom";
 import { SignOutButton, useUser } from "@clerk/clerk-react";
-import { useGame } from "@/context/GameContext";
+import { hasPlanning, useGame } from "@/context/GameContext";
 import { formatNumber } from "@/lib/utils";
 import api from "@/lib/api";
 
@@ -87,7 +87,9 @@ export function Sidebar() {
         {groups.map((group) => (
           <section key={group.title}>
             <h2>{group.title}</h2>
-            {group.links.map(({ path, label, icon: Icon }) => (
+            {group.links.filter(({ path }) =>
+              hasPlanning(player) || !["/planets", "/tags", "/templates"].includes(path)
+            ).map(({ path, label, icon: Icon }) => (
               <NavLink key={path} to={path} onClick={() => menu.current?.close()}>
                 <Icon size={18} /> {label} {path === "/chronicle" && <NewsDot />}
               </NavLink>

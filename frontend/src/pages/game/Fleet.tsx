@@ -11,7 +11,7 @@ import WikiLink from "@/wiki/WikiLink";
 import { planetImage } from "@/lib/planets";
 import { useState, useEffect, useCallback } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { useGame } from "@/context/GameContext";
+import { hasPlanning, useGame } from "@/context/GameContext";
 import api from "@/lib/api";
 import { duration, formatNumber } from "@/lib/utils";
 import { Target, Pickaxe, Map as MapIcon, Send, Crown, Shield } from "lucide-react";
@@ -609,7 +609,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
                 neutral={neutral}
                 own={!!own}
                 expedition={
-                  missionType !== "CONQUER" && (user?.planets.length ?? 0) > 1
+                  missionType !== "CONQUER" && hasPlanning(user) && (user?.planets.length ?? 0) > 1
                     ? (draft) => (
                         <Planner
                           target={targetInfo}

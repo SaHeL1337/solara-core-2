@@ -80,6 +80,7 @@ export const getUserState = async (userId: string, focus?: string) => {
 
   if (!user) return null;
 
+  const planning = user.researchedNodes.some(n => n.nodeId === "PLANNING");
   const planetsWithProduction = user.planets.map((planet) => {
     const { buildings, spaceObject, tags, queue, ...rest } = planet;
 
@@ -110,7 +111,7 @@ export const getUserState = async (userId: string, focus?: string) => {
       buildingLevels: Object.fromEntries(buildings.map((b) => [b.type, b.level])),
       production: productionRates,
       productionBreakdown,
-      tags: tags || [],
+      tags: planning ? tags : [],
       queue: queue || [],
     };
   });
@@ -124,8 +125,8 @@ export const getUserState = async (userId: string, focus?: string) => {
     isDefeated: user.isDefeated,
     displayName: user.displayName,
     playerClass: user.playerClass,
-    tags: user.tags || [],
-    templates: user.templates || [],
+    tags: planning ? user.tags : [],
+    templates: planning ? user.templates : [],
   };
 };
 
@@ -197,22 +198,24 @@ export async function playerState(userId: string, requested: string, version: st
   const activity = planets[0]
     ? await tradingActivity(userId, planets[0].id, planets[0].buildingLevels.TRADING_HUB ?? 0)
     : null;
+  const planning = user.researchedNodes.some(n => n.nodeId === "PLANNING");
+  const plans = planning ? [...PREDEFINED_TEMPLATES, ...templates] : [];
   const key = createHash("sha256")
-    .update(JSON.stringify([directory, user.tags, PREDEFINED_TEMPLATES, templates]))
+    .update(JSON.stringify([directory, user.tags, plans]))
     .digest("hex");
   return {
     ...user,
     licenses: capacity,
     active: planets[0] ? { ...planets[0], ...activity } : null,
     version: key,
-    templates: version === key ? undefined : [...PREDEFINED_TEMPLATES, ...templates],
+    templates: version === key ? undefined : plans,
     planets:
       version === key
         ? undefined
         : directory.map(({ spaceObject, tags, ...p }) => ({
             ...p,
             ...spaceObject,
-            tagIds: tags.map((t) => t.id),
+            tagIds: planning ? tags.map((t) => t.id) : [],
           })),
   };
 }

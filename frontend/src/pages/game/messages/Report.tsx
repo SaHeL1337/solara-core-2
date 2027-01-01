@@ -1,3 +1,4 @@
+import { ScanRaid } from "../ScanRaid";
 import { ModelImage } from "@/components/game/ModelImage";
 import { Discoveries } from "../Expeditions";
 import { Link } from "react-router-dom";
@@ -5,7 +6,7 @@ import { ArrowRight, ArrowRightLeft, Shield, Swords } from "lucide-react";
 import { TitaniumIcon, SilicateIcon, IsotopeIcon, FluxIcon } from "@/components/ui/icons";
 import { shipArt } from "@/lib/shipArt";
 import { formatNumber as fmt } from "@/lib/utils";
-import { useGame } from "@/context/GameContext";
+import { hasPlanning, useGame } from "@/context/GameContext";
 import { Intelligence, type Intel } from "../Scanning";
 import { projectEffect } from "../research";
 import { PersonLink, Place, ReportText, type Person, type Point } from "./Links";
@@ -333,7 +334,7 @@ function CompletedQueue({ d }: { d: Data }) {
         <Link to={ships ? "/shipyard" : "/buildings"} onClick={() => selectPlanet(id)}>
           Open {ships ? "shipyard" : "buildings"} <ArrowRight />
         </Link>
-      ) : (
+      ) : hasPlanning(user) && (
         <Link to="/planets">
           Open empire <ArrowRight />
         </Link>
@@ -439,7 +440,7 @@ function description(d: Data) {
   }
 }
 
-export function Report({ d, tags, createdAt }: { d: Data; tags: string[]; createdAt: string }) {
+export function Report({ d, messageId, tags, createdAt }: { d: Data; messageId: string; tags: string[]; createdAt: string }) {
   const target = targetPoint(d);
   const returning = d.type === "FREIGHT_RETURNED";
   const from = returning ? target : d.origin;
@@ -507,6 +508,9 @@ export function Report({ d, tags, createdAt }: { d: Data; tags: string[]; create
           after={d.defenderShipsAfter}
           power={d.totalDefenderDefense}
         />
+      )}
+      {d.type === "SCAN_RESULT" && target && d.report && (
+        <ScanRaid target={target} messageId={messageId} observed={d.report.createdAt ?? createdAt} />
       )}
       {d.report && <Intelligence report={d.report} archive />}
       {d.reportData && <Intelligence report={{ createdAt, ...d.reportData }} archive />}

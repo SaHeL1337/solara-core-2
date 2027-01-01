@@ -11,8 +11,7 @@ const caps = Object.fromEntries(Object.entries(buildings).map(([type, b]) => [ty
 const preset = PREDEFINED_TEMPLATES.find((t) => t.id === "predefined-basic-outpost")!;
 
 it("prioritizes all three producers, then reaches every configured maximum", () => {
-  expect(preset.buildings.slice(0, 4)).toEqual([
-    "HOUSING_BLOCK",
+  expect(preset.buildings.slice(0, 3)).toEqual([
     "TITANIUM_MINE",
     "SILICATE_MINE",
     "ISOTOPE_COLLECTOR",
@@ -26,9 +25,25 @@ it("prioritizes all three producers, then reaches every configured maximum", () 
       preset.buildings.lastIndexOf(t),
     ),
   );
-  expect(preset.buildings.indexOf("TRADING_HUB")).toBeGreaterThan(mineEnd);
-  expect(preset.buildings.indexOf("PLANETARY_DEFENSE")).toBeGreaterThan(mineEnd);
-  expect(preset.buildings.slice(0, mineEnd).filter((k) => k === "SHIPYARD")).toHaveLength(1);
+  expect(preset.buildings.indexOf("TRADING_HUB")).toBeLessThan(mineEnd);
+  expect(preset.buildings.indexOf("GOVERNMENT_BUILDING")).toBeLessThan(mineEnd);
+  expect(preset.buildings.indexOf("PLANETARY_DEFENSE")).toBeLessThan(mineEnd);
+});
+
+it("front-loads production and gives the export colony distinct economic targets", () => {
+  for (const t of PREDEFINED_TEMPLATES) {
+    const first = t.buildings.slice(0, t.buildings.indexOf("SHIPYARD"));
+    const level = (type: string) => first.filter(k => k === type).length;
+    expect(level("TITANIUM_MINE")).toBe(5);
+    expect(level("SILICATE_MINE")).toBe(4);
+    expect(level("ISOTOPE_COLLECTOR")).toBeGreaterThanOrEqual(2);
+    expect(simulateTemplate(t.buildings, t.ships).errors).toEqual([]);
+  }
+  const exportPlan = PREDEFINED_TEMPLATES.find(t => t.id === "predefined-industrial-core")!;
+  expect(exportPlan.buildings).not.toContain("PLANETARY_DEFENSE");
+  expect(exportPlan.buildings.filter(k => k === "SHIPYARD")).toHaveLength(5);
+  for (const type of ["TITANIUM_MINE", "SILICATE_MINE", "ISOTOPE_COLLECTOR", "STORAGE", "GOVERNMENT_BUILDING", "TRADING_HUB"])
+    expect(exportPlan.buildings.filter(k => k === type)).toHaveLength(caps[type as keyof typeof caps]);
 });
 
 it("keeps every building affordable within storage as material ratios vary", () => {

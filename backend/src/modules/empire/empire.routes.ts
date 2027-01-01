@@ -1,3 +1,4 @@
+import { requirePlanning } from "../../middleware/planning";
 import { manage } from "./manage";
 import { Router, Request } from "express";
 import { requireAuth } from "../../middleware/auth";
@@ -49,6 +50,9 @@ const names = Object.fromEntries(
 );
 const buildings = Object.fromEntries(Object.entries(structures).map(([k, s]) => [k, s.name]));
 
+// Licenses are also purchased in the conquest planner.
+route("post", "/license", (id, r) => buyLicense(id, r.body.slot));
+router.use(requirePlanning);
 route("get", "/", async (id, { query: q }) => {
   const target =
     typeof q.target === "string"
@@ -179,7 +183,6 @@ route("get", "/", async (id, { query: q }) => {
     })),
   };
 });
-route("post", "/license", (id, r) => buyLicense(id, r.body.slot));
 route("post", "/launch", (id, r) => launch(id, r.body));
 route("post", "/orders", async (id, { body: b }) => {
   const ids = selection(b.ids);

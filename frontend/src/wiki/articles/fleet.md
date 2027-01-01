@@ -30,6 +30,6 @@ Open **Battle simulator** to practice a raid or conquest. **Attack** sends warsh
 
 ## Multiple origins
 
-Choose a planet and an attack, guard, reinforcement or relief mission. Open **Plan from multiple planets** to select origins by group and travel time. Select one origin, the current page or every match across pages. Percentages apply to each available warship type, with a minimum of one ship per type. Edit counts before dispatch. Ships from different planets fight separately and return to their own homes. If a reviewed fleet is unavailable, the whole launch is canceled.
+Choose a planet and an attack, guard, reinforcement or relief mission. After researching [Construction Planning](management.md), open **Plan from multiple planets** to select origins by group and travel time. Select one origin, the current page or every match across pages. Percentages apply to each available warship type, with a minimum of one ship per type. Edit counts before dispatch. Ships from different planets fight separately and return to their own homes. If a reviewed fleet is unavailable, the whole launch is canceled.
 
 Advanced Logistics lets faster fleets match the slowest flight for a shared arrival. The longer flight time applies on both legs. The launch list sets the order of synchronized waves. Each wave faces the remaining ships and can loot only the remaining stock.

@@ -1,12 +1,20 @@
+import { useColonyPlan } from "./useColonyPlan";
 import { useQueueFinish } from "./useQueueFinish";
 import WikiLink from "@/wiki/WikiLink";
 import { useEffect, useLayoutEffect, useState, useCallback, useRef } from "react";
 import { formatNumber, formatTime } from "@/lib/utils";
-import { useGame } from "@/context/GameContext";
+import { hasPlanning, useGame } from "@/context/GameContext";
 import api from "@/lib/api";
 import { Link } from "react-router-dom";
 import { OrderRow, stock } from "@/components/game/Orders";
 import { buildingArt, buildingSlug } from "@/lib/buildingArt";
+
+type Guidance = {
+  direct: string | null;
+  assigned: string | null;
+  next: string | null;
+  autoBuild: boolean;
+};
 
 type QueueUnlock = {
   id: string;
@@ -62,6 +70,9 @@ const getFinishTimeString = (finishTimeMs: number) => {
 
 export default function Buildings() {
   const { selectedPlanet, refreshUser, user } = useGame();
+  const { saving, assign } = useColonyPlan();
+  const [guide, setGuide] = useState<Guidance>();
+  const request = useRef(0);
   const [availableBuildings, setAvailableBuildings] = useState<APIBuildingMapping>({});
   const [government, setGovernment] = useState<GovernmentBonus>();
   const [maxQueue, setMaxQueue] = useState(1);
@@ -89,9 +100,12 @@ export default function Buildings() {
   }, [availableBuildings]);
 
   const fetchBuildings = useCallback(async () => {
-    if (!selectedPlanet?.id) return;
+    if (!selectedPlanet?.id || selectedPlanet.id !== prevPlanetId.current) return;
+    const token = ++request.current;
     try {
       const { data } = await api.get(`/buildings/buildings?planetId=${selectedPlanet.id}`);
+      if (token !== request.current || selectedPlanet.id !== prevPlanetId.current) return;
+      setGuide(data.data.guidance);
       const pane = list.current?.closest(".game-space");
       if (pane && list.current) {
         const top = pane.getBoundingClientRect().top;
@@ -111,25 +125,29 @@ export default function Buildings() {
     }
   }, [selectedPlanet?.id]);
 
+  // Refresh for orders placed by automation or another tab without polling
+  // all building costs whenever the stockpile changes.
+  const queueKey = selectedPlanet?.queue?.map(q => q.id).join(",");
   useEffect(() => {
+    let current = true;
     const loadData = async () => {
       // Only show the loading screen if we actually changed planets
-      if (prevPlanetId.current !== selectedPlanet?.id) {
+      if (selectedPlanet && prevPlanetId.current !== selectedPlanet.id) {
+        prevPlanetId.current = selectedPlanet.id;
+        setGuide(undefined);
         setIsLoading(true);
         setAvailableBuildings({});
       }
 
       await fetchBuildings();
 
-      setIsLoading(false);
-      if (selectedPlanet?.id) {
-        prevPlanetId.current = selectedPlanet.id;
-      }
+      if (current) setIsLoading(false);
     };
     if (selectedPlanet) {
       loadData();
     }
-  }, [selectedPlanet?.id, user?.researchedNodes?.length, fetchBuildings]);
+    return () => { current = false; };
+  }, [selectedPlanet?.id, selectedPlanet?.planId, selectedPlanet?.autoBuild, queueKey, user?.researchedNodes?.length, user?.templates, fetchBuildings]);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -165,6 +183,9 @@ export default function Buildings() {
     return <div className="p-4 text-foreground">Loading buildings...</div>;
   }
 
+  const plan = user?.templates.find(t => t.id === guide?.assigned);
+  const suggested = guide?.next;
+  const next = suggested && availableBuildings[suggested];
   const balance = stock(selectedPlanet, user?.flux ?? 0, Math.max(0, now - balanceTime) / 1000);
 
   const unlockSeconds = unlock?.finishedAt ? Math.ceil((Date.parse(unlock.finishedAt) - now) / 1000) : null;
@@ -187,6 +208,33 @@ export default function Buildings() {
           )}
         </div>
       </div>
+      {hasPlanning(user) && guide && (
+        <div className="build-plan">
+          <div>
+            <Link to="/templates">Template</Link>
+            <select aria-label="Colony template" value={guide.direct ?? ""}
+              disabled={saving || isUpgrading}
+              onChange={event => void assign(event.target.value || null)}>
+              <option value="">
+                {selectedPlanet.tags.length ? "Follow tags" : "No template"}
+              </option>
+              {user?.templates.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          </div>
+          <span role="status">
+            {plan && !guide.direct && <span>{plan.name} · </span>}
+            {guide.autoBuild && <span>Auto · </span>}
+            {next && suggested ? (
+              <button onClick={() => {
+                const row = document.getElementById(suggested);
+                row?.scrollIntoView({ block: "center" });
+                row?.focus({ preventScroll: true });
+              }}>Next · {next.name} {next.targetLevel} ↓</button>
+            ) : plan ? (queue.length ? "All steps built or queued" : "Construction complete") :
+              <Link to="/templates">Compare plans →</Link>}
+          </span>
+        </div>
+      )}
       {queue.length > 0 && (
         <ol className="construction">
           {queue.map((item, index) => {
@@ -252,6 +300,7 @@ export default function Buildings() {
             <OrderRow
               key={type}
               anchor={type}
+              suggested={suggested === type}
               name={config.name}
               image={buildingArt(type, level)}
               wikiPath={"/wiki/" + buildingSlug(type)}

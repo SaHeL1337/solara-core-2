@@ -46,7 +46,7 @@ Basic Production opens Advanced Excavation for 25% faster [mining](mining.md). C
 
 ## Administration
 
-After Basic Production, research Construction Planning to fill open slots from a template. Automated Construction then unlocks [automatic building](management.md#administration) from an assigned template. Queue capacity comes from the [Construction Queue projects](research.md#construction-queues).
+After Basic Production, research **Construction Planning** to unlock Empire, Tags and [Templates](management.md#templates). Follow the suggested upgrade in Buildings or fill open slots from Empire. Automated Construction then unlocks [automatic building](management.md#administration) from an assigned template. Queue capacity comes from the [Construction Queue projects](research.md#construction-queues).
 
 Automated Freight unlocks [automatic balancing](trading.md#automatic-balancing) after Regional Management. Advanced Logistics lets you synchronize [military arrivals](fleet.md#multiple-origins).
 

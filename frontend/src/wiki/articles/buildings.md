@@ -2,6 +2,8 @@
 
 Each planet constructs one building at a time. With no waiting slots, finish the active build before placing another order.
 
+After researching **Construction Planning**, choose a [template](management.md#templates) in Buildings. **Next in plan** highlights the next upgrade for this planet. You can follow the suggestion or choose another building.
+
 ## Queued levels
 
 The counter includes the active builder. **Queue 1/2** means one upgrade is running and there is room for one more. Choose **Extend queue** to open the next research project.

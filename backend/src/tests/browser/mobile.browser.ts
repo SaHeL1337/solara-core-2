@@ -61,6 +61,7 @@ it("keeps the dock free during a failed order and still offers Fleet in More", a
 it("leaves quick navigation tappable after a successful mobile action", async () => {
   await colony("Helios", "Aster", 10);
   const page = await player("Aster", 390);
+  await prisma.researchedNode.create({ data: { userId: "Aster", nodeId: "PLANNING" } });
   await page.goto("/tags");
   await page.getByPlaceholder(/Mining Sector/).fill("Capital");
   await page.locator("form button[type=submit]").tap();

@@ -1,3 +1,4 @@
+import { profileKey } from "../users/names";
 import { validateSite } from "../frontier/sites";
 import { visibleTo } from "../frontier/visibility";
 import { planExpedition } from "../frontier/voyages";
@@ -28,6 +29,7 @@ export class FleetService {
     outer?: CommandTx,
     expectedOutpost?:string,
     expeditionMode?:unknown, expectedCondition?:unknown,
+    expectedCommander?: string,
   ) {
     return command(outer, async (tx: any) => {
       await tx.$queryRaw`SELECT id FROM "Planet" WHERE id=${originId} FOR UPDATE`;
@@ -106,6 +108,9 @@ export class FleetService {
           throw new Error("Send military ships with attack strength.");
       }
       const owner = targetObject.planet?.ownerId;
+      if (expectedCommander !== undefined &&
+          (!owner || expectedCommander !== (owner === "SYSTEM" ? "SYSTEM" : profileKey(owner))))
+        throw new Error("Ownership changed. Review your target.");
       const siege = targetObject.conquest;
       if (originId === targetId) throw new Error("Choose another launch planet.");
       const units = Object.entries(ships)

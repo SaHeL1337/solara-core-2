@@ -85,6 +85,8 @@ export default function Planets() {
         )}
       </div>
     );
+  const automation = d.tech.includes("AUTO_BUILD") || d.tech.includes("AUTO_SHIPS");
+  const autoFreight = d.tech.includes("AUTO_FREIGHT");
   const ids = new Set(selected),
     all = d.rows.length > 0 && d.rows.every((r) => ids.has(r.id));
   const togglePage = () => {
@@ -312,6 +314,10 @@ export default function Planets() {
       ["Flux now", "flux", (p) => goto(p, "/trading", fmt(p.flux) + " →")],
     );
   }
+  if (!autoFreight) {
+    const index = columns.findIndex(([, key]) => key === "freightRole");
+    if (index >= 0) columns.splice(index, 1);
+  }
   const pageActions = (
     {
       Overview: ["next", "rebuild", "assign", "automation", "tag", "untag"],
@@ -320,7 +326,7 @@ export default function Planets() {
       Production: ["next", "fill", "tag", "untag"],
       Trading: ["exchange", "tag", "untag"],
     } as const
-  )[tab];
+  )[tab].filter(kind => kind !== "automation" || automation);
   const sortHead = (label: string, key: string, image?: string) => (
     <button onClick={() => view.change(key)} title={label} aria-label={"Sort by " + label}>
       {image ? (
@@ -381,7 +387,7 @@ export default function Planets() {
           <option value="full">Storage full</option>
           <option value="danger">Under threat</option>
           <option value="unassigned">No template</option>
-          <option value="auto">Automated</option>
+          {automation && <option value="auto">Automated</option>}
           <option value="trade">Flux available</option>
         </select>
         <button className="control" disabled={view.busy} aria-label="Refresh" onClick={view.reload}>
@@ -412,7 +418,7 @@ export default function Planets() {
                 <option value="" disabled>
                   Manage selected…
                 </option>
-                <option value="freight">Automatic freight</option>
+                {autoFreight && <option value="freight">Automatic freight</option>}
                 {pageActions.map((k) => (
                   <option key={k} value={k}>
                     {actions[k]}
@@ -504,7 +510,7 @@ export default function Planets() {
                 {columns.map(([label, key, , image]) => (
                   <th key={key}>{sortHead(label, key, image)}</th>
                 ))}
-                <th aria-label="Manage" />
+                {automation && <th aria-label="Manage" />}
               </tr>
             </thead>
             <tbody>
@@ -557,7 +563,7 @@ export default function Planets() {
                       {render(p)}
                     </td>
                   ))}
-                  <td>
+                  {automation && <td>
                     <button
                       className="em-level"
                       aria-label={"Automation on " + p.name}
@@ -565,7 +571,7 @@ export default function Planets() {
                     >
                       <Settings2 />
                     </button>
-                  </td>
+                  </td>}
                 </tr>
               ))}
             </tbody>

@@ -28,6 +28,7 @@ export class FleetController {
         req.body.expectedOutpost,
         req.body.expeditionMode,
         req.body.condition,
+        req.body.expectedCommander,
       );
 
       res.status(201).json({

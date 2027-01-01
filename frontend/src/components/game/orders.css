@@ -272,3 +272,51 @@
   padding: 3px;
   object-position: center 78%;
 }
+
+.build-plan,
+.build-plan > div {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+}
+.build-plan {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-bottom: 14px;
+  font-size: 15px;
+  color: var(--muted-foreground);
+}
+.build-plan > div {
+  min-width: 0;
+  max-width: 100%;
+}
+.build-plan select {
+  min-width: 0;
+  max-width: 18rem;
+  padding: 8px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  border-radius: 4px;
+}
+.build-plan a:hover {
+  text-decoration: underline;
+}
+.build-plan button,
+.build-plan [role="status"] a,
+.plan-marker {
+  color: var(--primary);
+  font-weight: 600;
+}
+.build-plan [role="status"] {
+  overflow-wrap: anywhere;
+}
+.order.suggested {
+  box-shadow: inset 3px 0 var(--primary);
+  background: color-mix(in srgb, var(--primary) 6%, var(--card));
+}
+.plan-marker {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 3px;
+}

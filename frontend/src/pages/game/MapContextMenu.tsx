@@ -1,3 +1,4 @@
+import { ScanRaid } from "./ScanRaid";
 import { Expedition } from "./Expeditions";
 import { FrontierPanel, type FrontierSite } from "./Frontier";
 import { Commander } from "./Commander";
@@ -26,7 +27,7 @@ import { useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import api from "@/lib/api";
 import { formatNumber } from "@/lib/utils";
-import { useGame } from "@/context/GameContext";
+import { hasPlanning, useGame } from "@/context/GameContext";
 import { toast } from "sonner";
 
 export type SpaceObject = {
@@ -114,6 +115,7 @@ function ObjectPanel({
   const isPlanet = object.type === "planet";
 
   const scannersAvailable = inventory ? (inventory.counts.SCANNER ?? 0) : null;
+  const [readingScan, setReadingScan] = useState(false);
   const [scanReport, setScanReport] = useState<Intel>();
 
   const distance = selectedPlanet
@@ -266,7 +268,7 @@ function ObjectPanel({
             {!isSelf && <span>{pending ? <ScanCountdown fleet={pending} /> : intel}</span>}
           </div>
         )}
-        {userPlanet && (
+        {userPlanet && hasPlanning(user) && (
           <div className="colony-tags">
             {userPlanet.tags?.map((tag) => (
               <span style={{ color: tag.color }} key={tag.id}>
@@ -366,10 +368,13 @@ function ObjectPanel({
               </>
             )}
             {scanReport && (
-              <details className="map-options">
+              <details className="map-options" onToggle={e => setReadingScan(e.currentTarget.open)}>
                 <summary>
                   Full scan report · {scanReport.resistance ?? "Unknown"} resistance
                 </summary>
+                {readingScan && !object.protected && !object.conquest?.isActive && (
+                  <ScanRaid target={object} observed={scanReport.createdAt} onSent={onDispatched} />
+                )}
                 <Intelligence report={scanReport} />
               </details>
             )}

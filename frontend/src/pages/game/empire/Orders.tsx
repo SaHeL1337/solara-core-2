@@ -44,7 +44,7 @@ export function Orders({
   const { user } = useGame();
   const { kind, ids } = cmd;
   const single = ids.length === 1 ? data.rows.find((r) => r.id === ids[0]) : null;
-  const [plan, setPlan] = useState(single?.assigned || ""),
+  const [plan, setPlan] = useState(single?.planId || ""),
     [tag, setTag] = useState(""),
     [build, setBuild] = useState(single?.autoBuild || false),
     [ships, setShips] = useState(single?.autoShips || false);

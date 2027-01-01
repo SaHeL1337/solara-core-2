@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/lib/api";
-import { useGame } from "@/context/GameContext";
+import { hasPlanning, useGame } from "@/context/GameContext";
 import { formatNumber as fmt, formatTime } from "@/lib/utils";
 import { TitaniumIcon, SilicateIcon, IsotopeIcon } from "@/components/ui/icons";
 import { planetImage, type PlanetType } from "@/lib/planets";
@@ -410,7 +410,7 @@ function RouteForm({
             {blocked && (
               <div className="fr-line">
                 <span className="fr-warn">{blocked}</span>
-                {!a.level && (
+                {!a.level && hasPlanning(user) && (
                   <Link className="text-primary" to="/planets">
                     Open Empire
                   </Link>

@@ -1,19 +1,44 @@
-import { basicOutpostSteps } from "./basicOutpost";
+import {
+  basicOutpostSteps,
+  industrialCoreSteps,
+  outpostFleet,
+  industryFleet,
+} from "./basicOutpost";
 import { prisma } from "../../lib/prisma";
 import { baseStorage, getBuildingConfig } from "../buildings/buildings.config.service";
-import { ships as shipConfigJson, buildings as availableBuildings } from "../../config/balance";
+import {
+  rules,
+  ships as shipConfigJson,
+  buildings as availableBuildings,
+} from "../../config/balance";
 
-export const getConfig = () => {
-  return {
-    baseStorage,
-    buildings: availableBuildings,
-    ships: shipConfigJson,
-  };
-};
+// The editor only needs these three numbers per level to validate a build
+// order. Quote them once with the same rounding used to purchase an upgrade.
+const buildingLimits = Object.fromEntries(
+  Object.entries(availableBuildings).map(([type, { name, maxLevel }]) => {
+    const levels = Array.from({ length: maxLevel }, (_, index) => {
+      const { cost, productionIncrease } = getBuildingConfig(type, index, index + 1);
+      return {
+        workforce: cost.population,
+        storage: Math.max(cost.titanium, cost.silicate, cost.isotope),
+        productionIncrease,
+      };
+    });
+    return [type, { name, maxLevel, levels }];
+  }),
+);
+
+export const getConfig = () => ({
+  baseStorage,
+  startingCrew: rules.startingCrew,
+  buildings: buildingLimits,
+  ships: shipConfigJson,
+});
 
 export interface PredefinedTemplate {
   id: string;
   name: string;
+  description: string;
   buildings: string[];
   ships: Record<string, number>;
   tagId: string | null;
@@ -23,37 +48,21 @@ export interface PredefinedTemplate {
 export const PREDEFINED_TEMPLATES: PredefinedTemplate[] = [
   {
     id: "predefined-basic-outpost",
-    name: "Basic Outpost (Predefined)",
+    name: "Basic Outpost",
+    description:
+      "Start all three mines, open the shipyard and hub, then add defenses. Eventually max out every building.",
     buildings: basicOutpostSteps,
-    ships: {
-      MINER: 5,
-      FIGHTER: 2,
-    },
+    ships: outpostFleet,
     tagId: null,
     isPredefined: true,
   },
   {
     id: "predefined-industrial-core",
-    name: "Industrial Core (Predefined)",
-    buildings: [
-      "HOUSING_BLOCK",
-      "TITANIUM_MINE",
-      "SILICATE_MINE",
-      "TITANIUM_MINE",
-      "SILICATE_MINE",
-      "STORAGE",
-      "ISOTOPE_COLLECTOR",
-      "HOUSING_BLOCK",
-      "SHIPYARD",
-      "STORAGE",
-      "SHIPYARD",
-      "TITANIUM_MINE",
-    ],
-    ships: {
-      MINER: 20,
-      FIGHTER: 5,
-      SCANNER: 2,
-    },
+    name: "Industrial Core",
+    description:
+      "Favor titanium and expand the hub early for exports. Stop at Shipyard 5 and manage defenses yourself.",
+    buildings: industrialCoreSteps,
+    ships: industryFleet,
     tagId: null,
     isPredefined: true,
   },
@@ -71,7 +80,7 @@ export const simulateTemplate = (buildings: string[], ships: Record<string, numb
   }[] = [];
 
   let storageCapacity = baseStorage;
-  let populationCapacity = 0;
+  let populationCapacity = rules.startingCrew;
   let currentPopulation = 0;
   let shipyardLevel = 0;
 
@@ -112,7 +121,7 @@ export const simulateTemplate = (buildings: string[], ships: Record<string, numb
 
       // Apply upgrades
       if (type === "HOUSING_BLOCK") {
-        populationCapacity += productionIncrease || 1000;
+        populationCapacity += productionIncrease;
       }
       if (type === "STORAGE") {
         storageCapacity += productionIncrease;

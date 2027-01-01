@@ -1,13 +1,19 @@
-import { buildings, defaults } from "../../config/balance";
+import { buildings, defaults, rules, ships } from "../../config/balance";
 import { baseStorage, getBuildingConfig } from "../buildings/buildings.config.service";
 
 type Building = keyof typeof buildings;
+export const outpostFleet = { MINER: 5, FIGHTER: 2 };
+export const industryFleet = { MINER: 20, FIGHTER: 5, SCANNER: 2 };
 const producers: Building[] = ["TITANIUM_MINE", "SILICATE_MINE", "ISOTOPE_COLLECTOR"];
 
 // One entry is one target level. Use the same editable format as player plans.
-function basicOutpost(checkCapacity: boolean, initialStorage = baseStorage) {
+function buildPlan(
+  mode: "outpost" | "industrial" | "legacy",
+  initialStorage = baseStorage,
+  checkCapacity = true,
+) {
   let storage = initialStorage,
-    free = 0;
+    free = mode === "legacy" ? 0 : rules.startingCrew;
   const steps: Building[] = [];
   const levels = new Map<Building, number>();
   function raise(type: Building, target: number) {
@@ -41,46 +47,83 @@ function basicOutpost(checkCapacity: boolean, initialStorage = baseStorage) {
     }
   }
 
-  // Bring all three materials online before upgrading any of them. A small
-  // shipyard allows the starter fleet to work while the economy grows.
-  raise("HOUSING_BLOCK", 1);
   const mineCap = Math.max(...producers.map((type) => buildings[type].maxLevel));
-  for (let level = 1; level <= mineCap; level++) {
-    for (const type of producers) raise(type, level);
-    if (level === 3) raise("SHIPYARD", 1);
-    if (level % 5 === 0) raise("STORAGE", level / 5);
-    if (level % 10 === 0) raise("HOUSING_BLOCK", 1 + level / 10);
+  const all = Object.keys(buildings) as Building[];
+  const last = Math.max(...all.map((type) => buildings[type].maxLevel));
+  if (mode === "legacy") {
+    // Recognize unchanged copies made with earlier storage and crew rules.
+    raise("HOUSING_BLOCK", 1);
+    for (let level = 1; level <= mineCap; level++) {
+      for (const type of producers) raise(type, level);
+      if (level === 3) raise("SHIPYARD", 1);
+      if (level % 5 === 0) raise("STORAGE", level / 5);
+      if (level % 10 === 0) raise("HOUSING_BLOCK", 1 + level / 10);
+    }
+    for (let level = 1; level <= last; level++) {
+      raise("STORAGE", level + 10);
+      for (const type of all)
+        if (!producers.includes(type) && type !== "STORAGE") raise(type, level);
+    }
+    return steps;
   }
 
-  // Develop the rest together. Advance storage before upgrades that need
-  // most of a warehouse and keep expanding housing for the local fleet.
-  const remaining = (Object.keys(buildings) as Building[]).filter(
-    (type) => !producers.includes(type) && type !== "STORAGE",
-  );
-  for (
-    let level = 1;
-    level <= Math.max(...Object.values(buildings).map((b) => b.maxLevel));
-    level++
-  ) {
-    raise("STORAGE", level + 10);
-    for (const type of remaining) raise(type, level);
+  // The first level opens an income stream. After that, titanium pays the
+  // largest share of construction. Keep silicate close and let isotope trail.
+  const industry = mode === "industrial";
+  const lag = industry ? 3 : 2;
+  for (let level = 1; level <= mineCap + lag; level++) {
+    raise("TITANIUM_MINE", level);
+    raise("SILICATE_MINE", Math.max(1, level - 1));
+    raise("ISOTOPE_COLLECTOR", Math.max(1, level - lag));
+
+    if (level === 5) {
+      raise("SHIPYARD", 1);
+      // Leave space for the fleet without placing any ship orders.
+      for (const [type, count] of Object.entries(industry ? industryFleet : outpostFleet)) {
+        free -= ships[type as keyof typeof ships].cost.population * count;
+      }
+    }
+    if (level === 6) raise("STORAGE", 1);
+    if (level === 7) raise("TRADING_HUB", 1);
+    // Keep room for deliveries and put cheap government levels to work
+    // before long mine upgrades. Capacity checks above still take priority.
+    if (level >= 10 && level <= mineCap) {
+      raise("STORAGE", Math.floor((level - 5) / 2));
+      raise("GOVERNMENT_BUILDING", Math.floor((level - 8) * (industry ? 0.75 : 0.5)));
+      raise("SHIPYARD", Math.min(industry ? 5 : 3, Math.floor(level / 6)));
+      if (industry) raise("TRADING_HUB", Math.floor((level - 6) / 2));
+      else {
+        raise("PLANETARY_DEFENSE", Math.floor((level - 6) / 5));
+        raise("SHIELD_GENERATOR", Math.floor((level - 8) / 5));
+      }
+    }
+  }
+
+  // An export world stops at its economic targets. An outpost can grow
+  // into a capital without requiring the commander to switch templates.
+  const finish: Building[] = industry ? ["STORAGE", "GOVERNMENT_BUILDING", "TRADING_HUB"] : all;
+  for (let level = 1; level <= last; level++) {
+    for (const type of finish) raise(type, level);
   }
   return steps;
 }
 
-const originalSteps = basicOutpost(false);
-// Unedited copies saved through First Light v9 planned around a larger depot.
-const previousSteps = basicOutpost(true, defaults.baseStorage);
-export const basicOutpostSteps = basicOutpost(true);
+export const basicOutpostSteps = buildPlan("outpost");
+export const industrialCoreSteps = buildPlan("industrial");
+const adaptivePlans = [
+  basicOutpostSteps,
+  industrialCoreSteps,
+  buildPlan("legacy"),
+  buildPlan("legacy", defaults.baseStorage),
+  buildPlan("legacy", baseStorage, false),
+];
 
-// An unedited copy should behave like the preset. Keep other player orders strict.
-export function isBasicOutpost(steps: string[]) {
-  return (
-    steps === basicOutpostSteps ||
-    (steps.length === basicOutpostSteps.length &&
-      (steps.every((type, i) => type === basicOutpostSteps[i]) ||
-        steps.every((type, i) => type === previousSteps[i]) ||
-        steps.every((type, i) => type === originalSteps[i])))
+// Edited plans keep the exact order chosen by the commander.
+export function isAdaptivePlan(steps: string[]) {
+  return adaptivePlans.some(
+    (plan) =>
+      steps === plan ||
+      (steps.length === plan.length && steps.every((type, i) => type === plan[i])),
   );
 }
 
@@ -95,7 +138,7 @@ export function outpostPrerequisite(
   stock: { titanium: number; silicate: number; isotope: number },
 ) {
   const { cost } = getBuildingConfig(type, level - 1, level);
-  if (cost.population > free) return "HOUSING_BLOCK";
+  if (cost.population > 0 && cost.population > free) return "HOUSING_BLOCK";
   if (
     cost.titanium > Math.max(capacity, stock.titanium) ||
     cost.silicate > Math.max(capacity, stock.silicate) ||

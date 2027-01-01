@@ -1,6 +1,7 @@
+import { hasPlanning, useGame } from "@/context/GameContext";
 import MiningOverview from "@/pages/game/MiningOverview";
 import { lazy, Suspense, useEffect, useRef } from "react";
-import { BrowserRouter, Routes, Route, Navigate, useMatch } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useMatch, Outlet, Link } from "react-router-dom";
 import { useAuth, SignedOut, RedirectToSignIn } from "@clerk/clerk-react";
 import { Toaster } from "sonner";
 
@@ -31,6 +32,21 @@ const Profile = lazy(() => import("./pages/game/Profile"));
 const BotConsole=lazy(()=>import("./pages/game/bots/BotConsole"));
 const BalanceLab = lazy(() => import("./pages/game/balance/BalanceLab"));
 const Wiki = lazy(() => import("./wiki/Wiki"));
+function PlanningRoutes() {
+  const { user } = useGame();
+  if (!user) return null;
+  if (hasPlanning(user)) return <Outlet />;
+  return (
+    <section className="space-y-3">
+      <h1>Empire management</h1>
+      <p>Research Construction Planning to manage colonies, create tags and follow build templates.</p>
+      <Link to="/techtree" state={{ reviewNodeId: "PLANNING" }} className="text-primary">
+        View Construction Planning →
+      </Link>
+    </section>
+  );
+}
+
 function PrivateGame() {
   const wiki = useMatch("/wiki/*");
   const profile = useMatch("/profile/*");
@@ -79,12 +95,14 @@ export default function App() {
           <Route path="/trading" element={<Trading />} />
           <Route path="/wormholes" element={<WormholeInvasions />} />
           <Route path="/messages" element={<Messages />} />
-          <Route path="/planets" element={<Planets />} />
-          <Route path="/templates" element={<Templates />} />
-          <Route path="/templates/new" element={<Templates />} />
-          <Route path="/templates/edit/:id" element={<Templates />} />
+          <Route element={<PlanningRoutes />}>
+            <Route path="/planets" element={<Planets />} />
+            <Route path="/templates" element={<Templates />} />
+            <Route path="/templates/new" element={<Templates />} />
+            <Route path="/templates/edit/:id" element={<Templates />} />
+            <Route path="/tags" element={<Tags />} />
+          </Route>
           <Route path="/techtree" element={<Techtree />} />
-          <Route path="/tags" element={<Tags />} />
           <Route path="/admin/bots" element={<Suspense fallback={<p>Loading commanders…</p>}><BotConsole /></Suspense>} />
           <Route path="/admin" element={<AdminPanel />} />
           <Route path="/admin/balance" element={<Suspense fallback={<p>Loading Balance Lab…</p>}><BalanceLab /></Suspense>} />

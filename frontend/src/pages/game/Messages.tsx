@@ -343,7 +343,7 @@ function Row({
       </div>
       {open && (
         <div className="mail-detail">
-          <Report d={d} tags={m.tags} createdAt={m.createdAt} />
+          <Report d={d} messageId={m.id} tags={m.tags} createdAt={m.createdAt} />
           <footer>
             <time dateTime={m.createdAt}>{date.toLocaleString()}</time>
             <button disabled={busy} onClick={remove}>

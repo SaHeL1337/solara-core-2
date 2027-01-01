@@ -215,3 +215,57 @@
   position: sticky;
   bottom: 0;
 }
+
+.scan-raid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  font-size: 15px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.scan-raid-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px 12px;
+}
+.scan-raid-line span, .scan-projection {
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+.scan-raid ul {
+  display: grid;
+  gap: 4px;
+  color: #ffce88;
+  font-size: 14px;
+}
+.scan-raid li {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+.scan-raid li svg {
+  flex: none;
+  transform: translateY(3px);
+}
+.scan-raid a {
+  color: var(--primary);
+  padding-block: 6px;
+}
+.scan-raid button {
+  min-height: 42px;
+  padding: 8px 14px;
+  border-radius: 5px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 650;
+}
+.scan-raid button:disabled {
+  opacity: 0.6;
+}

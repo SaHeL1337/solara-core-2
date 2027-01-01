@@ -8,7 +8,7 @@ import {
 } from "../conquest/progress";
 import { empty, materials, total, type Ore } from "../mining/rules";
 import { spec } from "../rifts/rules";
-import { raidLoot, resolveBattle, type Unit } from "./engine";
+import { raidLoot, resolveBattle, suggestedMargin, type Unit } from "./engine";
 import { raidReturn } from "../frontier/pirates";
 
 type Counts = Record<string, number>;
@@ -164,7 +164,7 @@ function suggest(p: Plan, now: Date) {
     const r = predict(p, selected, p.defenders, now);
     if (guard) return false;
     if (p.mission === "HOLD") return !r.siege?.failing && r.occupation >= 10;
-    if (!r.attackerWon || r.ratio < 1.5 || r.siege?.failing) return false;
+    if (!r.attackerWon || r.ratio < suggestedMargin || r.siege?.failing) return false;
     if (p.mission === "ATTACK") return r.cargo >= loot;
     return p.mission !== "CONQUER" || !!p.neutral || r.occupation >= 25;
   };

@@ -1,10 +1,11 @@
+import { requirePlanning } from "../../middleware/planning";
 import { Router } from "express";
 import * as templatesController from "./templates.controller";
 import { requireAuth } from "../../middleware/auth";
 
 const router = Router();
 
-router.use(requireAuth);
+router.use(requireAuth, requirePlanning);
 
 router.get("/", templatesController.getTemplates);
 router.get("/config", templatesController.getConfig);

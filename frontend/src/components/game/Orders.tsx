@@ -33,6 +33,7 @@ const marketPath = (key: string, need: number) =>
 
 type RowProps = {
   anchor?: string;
+  suggested?: boolean;
   name: string;
   image: string;
   wikiPath?: string;
@@ -48,6 +49,7 @@ type RowProps = {
 
 export function OrderRow({
   anchor,
+  suggested,
   name,
   image,
   wikiPath,
@@ -71,13 +73,20 @@ export function OrderRow({
     <>
       <ModelImage src={image} alt="" />
       <span>
+        {suggested && <b className="plan-marker">Next in plan</b>}
         <strong>{name}</strong>
         <span>{subtitle}</span>
       </span>
     </>
   );
   return (
-    <article className="order" ref={row} id={anchor}>
+    <article
+      className={suggested ? "order suggested" : "order"}
+      ref={row}
+      id={anchor}
+      tabIndex={suggested ? -1 : undefined}
+      aria-label={suggested ? "Next in plan · " + name : undefined}
+    >
       {wikiPath ? (
         <Link className="order-name" to={wikiPath} title={"Open " + name + " in the wiki"}>
           {heading}

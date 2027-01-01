@@ -1,5 +1,5 @@
 import { command, type CommandTx } from "../../lib/command";
-import { isBasicOutpost, outpostPrerequisite } from "../templates/basicOutpost";
+import { isAdaptivePlan, outpostPrerequisite } from "../templates/basicOutpost";
 import { Prisma } from "../../generated/prisma";
 import { prisma } from "../../lib/prisma";
 import { constructionQueue, buildings, ships } from "../../config/balance";
@@ -16,13 +16,20 @@ export type Plan = {
   buildings: string[];
   ships: Record<string, number>;
 };
-export function assignment(p: World, plans: Plan[]) {
+export function assignment(p: Pick<World, "planId" | "tagIds">, plans: Plan[]) {
   if (p.planId) return plans.find((t) => t.id === p.planId);
   const matches = plans.filter((t) => t.tagId && p.tagIds.includes(t.tagId));
   return matches.length === 1 ? matches[0] : undefined;
 }
 
-export function nextUpgrade(p: World, plan: Plan) {
+type BuildState = Pick<
+  World,
+  "buildings" | "population" | "storageCapacity" | "titanium" | "silicate" | "isotope"
+> & {
+  construction: { type: string; level: number }[];
+};
+
+export function nextUpgrade(p: BuildState, plan: Plan) {
   const level = { ...p.buildings };
   for (const item of p.construction) level[item.type] = item.level;
   const seen: Record<string, number> = {};
@@ -30,21 +37,26 @@ export function nextUpgrade(p: World, plan: Plan) {
     seen[type] = (seen[type] || 0) + 1;
     return seen[type] > (level[type] || 0);
   });
-  if (!next || !isBasicOutpost(plan.buildings)) return next;
-  const prerequisite = outpostPrerequisite(
-    next,
-    (level[next] || 0) + 1,
-    p.population,
-    p.storageCapacity,
-    p,
-  );
-  if (
-    !prerequisite ||
-    p.construction.some((q) => q.type === prerequisite) ||
-    (level[prerequisite] || 0) >= buildings[prerequisite].maxLevel
-  )
-    return next;
-  return prerequisite;
+  if (!next || !isAdaptivePlan(plan.buildings)) return next;
+  // Housing can itself require a storage upgrade on a captured planet.
+  let type = next;
+  while (true) {
+    const prerequisite = outpostPrerequisite(
+      type,
+      (level[type] || 0) + 1,
+      p.population,
+      p.storageCapacity,
+      p,
+    );
+    if (
+      !prerequisite ||
+      prerequisite === type ||
+      p.construction.some((q) => q.type === prerequisite) ||
+      (level[prerequisite] || 0) >= buildings[prerequisite].maxLevel
+    )
+      return type;
+    type = prerequisite;
+  }
 }
 
 type Price = { titanium: number; silicate: number; isotope: number; population?: number };
@@ -72,7 +84,7 @@ function buildingOrder(p: World, type: string, tech: Set<string>, auto: boolean)
 // Show progress against the actual template levels. A higher level of one
 // building cannot compensate for a missing level of another.
 export function constructionStatus(p: World, plan: Plan | undefined, tech: Set<string>) {
-  if (!p.autoBuild || !plan) return;
+  if (!plan) return;
   const left = { ...p.buildings };
   let done = 0;
   for (const type of plan.buildings) {
@@ -85,11 +97,15 @@ export function constructionStatus(p: World, plan: Plan | undefined, tech: Set<s
   if (p.construction.length) return { done, total };
   const next = nextUpgrade(p, plan);
   if (!next) return { done, total, status: "Plan complete" };
-  const { config, level, reason } = buildingOrder(p, next, tech, true);
+  const { config, level, reason } = buildingOrder(p, next, tech, p.autoBuild);
   return {
     done,
     total,
-    status: tech.has("AUTO_BUILD") ? reason || "Ready for next check" : "Automation locked",
+    status: !p.autoBuild
+      ? reason || "Suggested upgrade"
+      : tech.has("AUTO_BUILD")
+        ? reason || "Ready for next check"
+        : "Automation locked",
     next: config.name + " " + level,
   };
 }

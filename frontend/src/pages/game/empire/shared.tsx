@@ -21,6 +21,7 @@ export type World = {
   tagIds: string[];
   plan?: string;
   assigned?: string;
+  planId: string | null;
   autoBuild: boolean;
   autoConstruction?: { done: number; total: number; status?: string; next?: string };
   autoShips: boolean;

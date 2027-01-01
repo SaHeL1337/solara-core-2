@@ -1,6 +1,6 @@
 # Empire management
 
-Open Empire to manage multiple colonies. Your planets keep their own stockpiles, housing, fleets and queues. Flux, research and colony licenses are shared.
+Research **Construction Planning** after [Basic Production](research.md) to unlock Empire, Templates and Tags. You can switch planets and buy licenses from the conquest planner before then. Your planets keep their own stockpiles, housing, fleets and queues. Flux, research and colony licenses are shared.
 
 ## Colony licenses
 
@@ -20,9 +20,16 @@ Create groups with colored tags. A planet can belong to several groups, such as 
 
 ## Templates
 
-A template defines construction order and fleet targets. Use Basic Outpost or Industrial Core as supplied, or choose **Customize** to save an editable copy. When building a plan from scratch, start with housing for your workers. A single matching tag can supply a template. A direct assignment takes priority and resolves conflicting tags. Reassigning turns automation off.
+In **Buildings**, select a template for the current planet. Tap the next upgrade to jump to the row marked **Next in plan**. The suggestion skips finished and queued levels, even if you built them out of order. You decide when to spend resources. Assigning a template places no orders.
 
-**Basic Outpost** grows into a fully developed colony. It starts all three resource buildings, unlocks a small shipyard and prioritizes mining through level 40. Storage and housing can move forward when the next step cannot fit. After the mines reach their caps, the plan finishes the other buildings. Its fleet target stays at five Miners and two Fighters.
+Both plans start all three mines, keep titanium ahead of silicate and isotope, and open the Shipyard at Titanium Mine 5. Storage and housing move forward if the next step cannot fit. Government upgrades shorten later builds.
+
+- **Basic Outpost** brings in shields and planetary defense as mining grows. It eventually finishes every building. Its fleet target is five Miners and two Fighters.
+- **Industrial Core** gives titanium a larger lead and develops the Trading Hub early for exports. It finishes all mines, Storage, Government and the Trading Hub, with housing for the workforce and fleet. It stops at Shipyard 5 and leaves defenses to you. Its fleet target is 20 Miners, five Fighters and two Scanners.
+
+Choose **Customize** in Templates to save an editable copy. Each entry raises one building by one level. The preview includes your starting workforce. Edited build orders follow the sequence you choose, so include housing and storage before expensive upgrades.
+
+A single matching tag can supply a template. A direct assignment takes priority and resolves conflicting tags. Reassigning turns automation off and leaves queued orders running.
 
 **Queue next upgrade** skips levels already built or queued. If the next step cannot be paid for locally, that planet waits. **Fill construction queues** follows the plan until all [construction slots](buildings.md) are full or the next order is blocked.
 

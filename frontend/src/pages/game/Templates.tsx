@@ -1,3 +1,4 @@
+import { useColonyPlan } from "./useColonyPlan";
 import { ModelImage } from "@/components/game/ModelImage";
 import { buildingArt } from "@/lib/buildingArt";
 import { shipArt } from "@/lib/shipArt";
@@ -6,7 +7,7 @@ import { useState, useMemo, useEffect, useRef } from "react";
 import { useGame } from "@/context/GameContext";
 import { formatNumber } from "@/lib/utils";
 import api from "@/lib/api";
-import { simulateTemplate } from "@/lib/templateSim";
+import { simulateTemplate, type BuildingLimits } from "@/lib/templateSim";
 import { toast } from "sonner";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
 import {
@@ -27,12 +28,12 @@ const BUILDING_NAMES: Record<string, string> = {
   SILICATE_MINE: "Silicate Mine",
   ISOTOPE_COLLECTOR: "Isotope Collector",
   SHIPYARD: "Shipyard",
-  SHIELD_GENERATOR: "Shield Generator",
-  HOUSING_BLOCK: "Housing Block",
-  GOVERNMENT_BUILDING: "Government Building",
   STORAGE: "Storage",
   TRADING_HUB: "Trading Hub",
+  HOUSING_BLOCK: "Housing Block",
+  GOVERNMENT_BUILDING: "Government Building",
   PLANETARY_DEFENSE: "Planetary Defense",
+  SHIELD_GENERATOR: "Shield Generator",
 };
 
 function BuildOrder({ steps }: { steps: string[] }) {
@@ -46,11 +47,11 @@ function BuildOrder({ steps }: { steps: string[] }) {
     <div className="mt-4 space-y-3">
       {!expanded && (
         <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
-          {Object.entries(levels).map(([type, level]) => (
+          {Object.keys(BUILDING_NAMES).filter(type => levels[type]).map(type => (
             <div key={type} className="flex items-center gap-2 text-sm">
-              <ModelImage src={buildingArt(type, level)} alt="" className="w-9 h-8 object-contain" />
+              <ModelImage src={buildingArt(type, levels[type])} alt="" className="w-9 h-8 object-contain" />
               <span className="text-muted-foreground">{BUILDING_NAMES[type] || type}</span>
-              <strong className="ml-auto text-primary">{level}</strong>
+              <strong className="ml-auto text-primary">{levels[type]}</strong>
             </div>
           ))}
         </div>
@@ -75,6 +76,7 @@ function BuildOrder({ steps }: { steps: string[] }) {
 export default function Templates() {
   const { user, refreshUser } = useGame();
   const navigate = useNavigate();
+  const { planet, saving, assign } = useColonyPlan();
   const { id } = useParams();
   const location = useLocation();
 
@@ -94,14 +96,16 @@ export default function Templates() {
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
 
   // Dynamic API Configuration States
+  const [startingCrew, setStartingCrew] = useState(0);
   const [baseStorage, setBaseStorage] = useState(0);
-  const [buildingsConfig, setBuildingsConfig] = useState<Record<string, any>>({});
+  const [buildingsConfig, setBuildingsConfig] = useState<BuildingLimits>({});
   const [shipsConfig, setShipsConfig] = useState<Record<string, any>>({});
 
   useEffect(() => {
     api
       .get("/templates/config")
       .then((res) => {
+        setStartingCrew(res.data.data.startingCrew);
         setBaseStorage(res.data.data.baseStorage);
         setBuildingsConfig(res.data.data.buildings || {});
         setShipsConfig(res.data.data.ships || {});
@@ -125,7 +129,7 @@ export default function Templates() {
     const match = user?.templates.find((t) => t.id === (id || copyId));
     if ((!isNew || copyId) && !match) return;
     loaded.current = key;
-    setTemplateName(match?.name.replace(" (Predefined)", "") ?? "");
+    setTemplateName(copyId && match ? ("My " + match.name).slice(0, 50) : match?.name ?? "");
     setTemplateTagId(match?.tagId ?? null);
     setTemplateBuildings(match?.buildings ?? []);
     setTemplateShips(match?.ships ?? {});
@@ -141,8 +145,8 @@ export default function Templates() {
         theoreticalRemainingHousing: 0,
       };
     }
-    return simulateTemplate(templateBuildings, templateShips, buildingsConfig, shipsConfig, baseStorage);
-  }, [templateBuildings, templateShips, buildingsConfig, shipsConfig, baseStorage]);
+    return simulateTemplate(templateBuildings, templateShips, buildingsConfig, shipsConfig, baseStorage, startingCrew);
+  }, [templateBuildings, templateShips, buildingsConfig, shipsConfig, baseStorage, startingCrew]);
 
   // check if a building can be appended
   const canAppendBuilding = (type: string) => {
@@ -157,7 +161,7 @@ export default function Templates() {
 
     // Simulate appending this building to the current end
     const tempSeq = [...templateBuildings, ...Array(Math.min(extra, max - currentLevel)).fill(type)];
-    const testSim = simulateTemplate(tempSeq, templateShips, buildingsConfig, shipsConfig, baseStorage);
+    const testSim = simulateTemplate(tempSeq, templateShips, buildingsConfig, shipsConfig, baseStorage, startingCrew);
     return !testSim.errors.some((err) => {
       const match = /^Step (\d+):/.exec(err);
       return match && Number(match[1]) > templateBuildings.length;
@@ -167,7 +171,7 @@ export default function Templates() {
   const maxShipsPossible = useMemo(() => {
     const housing = Math.max(
       0,
-      simulateTemplate(templateBuildings, {}, buildingsConfig, shipsConfig, baseStorage).theoreticalRemainingHousing,
+      simulateTemplate(templateBuildings, {}, buildingsConfig, shipsConfig, baseStorage, startingCrew).theoreticalRemainingHousing,
     );
     return Object.fromEntries(
       Object.entries(shipsConfig).map(([type, c]) => [
@@ -175,7 +179,7 @@ export default function Templates() {
         Math.floor(housing / Math.max(c.cost.population, 1)),
       ]),
     );
-  }, [templateBuildings, buildingsConfig, shipsConfig, baseStorage]);
+  }, [templateBuildings, buildingsConfig, shipsConfig, baseStorage, startingCrew]);
 
   const handleSaveTemplate = async () => {
     if (!templateName.trim()) {
@@ -276,6 +280,10 @@ export default function Templates() {
             </button>
           </div>
 
+          <p className="text-sm text-muted-foreground">
+            Pick a plan to highlight the next upgrade in Buildings. Assigning a plan spends nothing.
+            Use <button className="text-primary" onClick={() => navigate("/planets")}>Empire</button> for bulk orders and automation.
+          </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {userTemplates.length === 0 ? (
               <div className="col-span-2 bg-card border border-border p-12 text-center">
@@ -288,15 +296,15 @@ export default function Templates() {
                 return (
                   <div
                     key={template.id}
-                    className="bg-card border border-border p-5 flex flex-col justify-between gap-4 shadow-lg hover:border-input transition-colors"
+                    className="min-w-0 bg-card border border-border rounded-md p-4 flex flex-col justify-between gap-4"
                   >
                     <div>
-                      <div className="flex justify-between items-start gap-4">
+                      <div className="flex flex-wrap justify-between items-start gap-2">
                         <div>
-                          <h4 className="text-sm font-bold text-foreground tracking-normal">
+                          <h4 className="text-lg font-bold break-all">
                             {template.name}
                           </h4>
-                          <div className="flex items-center gap-1.5 mt-1">
+                          {!template.isPredefined && <div className="flex items-center gap-1.5 mt-1">
                             <TagIcon className="w-3 h-3 text-subtle" />
                             {template.tag ? (
                               <span
@@ -314,7 +322,7 @@ export default function Templates() {
                                 Not tagged
                               </span>
                             )}
-                          </div>
+                          </div>}
                         </div>
 
                         {!template.isPredefined ? (
@@ -342,6 +350,9 @@ export default function Templates() {
                         )}
                       </div>
 
+                      {template.description && (
+                        <p className="text-sm text-muted-foreground mt-2">{template.description}</p>
+                      )}
                       <BuildOrder steps={template.buildings} />
 
                       {/* Template fleet target with tiny thumbnails */}
@@ -374,6 +385,17 @@ export default function Templates() {
                         </div>
                       </div>
                     </div>
+                    {planet && (
+                      <button
+                        className="rounded border border-primary/40 bg-primary/10 px-3 py-2 font-bold text-primary hover:bg-primary/20"
+                        disabled={saving}
+                        onClick={async () => {
+                          if (planet.planId === template.id || await assign(template.id)) navigate("/buildings");
+                        }}
+                      >
+                        {planet.planId === template.id ? "View in Buildings" : "Use on " + planet.name}
+                      </button>
+                    )}
                   </div>
                 );
               })
@@ -410,6 +432,7 @@ export default function Templates() {
                   </label>
                   <input
                     type="text"
+                    maxLength={50}
                     placeholder="E.g. Mineral Hub Base..."
                     value={templateName}
                     onChange={(e) => setTemplateName(e.target.value)}
@@ -442,8 +465,8 @@ export default function Templates() {
                     Construction order
                   </h3>
                   <p className="text-[13px] text-subtle mt-0.5">
-                    Start with housing for workers. Each step raises the target by one level. Existing
-                    and queued levels are skipped.
+                    Start with the three mines. The preview includes {formatNumber(startingCrew)} starting workers.
+                    Each step adds one level. Built and queued levels are skipped.
                   </p>
                 </div>
 
@@ -613,6 +636,7 @@ export default function Templates() {
                     const count = templateShips[type] || 0;
                     const maxVal = maxShipsPossible[type] || 0;
                     const meta = shipsConfig[type] || {};
+                    if (!count && meta.allowedClasses && !meta.allowedClasses.includes(user.playerClass)) return null;
                     const popCost = meta.cost?.population || 0;
                     return (
                       <div

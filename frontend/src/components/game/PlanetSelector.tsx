@@ -1,5 +1,5 @@
 import { planetImage } from "@/lib/planets";
-import { useGame } from "@/context/GameContext";
+import { hasPlanning, useGame } from "@/context/GameContext";
 import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { Modal } from "@/pages/game/empire/shared";
@@ -53,7 +53,7 @@ export function PlanetSelector() {
                   go(0);
                 }}
               />
-              <select
+              {hasPlanning(user) && !!user?.tags.length && <select
                 aria-label="Group"
                 value={tag}
                 onChange={(e) => {
@@ -67,7 +67,7 @@ export function PlanetSelector() {
                     {t.name}
                   </option>
                 ))}
-              </select>
+              </select>}
             </div>
             <div className="grid gap-1">
               {matches.slice(page * 10, page * 10 + 10).map((p) => (

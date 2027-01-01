@@ -510,7 +510,7 @@
   .em-ledger[data-tab="Overview"] td:first-child {
     grid-column: span 5;
   }
-  .em-ledger[data-tab="Overview"] td:last-child {
+  .em-ledger[data-tab="Overview"] td:last-child:not([data-label]) {
     grid-area: 1/6;
     text-align: right;
   }
