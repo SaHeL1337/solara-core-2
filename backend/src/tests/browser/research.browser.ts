@@ -13,6 +13,7 @@ it("follows a five-tier research goal from desktop to phone without auto-spendin
   await page.goto("/techtree");
   const node = (id: string) => page.locator("#node-" + id + ":visible");
   await node("FAST_FREIGHT").waitFor();
+  expect(await page.locator(".page-title").innerText()).toMatch(/^Research\s+0 \/ 22 complete$/);
   await fits(page);
   expect(await page.locator(".technology").count()).toBe(22);
   await page.locator(".tree-links path").first().waitFor({ state: "attached" });
@@ -57,6 +58,7 @@ it("follows a five-tier research goal from desktop to phone without auto-spendin
   const phone = await player("Aster", 390);
   await phone.goto("/techtree");
   await button(phone, "Clear goal").waitFor();
+  expect(await phone.locator(".page-title").innerText()).toMatch(/^Research\s+1 \/ 22 complete$/);
   const target = phone.locator("#node-FAST_FREIGHT:visible");
   if (!(await target.isVisible())) {
     await phone
