@@ -153,6 +153,38 @@ type Board = {
   rows: Standing[];
 };
 
+const dailyRank = (score: Prisma.Sql) =>
+  Prisma.sql`CASE WHEN ${score} > 0 THEN rank() OVER (PARTITION BY day ORDER BY ${score} DESC) END`;
+
+type Overall = { rank: number | null; score: number };
+
+async function loadOverall() {
+  const rows = await prisma.$queryRaw<(Overall & { userId: string })[]>`
+    SELECT "userId", (${columns.all})::float8 AS score, (${dailyRank(columns.all)})::int AS rank
+    FROM "Highscore" WHERE day = (SELECT max(day) FROM "Highscore")
+  `;
+  return new Map(rows.map(({ userId, rank, score }) => [userId, { rank, score }]));
+}
+
+// Snapshots store points, not places. Share one global ranking across map requests.
+// Each publication inserts every row in one transaction (xmin), even on a forced
+// refresh at the same timestamp. The count also catches individual player resets.
+let overall: { version: string; standings: ReturnType<typeof loadOverall> } | undefined;
+export async function overallStandings() {
+  const [snapshot] = await prisma.$queryRaw<{ version: string }[]>`
+    SELECT concat(max(xmin::text::bigint), '/', count(*)) AS version
+    FROM "Highscore" WHERE day = (SELECT max(day) FROM "Highscore")
+  `;
+  if (overall?.version !== snapshot.version) {
+    const standings = loadOverall();
+    overall = { version: snapshot.version, standings };
+    standings.catch(() => {
+      if (overall?.standings === standings) overall = undefined;
+    });
+  }
+  return overall.standings;
+}
+
 export async function getHighscores(
   userId: string,
   category: Category,
@@ -166,7 +198,7 @@ export async function getHighscores(
     WITH latest AS (SELECT max(day) d FROM "Highscore"),
     scored AS (
       SELECT h.*, buildings + units + research AS total, ${score} AS value,
-        CASE WHEN ${score} > 0 THEN rank() OVER (PARTITION BY day ORDER BY ${score} DESC) END AS place
+        ${dailyRank(score)} AS place
       FROM "Highscore" h CROSS JOIN latest WHERE day >= d - 1
     ), standings AS (
       SELECT s.*, u."isNpc" AS npc, coalesce(nullif(btrim(u."displayName"), ''), 'Commander') AS name,

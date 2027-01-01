@@ -46,7 +46,13 @@ export type SpaceObject = {
   owner?: string;
   protected?: boolean;
   housing?: { free: number; capacity: number };
-  commander?: { key: string; npc: boolean; name: string; planets: number };
+  commander?: {
+    key: string;
+    npc: boolean;
+    name: string;
+    planets: number;
+    overall?: { rank: number | null; score: number };
+  };
   planetType?: PlanetType;
   titanium?: number;
   silicate?: number;
@@ -150,6 +156,7 @@ function ObjectPanel({
 
   const control = ownership(object.owner, user?.id);
   const isSelf = isPlanet && control === "own";
+  const rival = isPlanet && control === "other" ? object.commander : undefined;
   const userPlanet = isSelf ? user?.planets?.find((p) => p.id === object.id) : undefined;
   const userTags = user?.tags || [];
 
@@ -260,15 +267,24 @@ function ObjectPanel({
           </div>
         )}
         {isPlanet && (
-          <div className="intel-row">
-            <span>
-              {object.commander && !isSelf ? (
-                <Commander profile={object.commander} />
-              ) : (
-                ownershipLabels[control]
+          <div>
+            <div className="intel-row">
+              <span className={rival ? "truncate" : undefined}>
+                {rival ? <Commander profile={rival} /> : ownershipLabels[control]}
+              </span>
+              {!isSelf && (
+                <span className="shrink-0">{pending ? <ScanCountdown fleet={pending} /> : intel}</span>
               )}
-            </span>
-            {!isSelf && <span>{pending ? <ScanCountdown fleet={pending} /> : intel}</span>}
+            </div>
+            {rival && (
+              <div className="commander-standing">
+                <span>
+                  {formatNumber(rival.planets)} {rival.planets === 1 ? "planet" : "planets"} ·{" "}
+                  {rival.overall?.rank ? "Rank #" + formatNumber(rival.overall.rank) : "Unranked"}
+                </span>
+                {rival.overall && <span> · {formatNumber(rival.overall.score)} points</span>}
+              </div>
+            )}
           </div>
         )}
         {isPlanet && object.owner && object.owner !== "SYSTEM" && <NightClock planet />}

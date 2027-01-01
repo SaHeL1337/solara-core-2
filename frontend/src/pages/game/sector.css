@@ -432,6 +432,19 @@
 .colony-tags {
   color: var(--muted-foreground);
 }
+/* Only the points can wrap. Keep that entire fragment off the first line
+   when it doesn't fit, without measuring text on every target change. */
+.commander-standing {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.25em;
+  max-height: 1.5em;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
 .threat-level {
   gap: 4px;
 }

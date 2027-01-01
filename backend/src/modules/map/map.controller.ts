@@ -1,7 +1,8 @@
 import { profile } from "../rifts/operation";
 import { siteDetails } from "../frontier/sites";
 import { regionSummary } from "../frontier/regions";
-import {profileKey} from "../users/names";
+import { profileKey } from "../users/names";
+import { overallStandings } from "../statistics/highscores";
 import { protectionUntil } from "../users/protection";
 import { prisma } from "../../lib/prisma";
 import { fieldInfo, visibleStock } from "../mining/mining.service";
@@ -11,6 +12,25 @@ import { conquestPercent } from "../conquest/progress";
 import { Request, Response } from "express";
 import * as mapService from "./map.service";
 import { SpaceObjectType } from "../../generated/prisma";
+
+type MapPlanet = Awaited<ReturnType<typeof mapService.getTargetInfo>>["targetObject"]["planet"];
+
+async function commanderLookup(objects: { planet: MapPlanet }[], viewer: string) {
+  const hasRival = objects.some(
+    ({ planet }) => planet && planet.ownerId !== "SYSTEM" && planet.ownerId !== viewer,
+  );
+  const standings = hasRival ? await overallStandings() : undefined;
+  return (planet: MapPlanet) => {
+    if (!planet || planet.ownerId === "SYSTEM") return;
+    return {
+      key: profileKey(planet.ownerId),
+      npc: planet.owner.isNpc,
+      name: planet.owner.displayName || "Commander",
+      planets: planet.owner._count.planets,
+      overall: planet.ownerId === viewer ? undefined : standings?.get(planet.ownerId),
+    };
+  };
+}
 
 export const getObjectsInBounds = async (req: Request, res: Response) => {
   try {
@@ -38,6 +58,8 @@ export const getObjectsInBounds = async (req: Request, res: Response) => {
       userId,
       req.query.view === "galaxy",
     );
+
+    const commander = await commanderLookup(spaceObjects, userId);
 
     // Map database enum types to frontend Map object types expected
     const formattedObjects = spaceObjects.map((obj) => {
@@ -133,9 +155,7 @@ export const getObjectsInBounds = async (req: Request, res: Response) => {
         housing: obj.planet && obj.planet.ownerId === userId
           ? { free: obj.planet.population, capacity: obj.planet.populationCapacity }
           : undefined,
-        commander: obj.planet && obj.planet.ownerId !== "SYSTEM"
-          ? { key: profileKey(obj.planet.ownerId), npc: obj.planet.owner.isNpc, name: obj.planet.owner.displayName || "Commander", planets: obj.planet.owner._count.planets }
-          : undefined,
+        commander: commander(obj.planet),
         ...(mappedType === "asteroid"
           ? {
               ...visibleStock(obj, obj.asteroid),
@@ -167,7 +187,9 @@ export const getTargetInfo = async (req: Request, res: Response) => {
       return res.status(400).json({ error: "Invalid parameters" });
     }
 
-    const { targetObject: obj, distance } = await mapService.getTargetInfo(x, y, originPlanetId, (req as any).auth.userId);
+    const userId = (req as any).auth.userId;
+    const { targetObject: obj, distance } = await mapService.getTargetInfo(x, y, originPlanetId, userId);
+    const commander = await commanderLookup([obj], userId);
 
     let mappedType = "planet";
     switch (obj.type) {
@@ -217,9 +239,7 @@ export const getTargetInfo = async (req: Request, res: Response) => {
       planetType: obj.planet?.planetType,
       owner: obj.planet?.ownerId,
       protected: obj.planet ? !!(await protectionUntil(obj.planet.ownerId)) : undefined,
-      commander: obj.planet && obj.planet.ownerId !== "SYSTEM"
-        ? { key: profileKey(obj.planet.ownerId), npc: obj.planet.owner.isNpc, name: obj.planet.owner.displayName || "Commander", planets: obj.planet.owner._count.planets }
-        : undefined,
+      commander: commander(obj.planet),
       distance: Number(distance.toFixed(2)),
       ...(mappedType === "asteroid" ? visibleStock(obj, obj.asteroid) : {}),
       conquest: conquestData,
