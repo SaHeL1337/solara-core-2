@@ -3,11 +3,6 @@
   min-width: 0;
   gap: 14px;
 }
-.science .page-title nav {
-  font-size: 15px;
-  color: var(--muted-foreground);
-}
-.science .page-title nav a,
 .science .cost svg:first-child {
   color: var(--chart-5);
 }
@@ -508,7 +503,7 @@
   .science .technology img {
     min-height: 72px;
   }
-  .science .page-title nav {
+  .science .page-title > span {
     font-size: 14px;
   }
   .research-dialog article {
