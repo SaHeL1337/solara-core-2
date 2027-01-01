@@ -32,6 +32,9 @@ model MarketOffer {
   targetName String?
   acceptedAt DateTime?
   arrivesAt DateTime?
+  // Actual material overflow at delivery. Each receipt exposes only its own loss.
+  makerOverflow Int @default(0)
+  takerOverflow Int @default(0)
   sourceReturn DateTime?
   targetReturn DateTime?
   reason String?

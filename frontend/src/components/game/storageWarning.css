@@ -1,0 +1,47 @@
+.cargo-warning-row {
+  position: relative;
+}
+.cargo-warning-row > :is(.journey, .fleet-operation) {
+  padding-left: 43px;
+}
+.cargo-warning-row > button.cargo-warning {
+  position: absolute;
+  top: 50%;
+  left: 3px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: none;
+  color: var(--chart-5);
+  cursor: help;
+}
+.cargo-warning:focus-visible {
+  outline: 2px solid currentColor;
+}
+.cargo-tooltip {
+  pointer-events: none;
+  position: fixed;
+  z-index: 1200;
+  width: min(276px, calc(100vw - 20px));
+  padding: 12px 14px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: 0 6px 24px #0006;
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.cargo-tooltip strong {
+  color: var(--chart-5);
+}
+.cargo-tooltip small {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}

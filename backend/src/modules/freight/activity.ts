@@ -1,3 +1,4 @@
+import { arrivals, freightTarget } from "../resources/arrivals";
 import { prisma } from "../../lib/prisma";
 import { activeOffers, receipt } from "../market/receipts";
 import { total, type Ore } from "../mining/rules";
@@ -17,6 +18,7 @@ export async function tradingActivity(userId: string, planetId: string, level: n
       select: {
         id: true,
         originId: true,
+        destinationId: true,
         origin: true,
         destination: true,
         phase: true,
@@ -33,7 +35,21 @@ export async function tradingActivity(userId: string, planetId: string, level: n
     }),
     activeOffers(userId, planetId, now),
   ]);
-  const trades = offers.map((f) => receipt(f, userId));
+  const forecast = await arrivals(
+    userId,
+    [
+      ...shipments.map(freightTarget),
+      ...(offers.some((f) => f.phase === "TRANSIT" || f.phase === "OPEN") ? [planetId] : []),
+    ],
+    now,
+  );
+  const trades = offers.map((f) => ({
+    ...receipt(f, userId),
+    overflow:
+      f.phase === "OPEN"
+        ? forecast.listing(planetId, f.want, f.wantAmount)
+        : forecast.warning(f.id),
+  }));
   const limit = capacity(level);
   let marketCargo = 0,
     transportCargo = 0;
@@ -50,7 +66,11 @@ export async function tradingActivity(userId: string, planetId: string, level: n
   }
   const flights = trades.filter((t) => t.phase !== "OPEN");
   const entries = [
-    ...shipments.map((trip) => ({ kind: "shipment" as const, trip, due: trip.dueAt })),
+    ...shipments.map((trip) => ({
+      kind: "shipment" as const,
+      trip: { ...trip, overflow: forecast.warning(trip.id) },
+      due: trip.dueAt,
+    })),
     ...trades.map((trade) => ({
       kind: "market" as const,
       trade,

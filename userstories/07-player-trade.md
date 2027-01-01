@@ -16,7 +16,7 @@ Open **Trading → Market** on a planet with a Trading Hub. The player chooses *
 
 This example uses planets 12 light years apart. One click accepts the selected portion and dispatches both convoys. A listing stays open until filled, withdrawn or invalidated. No expiry timer, auto-renewal, bidding, private deals or long-term contracts.
 
-- Show all offers within the poster's time limit from the selected planet. Filter by what I need, what I can give and maximum wait. Sort comparable offers by price per 1,000 or soonest delivery. Show an unavailable action with a reason if stock, capacity or room is missing.
+- Show all offers within the poster's time limit from the selected planet. Filter by what I need, what I can give and maximum wait. Sort comparable offers by price per 1,000 or soonest delivery. Show an unavailable action with a reason if stock or cargo capacity is missing.
 - From a blocked building or ship order, **Find supplies** filters by the missing material. Show local production time and any faster [own-planet freight](01-freight.md) option beside the market.
 - Show the public commander name, terms and route time. Accepted receipts include planet names. Keep other stock, balances, production and convoys private.
 - Keep the existing [Flux exchange](../frontend/src/wiki/articles/trading.md#exchange-rate) one-way. Only the exchange and other established rewards issue Flux. A player trade moves existing Flux. A commander with no neighbours can still progress.
@@ -28,7 +28,7 @@ Use one shared cargo allowance per planet. A level 1 hub has 10,000 total cargo 
 - Each planet commits only what it sends. Reserve the poster's outgoing goods and cargo space immediately. At acceptance, convert that reservation to a trip without charging twice. The other planet commits its own goods and cargo then. In the example the hubs commit 1,000 and 900 respectively. Each commitment lasts through the empty return.
 - Reserved stock stays in local storage, counts against the cap and remains lootable. Building, exchanging and automatic freight must leave it alone. Before resolving loot, cancel material listings and expose the released stock to the raid.
 - Posting Flux reserves it from the global spendable balance. Flux travels electronically and consumes no cargo. Only the material supplier dispatches a convoy. Anchor every offer to a planet and limit open listings per commander, including Flux bids.
-- Keep incoming room available for production until acceptance. Only quote portions that fit both planets. Pause the listing while none fit at the seller. Let the owner withdraw at any time before acceptance to free remaining commitments immediately. Close open offers on siege or ownership change.
+- Keep incoming storage available throughout the trade. Forecast overflow and let the commander proceed even if storage is full. Let the owner withdraw at any time before acceptance to free remaining commitments immediately. Close open offers on siege or ownership change.
 
 ## Prices follow demand
 
@@ -60,9 +60,9 @@ Default to a one-hour delivery limit. For swaps use the slower arrival for visib
 
 ## Both sides settle together
 
-1. Lock both planets, balances and the versioned listing. Recheck terms, range, ownership periods, siege state, reserved goods, free stock, capacity and room including existing inbound cargo. If a quote changed, refresh it without dispatching.
-2. In one transaction close the offer, debit outgoing goods, book round trips, hold any Flux and reserve incoming room at both planets for the accepted quantities. No recalls. All production and delivery paths must respect reserved room without deleting existing stock.
-3. At the agreed arrival, credit both sides together. Release incoming reservations and any held payment. Civilian cargo capacity frees on each return. Show both players the same receipt and return times.
+1. Lock both planets, balances and the versioned listing. Recheck terms, range, ownership periods, siege state, reserved goods, free stock, and cargo capacity. If a quote changed, refresh it without dispatching.
+2. In one transaction close the offer, debit outgoing goods, book round trips, hold any Flux and leave storage available. No recalls.
+3. At the agreed arrival, credit both sides together. Credit what fits on each planet, report excess as lost and transfer held Flux in full. Civilian cargo capacity frees on each return. Show both players the same receipt and return times.
 4. If either planet falls before settlement, cancel both deliveries. Refund held Flux to its original owner. Return surviving cargo under normal freight and overflow rules. Apply normal origin-loss rules to cargo from a fallen planet. Recapture cannot revive an old deal. Ownership changes after settlement leave the completed exchange intact.
 
 ## Why trade at different stages?
@@ -88,7 +88,7 @@ The worker checks for up to 24 open NPC offers every ten minutes. It prioritises
 
 - Two level 1 hubs complete the example while the poster is offline. At 210 seconds both receive their purchases. At 420 seconds both regain their full cargo allowance. No Flux is needed.
 - Two players accept the same listing while its owner tries to cancel. Exactly one action succeeds. Worker retries never duplicate a charge, delivery, release or refund.
-- A raid can take listed goods. Automatic balancing cannot spend them. A mine filling otherwise free space during transit cannot displace an accepted trade.
+- A raid can take listed goods. Automatic balancing cannot spend them. A mine can fill storage during transit. Show estimated overflow on deliveries and returning fleets, then report actual losses at arrival.
 - Test both directions of a Flux trade. Only one convoy launches. Total Flux across both balances and held payments remains constant, including after conquest.
 - Verify both price endpoints, one unit beyond each, mixed-speed hubs and a route exactly at the time limit. Research completing during a trip affects future trips only.
 - Measure time to first fill, unfilled demand by material, prices near the limits, time saved versus local production or internal freight and participation by one-planet players. Compare the share of cargo committed to market trades versus internal transfers. Tune that limit before adding more mechanics.

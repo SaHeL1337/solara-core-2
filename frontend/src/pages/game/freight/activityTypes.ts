@@ -1,3 +1,4 @@
+import type { Overflow } from "@/components/game/StorageWarning";
 import type { Cargo } from "./Policy";
 
 export type Good = keyof Cargo | "flux";
@@ -9,7 +10,8 @@ export type Receipt = {
   reason: string | null;
   send: Good;
   sendAmount: number;
-  paused?: boolean;
+  overflow?: Overflow;
+  lostAmount?: number;
   listedAmount?: number | null;
   receive: Good;
   receiveAmount: number;
@@ -19,6 +21,7 @@ export type Receipt = {
   maxSeconds: number;
 };
 export type Trip = {
+  overflow?: Overflow;
   id: string;
   originId: string;
   origin: string;

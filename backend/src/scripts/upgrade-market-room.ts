@@ -13,21 +13,21 @@ export async function upgradeMarketRoom() {
       const offers = await tx.marketOffer.findMany({
         where: { phase: { in: ["OPEN", "TRANSIT"] } },
       });
-      const ports = new Map<string, { keep: Ore; release: Ore }>();
-      function add(id: string, key: string, amount: number, kind: "keep" | "release") {
+      const ports = new Map<string, { keep: Ore; open: Ore; transit: Ore }>();
+      function add(id: string, key: string, amount: number, kind: "keep" | "open" | "transit") {
         if (!id || !isGood(key)) throw Error("Invalid active market offer");
         if (key === "flux") return;
-        const totals = ports.get(id) ?? { keep: empty(), release: empty() };
+        const totals = ports.get(id) ?? { keep: empty(), open: empty(), transit: empty() };
         totals[kind][key] += amount;
         ports.set(id, totals);
       }
       for (const f of offers) {
         if (f.phase === "OPEN") {
           add(f.sourceId, f.give, f.giveAmount, "keep");
-          add(f.sourceId, f.want, f.wantAmount, "release");
+          add(f.sourceId, f.want, f.wantAmount, "open");
         } else {
-          add(f.sourceId, f.want, f.wantAmount, "keep");
-          add(f.targetId!, f.give, f.giveAmount, "keep");
+          add(f.sourceId, f.want, f.wantAmount, "transit");
+          add(f.targetId!, f.give, f.giveAmount, "transit");
         }
       }
       const ids = [...ports.keys()];
@@ -38,9 +38,16 @@ export async function upgradeMarketRoom() {
         select: { id: true, marketRoom: true },
       })) {
         const current = marketRoom as Partial<Ore>;
-        const { keep, release } = ports.get(id)!;
+        const { keep, open, transit } = ports.get(id)!;
         if (materials.every((k) => (current[k] ?? 0) === keep[k])) continue;
-        if (!materials.every((k) => (current[k] ?? 0) === keep[k] + release[k]))
+        // Accept both prior versions, with and without open bid reservations.
+        if (
+          ![true, false].some((includeOpen) =>
+            materials.every(
+              (k) => (current[k] ?? 0) === keep[k] + transit[k] + (includeOpen ? open[k] : 0),
+            ),
+          )
+        )
           throw Error("Unexpected market reservations on " + id);
         await ResourceService.sync(id, tx);
         await tx.planet.update({ where: { id }, data: { marketRoom: keep } });

@@ -49,10 +49,16 @@ export async function reportTrade(
     if (type === "TRADE_DELIVERED")
       return {
         ...route,
-        title: "Trade delivered",
-        message: "Both sides received their goods.",
+        title: r.lostAmount ? "Trade overflow" : "Trade delivered",
+        message: r.lostAmount
+          ? "Storage was full on arrival. Excess cargo was lost."
+          : "Your delivery arrived in full.",
         sent,
-        received: purchase,
+        received:
+          r.receiveAmount > r.lostAmount
+            ? { [r.receive]: r.receiveAmount - r.lostAmount }
+            : undefined,
+        lost: r.lostAmount ? { [r.receive]: r.lostAmount } : undefined,
         returnsAt: r.back,
       };
     const returnsAt = turnarounds.get(userId);

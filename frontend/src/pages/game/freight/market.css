@@ -73,7 +73,8 @@
 .mk-form .fr-line {
   flex-wrap: wrap;
 }
-.mk-form .fr-warn {
+.mk-form .fr-warn,
+.mk-quote small.fr-warn {
   color: var(--primary);
 }
 .mk-row {

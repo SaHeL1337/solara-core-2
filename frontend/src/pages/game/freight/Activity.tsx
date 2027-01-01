@@ -1,3 +1,4 @@
+import { StorageWarning } from "@/components/game/StorageWarning";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ArrowRight, ArrowRightLeft, ChevronRight, RotateCcw, Truck } from "lucide-react";
@@ -47,6 +48,7 @@ function Journey({
   tab,
   title,
   status,
+  offerState,
   returning,
   start,
   end,
@@ -59,7 +61,8 @@ function Journey({
   id: string;
   tab: "market" | "transport";
   title: string;
-  status: string;
+  status?: string;
+  offerState?: string;
   returning: boolean;
   start?: number;
   end?: number;
@@ -79,18 +82,19 @@ function Journey({
         <Icon />
         <div>
           <strong>{title}</strong>
-          <small>{status}</small>
+          {status && <small>{status}</small>}
         </div>
       </div>
       <div className="journey-load">{children}</div>
       <div className="journey-end">
+        {offerState && <span className="offer-state">{offerState}</span>}
         {!!end && (
           <div>
             <span>
               {end <= now
                 ? "Updating…"
                 : (returning ? "Returns in " : "Arrives in ") +
-                  formatTime(Math.ceil((end - now) / 1000))}
+                  (overview ? duration : formatTime)(Math.ceil((end - now) / 1000))}
             </span>
             {!overview && !returning && back && (
               <small>Cargo free in {formatTime(Math.ceil((Date.parse(back) - now) / 1000))}</small>
@@ -98,7 +102,7 @@ function Journey({
           </div>
         )}
         {action}
-        {overview && <ChevronRight />}
+        {overview && <ChevronRight aria-hidden />}
       </div>
       {!!end && !!start && end > start && (
         <progress
@@ -135,44 +139,62 @@ export function MarketRow({ trade: t, ...props }: RowOptions & { trade: Receipt 
     returning = t.phase === "DELIVERED";
   const start = returning ? t.arrivesAt : t.acceptedAt;
   const end = returning ? t.back : t.arrivesAt;
+  const sold = t.listedAmount ? (100 * (t.listedAmount - t.sendAmount)) / t.listedAmount : 0;
+  const loss = t.lostAmount ? fmt(t.lostAmount) + " " + label(t.receive) + " lost" : undefined;
   return (
-    <Journey
-      {...props}
-      id={t.id}
-      tab="market"
-      returning={returning}
-      title={
-        listed
-          ? t.listedAmount
-            ? fmt(t.listedAmount - t.sendAmount) +
-              " of " +
-              fmt(t.listedAmount) +
-              " " +
-              label(t.send) +
-              " sold"
-            : "Open offer"
-          : [t.partner, t.other].filter(Boolean).join(" · ") || "Market trade"
-      }
-      status={
-        listed
-          ? t.paused
-            ? "Paused · Free up " + label(t.receive) + " storage to resume"
-            : (t.listedAmount ? "Remaining · " : "") +
-              "Up to " +
-              (t.maxSeconds % 3600 === 0 ? t.maxSeconds / 3600 + "h" : duration(t.maxSeconds)) +
-              " · No expiry"
-          : returning
-            ? "Trade delivered · Returning"
-            : "Market delivery"
-      }
-      start={start ? Date.parse(start) : undefined}
-      end={end ? Date.parse(end) : undefined}
-      back={t.back}
-    >
-      <Lot type={t.send} amount={t.sendAmount} />
-      <ArrowRight />
-      <Lot type={t.receive} amount={t.receiveAmount} />
-    </Journey>
+    <StorageWarning risk={t.overflow && [t.overflow]} mode={listed ? "listing" : "loss"}>
+      <Journey
+        {...props}
+        id={t.id}
+        tab="market"
+        returning={returning}
+        offerState={
+          props.overview && listed
+            ? sold > 0
+              ? (sold < 1 ? "<1" : Math.floor(sold)) + "% sold"
+              : "Open"
+            : undefined
+        }
+        title={
+          props.overview
+            ? listed
+              ? "Offer"
+              : t.partner || t.other || "Trade"
+            : listed
+              ? t.listedAmount
+                ? fmt(t.listedAmount - t.sendAmount) +
+                  " of " +
+                  fmt(t.listedAmount) +
+                  " " +
+                  label(t.send) +
+                  " sold"
+                : "Open offer"
+              : [t.partner, t.other].filter(Boolean).join(" · ") || "Market trade"
+        }
+        status={
+          props.overview
+            ? loss
+            : listed
+              ? (t.listedAmount ? "Remaining · " : "") +
+                "Up to " +
+                (t.maxSeconds % 3600 === 0 ? t.maxSeconds / 3600 + "h" : duration(t.maxSeconds)) +
+                " · No expiry"
+              : returning
+                ? loss
+                  ? loss + " · Returning"
+                  : "Trade delivered · Returning"
+                : "Market delivery"
+        }
+        start={start ? Date.parse(start) : undefined}
+        end={end ? Date.parse(end) : undefined}
+        back={t.back}
+      >
+        <Lot type={t.send} amount={t.sendAmount} />
+        <ArrowRight aria-hidden />
+        <span className="sr-only">for</span>
+        <Lot type={t.receive} amount={t.receiveAmount - (t.lostAmount ?? 0)} />
+      </Journey>
+    </StorageWarning>
   );
 }
 export function ShipmentRow({ trip: t, ...props }: RowOptions & { trip: Trip }) {
@@ -186,27 +208,37 @@ export function ShipmentRow({ trip: t, ...props }: RowOptions & { trip: Trip }) 
     .map((type) => ({ type, amount: t.cargo[type] - (returning ? (t.delivered?.[type] ?? 0) : 0) }))
     .filter((item) => item.amount > 0);
   return (
-    <Journey
-      {...props}
-      id={t.id}
-      tab="transport"
-      returning={returning}
-      title={returning ? "Returning to " + t.origin : t.origin + " → " + t.destination}
-      status={
-        (t.automatic ? "Auto · " : "") +
-        (returning ? (t.reason || "Delivered") + " · " + t.destination : "Shipment")
-      }
-      start={start}
-      end={Date.parse(t.dueAt)}
-      back={t.returnsAt}
-    >
-      {load.length ? load.map((item) => <Lot key={item.type} {...item} />) : "Empty holds"}
-      {!props.overview && returning && delivered.length > 0 && (
-        <small className="journey-delivered">
-          Delivered · {delivered.map((k) => fmt(t.delivered![k]) + " " + label(k)).join(" · ")}
-        </small>
-      )}
-    </Journey>
+    <StorageWarning risk={t.overflow && [t.overflow]} mode={returning ? "loss" : "return"}>
+      <Journey
+        {...props}
+        id={t.id}
+        tab="transport"
+        returning={returning}
+        title={
+          returning
+            ? props.overview
+              ? t.origin
+              : "Returning to " + t.origin
+            : t.origin + " → " + t.destination
+        }
+        status={
+          props.overview
+            ? (t.reason ?? undefined)
+            : (t.automatic ? "Auto · " : "") +
+              (returning ? (t.reason || "Delivered") + " · " + t.destination : "Shipment")
+        }
+        start={start}
+        end={Date.parse(t.dueAt)}
+        back={t.returnsAt}
+      >
+        {load.length ? load.map((item) => <Lot key={item.type} {...item} />) : "Empty holds"}
+        {!props.overview && returning && delivered.length > 0 && (
+          <small className="journey-delivered">
+            Delivered · {delivered.map((k) => fmt(t.delivered![k]) + " " + label(k)).join(" · ")}
+          </small>
+        )}
+      </Journey>
+    </StorageWarning>
   );
 }
 

@@ -1,3 +1,4 @@
+import { arrivals } from "../resources/arrivals";
 import { forecast as riftForecast } from "../rifts/planner";
 import { profileKey } from "../users/names";
 import { validateSite } from "../frontier/sites";
@@ -330,6 +331,8 @@ export class FleetService {
       },
       orderBy: arrivalOrder,
     });
+    const forecast = await arrivals(userId, movements.flatMap(f =>
+      f.status === "RETURNING" && f.originId && f.resources.length ? [f.originId] : []));
     return movements.map(({ expedition, target, ...movement }) => {
       // A rival can decode this signal while a probe is still in flight.
       // Keep the original label until the probe has earned access to the site.
@@ -338,6 +341,7 @@ export class FleetService {
       return {
         ...movement,
         ...waveDetails(movement.id),
+        overflow: forecast.warning(movement.id),
         target:
           missed && target ? { ...target, name: "Unknown signal", type: "SITE" as const } : target,
         expedition: trip ? { mode: trip.mode, condition: trip.condition } : undefined,

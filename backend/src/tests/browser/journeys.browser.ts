@@ -139,7 +139,7 @@ it("reserves, exchanges and returns cargo for two commanders exactly once", asyn
   expect(await stock("Luna")).toMatchObject({ titanium: 3000, silicate: 2100 });
   const order = await prisma.marketOffer.findFirstOrThrow({ where: { phase: "TRANSIT" } });
   expect(order.targetId).toBe("Luna");
-  expect((await planet("Helios")).marketRoom).toMatchObject({ titanium: 0, silicate: 900 });
+  expect((await planet("Helios")).marketRoom).toMatchObject({ titanium: 0, silicate: 0 });
   await maker.goto("/messages");
   await maker
     .getByText(/Trade accepted/)
@@ -422,9 +422,14 @@ it("quotes a partial market purchase on mobile and shows the remaining offer to 
   await submit(maker, "trading/freight/market/post", () => button(maker, "Post offer").click());
   await prisma.spaceObject.update({ where: { id: "Helios" }, data: { titanium: 10000 } });
   await maker.reload();
-  await maker.getByText(/Paused · Free up Titanium storage/).waitFor();
-  await prisma.spaceObject.update({ where: { id: "Helios" }, data: { titanium: 7000 } });
+  await maker.getByRole("button", { name: /Storage overflow risk.*5.000 titanium/ }).hover();
+  await maker
+    .getByRole("tooltip")
+    .getByText(/If sold in full/)
+    .waitFor();
+  await prisma.spaceObject.update({ where: { id: "Luna" }, data: { isotope: 9900 } });
   await buyer.goto(market);
+  await buyer.getByText("1.100 Isotope may be lost on arrival").waitFor();
   await button(buyer, "Give 3.000 Titanium").waitFor();
   await button(buyer, "Change amount").click();
   await button(buyer, "50%").click();
@@ -433,10 +438,49 @@ it("quotes a partial market purchase on mobile and shows the remaining offer to 
   await submit(buyer, "trading/freight/market/accept", () =>
     button(buyer, "Give 1.500 Titanium").click(),
   );
+  await buyer.getByRole("button", { name: /Storage overflow risk.*500 isotope/ }).tap();
+  await buyer
+    .getByRole("tooltip")
+    .getByText(/Estimated loss/)
+    .waitFor();
+  await fits(buyer);
   await maker.reload();
   await maker.getByText("600 of 2.000 Isotope sold").waitFor();
+  await maker.getByRole("button", { name: /Storage overflow risk.*1.500 titanium/ }).waitFor();
   await fits(maker);
   await submit(maker, "trading/freight/market/cancel", () => button(maker, "Withdraw").click());
   expect((await stock("Helios")).isotope).toBe(2400);
   expect((await stock("Luna")).titanium).toBe(1500);
+});
+
+it("warns about a returning fleet on mobile without opening the mission", async () => {
+  await colony("Helios", "Aster", 10);
+  const now = Date.now();
+  await prisma.fleetMovement.create({
+    data: {
+      userId: "Aster",
+      originId: "Helios",
+      missionType: "MINE",
+      status: "RETURNING",
+      targetX: 14,
+      targetY: 7,
+      arrivalTime: new Date(now - 30000),
+      startTime: new Date(now - 60000),
+      departedAt: new Date(now - 2000),
+      returnArrivalTime: new Date(now + 120000),
+      ships: { create: { type: "MINER", count: 50 } },
+      resources: { create: { type: "TITANIUM", amount: 8000 } },
+    },
+  });
+  const page = await player("Aster", 390);
+  await page.goto("/dashboard");
+  await page.getByRole("button", { name: /Storage overflow risk.*1.000 titanium/ }).tap();
+  await page
+    .getByRole("tooltip")
+    .getByText(/Estimated loss/)
+    .waitFor();
+  expect(page.url()).toContain("/dashboard");
+  await fits(page);
+  await page.keyboard.press("Escape");
+  await page.getByRole("tooltip").waitFor({ state: "hidden" });
 });

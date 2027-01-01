@@ -33,7 +33,10 @@
   --ink: var(--chart-2);
 }
 .fr-active .journey,
-.journey + .journey {
+.trade-activity
+  > :is(.cargo-warning-row, .cargo-safe-row)
+  + :is(.cargo-warning-row, .cargo-safe-row)
+  .journey {
   border-top: 1px solid var(--border);
 }
 .journey-market {
@@ -168,21 +171,55 @@ a.journey:hover,
   .journey-load svg {
     width: 15px;
   }
-  a.journey {
-    position: relative;
-  }
-  a.journey .journey-title {
-    padding-right: 17px;
-  }
-  a.journey .journey-end svg {
-    position: absolute;
-    right: 10px;
-    top: 17px;
-  }
-  a.journey .journey-end:not(:has(div)) {
-    display: none;
-  }
 }
 .journey-delivered {
   flex-basis: 100%;
+}
+
+/* Dashboard rows keep the clock or sale progress in the same column. */
+.trade-activity .journey {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) 156px;
+  min-height: 48px;
+  padding-block: 11px;
+  gap: 7px 12px;
+}
+.trade-activity .journey-title {
+  font-size: 15px;
+}
+.trade-activity .journey-load {
+  grid-area: 1 / 2;
+  gap: 4px 8px;
+}
+.trade-activity .journey-end {
+  grid-area: 1 / 3;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+}
+.trade-activity .journey-end .offer-state {
+  color: var(--muted-foreground);
+}
+.trade-activity .journey progress {
+  height: 3px;
+}
+@container (max-width: 679px) {
+  .trade-activity .journey {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+  .trade-activity .journey-load {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+  .trade-activity .journey-end {
+    grid-area: 1 / 2;
+    gap: 4px;
+  }
+}
+@container (max-width: 370px) {
+  .trade-activity .journey-title > svg,
+  .trade-activity .mk-lot svg {
+    display: none;
+  }
+  .trade-activity .journey-load {
+    gap: 4px;
+  }
 }

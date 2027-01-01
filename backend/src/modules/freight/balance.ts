@@ -1,3 +1,4 @@
+import { incomingTrades } from "../resources/arrivals";
 import {command,type CommandTx} from "../../lib/command";
 import { accountForMarket } from "../market/bookings";
 import { storageLimit } from "../resources/storage";
@@ -223,12 +224,16 @@ export async function balance(userId: string, change?: Policy, preview = false, 
           }
       }
       const active = await tx.freight.findMany({ where: { userId, dueAt: { not: null } } });
-      const { outgoing, status } = propose(
-        await accountForMarket(tx, prepare(rows, await getTemplates(userId, tx), active), now),
-        active,
-        now,
-        userId,
+      const ports = await accountForMarket(
+        tx, prepare(rows, await getTemplates(userId, tx), active), now,
       );
+      // Count expected market cargo for planning only. It never blocks a manual delivery.
+      const byId = new Map(ports.map((port) => [port.p.id, port]));
+      for (const { planet, cargo } of await incomingTrades(tx, userId, ids)) {
+        const port = byId.get(planet);
+        if (port) for (const k of materials) port.inbound[k] += cargo[k];
+      }
+      const { outgoing, status } = propose(ports, active, now, userId);
       if (change) {
         if (!preview) {
           await tx.planet.updateMany({

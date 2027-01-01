@@ -585,7 +585,10 @@ export const supply: Propose = (v, out) => {
         const shortage =
           give === "flux" ? 3 - v.flux : Math.floor(need - (p.production[give] * o.seconds) / 3600);
         if (budget <= 0 || shortage <= 0) continue;
-        const limit = funding || give === "flux" ? shortage : Math.ceil(shortage * 1.15);
+        const limit = Math.min(
+          o.roomAtArrival ?? Infinity,
+          funding || give === "flux" ? shortage : Math.ceil(shortage * 1.15),
+        );
         const fair = (q: (typeof o.quotes)[number]) =>
           (q.receive * m.weights[give]) / (q.pay * m.weights[want]);
         const purchase = [...o.quotes]

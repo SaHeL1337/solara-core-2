@@ -7,7 +7,7 @@ export class ResourceService {
    * Synchronizes planet resources based on time elapsed.
    * This should be called before ANY action that costs or checks resources.
    */
-  static async sync(planetId: string, tx?: any) {
+  static async sync(planetId: string, tx?: any, at?: Date) {
     const syncLogic = async (transaction: any) => {
       await transaction.$queryRaw`SELECT id FROM "SpaceObject" WHERE id=${planetId} FOR UPDATE`;
       // 1. Fetch planet with building levels and its space object
@@ -22,7 +22,7 @@ export class ResourceService {
 
       if (!planet.spaceObject) return planet;
 
-      const now = new Date();
+      const now = at ?? new Date();
       const secondsElapsed = (now.getTime() - planet.spaceObject.updatedAt.getTime()) / 1000;
 
       if (secondsElapsed <= 0) return planet;

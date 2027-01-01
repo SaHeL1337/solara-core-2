@@ -14,6 +14,7 @@ import { maintainNpcOffers } from "../npcs/market";
 import { acceptOffer, cancelOffer, marketState, postOffer } from "./market";
 import { interruptOffers, settleMarket } from "./settlement";
 import { current, materialize } from "../../config/balance";
+import { fleetService } from "../fleet/fleet.service";
 import { upgradeMarketRoom } from "../../scripts/upgrade-market-room";
 import { portions, validateTerms, type Terms } from "./rules";
 
@@ -243,62 +244,134 @@ it("lets mines fill the requested tank while listed goods stay stored and lootab
   expect((await marketState(a, "aa")).free).toBe(10000);
 });
 
-it("pauses full sellers, resumes partial sales and rejects stale quotes without a debit", async () => {
-  const { id } = await postOffer(a, listing);
+it("lets either tank fill and reports only each recipient's actual overflow", async () => {
   await prisma.spaceObject.update({ where: { id: "aa" }, data: { silicate: 10000 } });
-  expect((await marketState(a, "aa")).mine[0]).toMatchObject({ paused: true });
-  expect((await marketState(b, "bb")).offers).toEqual([]);
-  await expect(acceptOffer(b, buy(id))).rejects.toThrow("Seller storage");
-  expect((await stock("bb")).silicate).toBe(5000);
-  await prisma.spaceObject.update({ where: { id: "aa" }, data: { silicate: 9640 } });
+  await prisma.spaceObject.update({ where: { id: "bb" }, data: { titanium: 9750 } });
+  const { id } = await postOffer(a, listing);
   const [offer] = (await marketState(b, "bb")).offers;
-  const purchase = offer.quotes.slice(-1)[0]!;
-  expect(purchase).toMatchObject({ receive: 400, pay: 360 });
+  expect(offer).toMatchObject({ roomAtArrival: 250, blocked: null });
   expect(offer).not.toHaveProperty("sourceId");
-  expect((await marketState(a, "aa")).mine[0]).toMatchObject({ paused: false });
-  const { arrivesAt } = await acceptOffer(b, { ...buy(id), purchase });
-  expect((await marketState(a, "aa")).mine.find((o) => o.id === id)).toMatchObject({
-    paused: true,
+  expect(offer.quotes.slice(-1)[0].receive).toBe(1000);
+  expect((await marketState(a, "aa")).mine[0]).toMatchObject({
+    overflow: { amounts: { silicate: 900 } },
   });
-  await cancelOffer(a, id);
-  await settleMarket(arrivesAt);
-  expect(await stock("aa")).toMatchObject({ titanium: 4600, silicate: 10000 });
+  const { arrivesAt } = await acceptOffer(b, buy(id));
+  expect((await marketState(a, "aa")).mine[0]).toMatchObject({
+    overflow: { amounts: { silicate: 900 } },
+  });
+  expect((await marketState(b, "bb")).mine[0]).toMatchObject({
+    overflow: { amounts: { titanium: 750 } },
+  });
+  expect((await playerState(b, "bb", ""))?.active?.trading?.entries[0]).toMatchObject({
+    trade: { overflow: { planet: "bb", amounts: { titanium: 750 } } },
+  });
+  await Promise.all([settleMarket(arrivesAt), settleMarket(arrivesAt)]);
+  expect(await stock("aa")).toMatchObject({ titanium: 4000, silicate: 10000 });
+  expect(await stock("bb")).toMatchObject({ titanium: 10000, silicate: 4100 });
+  expect((await marketState(a, "aa")).mine[0]).toMatchObject({ lostAmount: 900 });
+  expect((await marketState(b, "bb")).mine[0]).toMatchObject({ lostAmount: 750 });
+  expect(await reports(a)).toContainEqual(
+    expect.objectContaining({ type: "TRADE_DELIVERED", lost: { silicate: 900 } }),
+  );
+  expect(await reports(b)).toContainEqual(
+    expect.objectContaining({
+      type: "TRADE_DELIVERED",
+      received: { titanium: 250 },
+      lost: { titanium: 750 },
+    }),
+  );
+  expect(await prisma.message.count({ where: { title: "Trade overflow", isRead: false } })).toBe(2);
 });
 
-it("reserves only accepted deliveries under competing offers and passive production", async () => {
-  await prisma.spaceObject.update({ where: { id: "aa" }, data: { silicate: 9100 } });
-  const first = await postOffer(a, listing);
-  const second = await postOffer(a, { ...listing, requestId: "two" });
-  expect((await marketState(a, "aa")).space.silicate).toBe(900);
-  const results = await Promise.allSettled([
-    acceptOffer(b, buy(first.id)),
-    acceptOffer(c, { ...buy(second.id), planetId: "cc" }),
-  ]);
-  expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-  expect((await stock("bb")).silicate + (await stock("cc")).silicate).toBe(9100);
+it("keeps unsold stock in the tank and pays Flux in full even when the buyer overflows", async () => {
+  await prisma.spaceObject.update({ where: { id: "aa" }, data: { isotope: 9900 } });
+  const held = await postOffer(a, {
+    ...listing,
+    give: "isotope",
+    giveAmount: 1800,
+    want: "flux",
+    wantAmount: 1,
+  });
+  const sale = await postOffer(b, {
+    ...listing,
+    planetId: "bb",
+    give: "isotope",
+    giveAmount: 1800,
+    want: "flux",
+    wantAmount: 1,
+  });
+  const { arrivesAt } = await acceptOffer(a, { ...buy(sale.id), planetId: "aa" });
+  await settleMarket(arrivesAt);
+  expect((await stock("aa")).isotope).toBe(8200);
+  expect(await flux(b)).toBe(4);
+  expect(await reports(a)).toContainEqual(
+    expect.objectContaining({ received: { isotope: 100 }, lost: { isotope: 1700 } }),
+  );
+  await cancelOffer(a, held.id);
+  expect((await stock("aa")).isotope).toBe(10000);
+});
+
+it("keeps producing during transit and lets the player make space before arrival", async () => {
+  const { id } = await postOffer(a, listing);
+  const { arrivesAt } = await acceptOffer(b, buy(id));
   await prisma.planetBuilding.create({
     data: { planetId: "aa", type: "SILICATE_MINE", level: 20 },
   });
+  await prisma.spaceObject.update({ where: { id: "aa" }, data: { silicate: 9100 } });
+  const board = await marketState(a, "aa");
+  expect(board.space.silicate).toBe(900);
+  expect(board.mine[0]).toMatchObject({ overflow: { amounts: { silicate: 900 } } });
   await prisma.spaceObject.update({ where: { id: "aa" }, data: { updatedAt: new Date(0) } });
-  expect((await marketState(a, "aa")).stock.silicate).toBe(9100);
-  await settleMarket(new Date(Date.now() + 2000000));
-  expect((await stock("aa")).silicate).toBe(10000);
+  expect((await marketState(a, "aa")).stock.silicate).toBe(10000);
+  await prisma.spaceObject.update({
+    where: { id: "aa" },
+    data: { silicate: 500, updatedAt: new Date() },
+  });
+  expect((await marketState(a, "aa")).mine[0].overflow).toBeUndefined();
+  await settleMarket(arrivesAt);
+  expect((await stock("aa")).silicate).toBeGreaterThanOrEqual(1400);
+  expect((await marketState(a, "aa")).mine[0].lostAmount).toBe(0);
 });
 
-it("accounts for ordinary incoming freight before quoting or committing a sale", async () => {
+it("predicts overflow across a shipment, trade and later returning fleet in arrival order", async () => {
   const { id } = await postOffer(a, listing);
   await prisma.spaceObject.update({ where: { id: "home" }, data: { silicate: 4640 } });
-  await send(a, {
+  const trip = await send(a, {
     from: "home",
     to: "aa",
     requestId: "supply",
     cargo: { titanium: 0, isotope: 0, silicate: 4640 },
   });
-  expect((await marketState(b, "bb")).offers[0].quotes.slice(-1)[0]?.pay).toBe(360);
-  await expect(acceptOffer(b, buy(id))).rejects.toThrow("Seller storage");
+  await prisma.freight.update({
+    where: { id: trip.id },
+    data: { dueAt: new Date(Date.now() + 10000) },
+  });
+  const { arrivesAt } = await acceptOffer(b, buy(id));
+  await prisma.fleetMovement.create({
+    data: {
+      userId: a,
+      originId: "aa",
+      missionType: "MINE",
+      status: "RETURNING",
+      arrivalTime: new Date(),
+      returnArrivalTime: new Date(+arrivesAt + 30000),
+      resources: { create: { type: "SILICATE", amount: 77 } },
+    },
+  });
+  expect((await freightState(a, "home", "aa")).active[0].overflow).toBeUndefined();
+  expect((await marketState(a, "aa")).mine[0]).toMatchObject({
+    overflow: { amounts: { silicate: 540 } },
+  });
+  expect((await fleetService.getMovementsForUser(a))[0]).toMatchObject({
+    overflow: { planet: "aa", amounts: { silicate: 77 } },
+  });
+  await prisma.spaceObject.update({ where: { id: "aa" }, data: { silicate: 9000 } });
+  expect((await freightState(a, "home", "aa")).active[0]).toMatchObject({
+    overflow: { amounts: { silicate: 3640 } },
+  });
 });
 
-it("repairs old open reservations once without releasing partial convoys or unsold goods", async () => {
+it("releases both versions of incoming reservations without releasing unsold goods", async () => {
   const { id } = await postOffer(a, listing);
   const purchase = { receive: 400, pay: 360, remaining: 1000 };
   const { arrivesAt } = await acceptOffer(b, { ...buy(id), purchase });
@@ -306,9 +379,11 @@ it("repairs old open reservations once without releasing partial convoys or unso
     where: { id: "aa" },
     data: { marketRoom: { titanium: 600, silicate: 900 } },
   });
-  expect(await upgradeMarketRoom()).toBe(1);
+  await prisma.planet.update({ where: { id: "bb" }, data: { marketRoom: { titanium: 400 } } });
+  expect(await upgradeMarketRoom()).toBe(2);
   expect(await upgradeMarketRoom()).toBe(0);
-  expect((await marketState(a, "aa")).space).toMatchObject({ titanium: 5400, silicate: 4640 });
+  expect((await marketState(a, "aa")).space).toMatchObject({ titanium: 5400, silicate: 5000 });
+  expect((await marketState(b, "bb")).space.titanium).toBe(5000);
   await cancelOffer(a, id);
   await settleMarket(arrivesAt);
   expect(await stock("aa")).toMatchObject({ titanium: 4600, silicate: 5360 });
@@ -432,7 +507,7 @@ it("keeps the previous balance revision replayable and gates the new research", 
     buildTimeInSeconds: 21600,
   });
 });
-it("closes offers on reset, refunds the other commander and clears their incoming reservation", async () => {
+it("closes offers on reset, refunds the other commander and leaves storage free", async () => {
   const { id } = await postOffer(a, {
     ...listing,
     give: "isotope",
@@ -524,7 +599,7 @@ it("splits a listing among buyers and refunds only its unfilled balance", async 
   );
   expect(await marketState(a, "aa")).toMatchObject({
     free: 9000,
-    space: { titanium: 5400, silicate: 4640 },
+    space: { titanium: 5400, silicate: 5000 },
   });
   expect((await marketState(c, "cc")).offers[0]).toMatchObject({
     giveAmount: 600,
@@ -535,7 +610,7 @@ it("splits a listing among buyers and refunds only its unfilled balance", async 
   expect((await stock("aa")).titanium).toBe(4400);
   expect(await marketState(a, "aa")).toMatchObject({
     free: 9400,
-    space: { titanium: 5600, silicate: 4460 },
+    space: { titanium: 5600, silicate: 5000 },
   });
   expect((await stock("bb")).silicate).toBe(4640);
   expect((await stock("cc")).silicate).toBe(4820);

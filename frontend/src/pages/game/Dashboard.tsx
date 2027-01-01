@@ -1,3 +1,4 @@
+import { StorageWarning, type Overflow } from "@/components/game/StorageWarning";
 import { Discoveries } from "./Expeditions";
 import { ChronicleBrief } from "./ChronicleBrief";
 import { flightLeg } from "@/lib/flightLeg";
@@ -39,6 +40,7 @@ import { AttackProtection, RiftAlerts, useRifts } from "./RiftStatus";
 // ─── Types ────────────────────────────────────────────────────
 
 type FleetMovement = {
+  overflow?: Overflow;
   id: string;
   waveNumber?: number;
   waveCount?: number;
@@ -221,7 +223,7 @@ export default function Dashboard() {
     if (index === null) return;
     const rows = document.getElementById("fleet-operations")?.children;
     const row = rows?.item(index);
-    const control = row instanceof HTMLAnchorElement ? row : row?.querySelector("button");
+    const control = row instanceof HTMLAnchorElement ? row : row?.querySelector<HTMLElement>(".fleet-operation");
     control?.focus();
   }, [fleetExpanded, fleetPage]);
   const pageSize = 25;
@@ -647,6 +649,7 @@ function MiningRow({ fleets, now }: { fleets: FleetMovement[]; now: number }) {
   );
   const countdown = (end: number) => (end > now ? duration((end - now) / 1000) : "soon");
   return (
+    <StorageWarning risk={fleets.flatMap(f => f.overflow ? [f.overflow] : [])}>
     <Link to={url} className="fleet-operation mining-row">
       <div className="operation-body">
         <div className="operation-heading">
@@ -718,6 +721,7 @@ function MiningRow({ fleets, now }: { fleets: FleetMovement[]; now: number }) {
       </div>
       <ChevronRight size={17} aria-hidden />
     </Link>
+    </StorageWarning>
   );
 }
 
@@ -802,6 +806,7 @@ function FleetCard({
 
   return (
     <div>
+      <StorageWarning risk={fleet.overflow && [fleet.overflow]}>
       <button
         type="button"
         className="fleet-operation"
@@ -857,6 +862,7 @@ function FleetCard({
           )}
         </span>
       </button>
+      </StorageWarning>
 
       {isExpanded && (
         <div

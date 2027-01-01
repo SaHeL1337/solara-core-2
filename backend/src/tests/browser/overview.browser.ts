@@ -85,8 +85,25 @@ it("keeps a busy overview readable, filterable and keyboard accessible at phone 
     data.analysis = { points: 9512, target: 30000 };
     data.active.trading = {
       now: at(0),
-      total: 1,
+      total: 3,
       entries: [
+        {
+          kind: "market",
+          due: at(403),
+          trade: {
+            id: "inbound",
+            phase: "TRANSIT",
+            partner: "IrisMira",
+            other: "Home Planet",
+            send: "isotope",
+            sendAmount: 4000,
+            receive: "titanium",
+            receiveAmount: 10000,
+            acceptedAt: at(-500),
+            arrivesAt: at(403),
+            back: at(1306),
+          },
+        },
         {
           kind: "market",
           due: at(1000),
@@ -102,6 +119,20 @@ it("keeps a busy overview readable, filterable and keyboard accessible at phone 
             acceptedAt: at(-2000),
             arrivesAt: at(-300),
             back: at(1000),
+          },
+        },
+        {
+          kind: "market",
+          due: null,
+          trade: {
+            id: "listing",
+            phase: "OPEN",
+            send: "silicate",
+            listedAmount: 20000,
+            sendAmount: 19800,
+            receive: "titanium",
+            receiveAmount: 29334,
+            maxSeconds: 21600,
           },
         },
       ],
@@ -156,6 +187,13 @@ it("keeps a busy overview readable, filterable and keyboard accessible at phone 
   expect(await mine.getAttribute("href")).toBe("/buildings/models/titanium_mine-10.webp");
   await page.waitForFunction(() => document.querySelector(".overview .stat-row"));
   await fits(page);
+  const trades = page.locator(".trade-activity");
+  const offer = trades.getByRole("link", { name: /19.800 Silicate.*29.334 Titanium.*1% sold/ });
+  expect(await offer.getAttribute("href")).toBe("/trading?tab=market#market-listing");
+  expect(await trades.innerText()).not.toMatch(/Home Planet|No expiry|Market delivery|Trade delivered|Remaining/);
+  await trades.getByRole("link", { name: /IrisMira.*Arrives in/ }).waitFor();
+  await trades.getByRole("link", { name: /RinNovak.*Returns in/ }).waitFor();
+  expect(await trades.getByRole("progressbar").count()).toBe(2);
   const tree = await fleet.ariaSnapshot();
   expect(tree).toContain("% of flight complete");
   expect(tree).toContain("51% full");
@@ -209,6 +247,8 @@ it("keeps a busy overview readable, filterable and keyboard accessible at phone 
   for (const width of [1650, 1370, 1280, 1024, 800, 390, 320]) {
     await page.setViewportSize({ width, height: width < 600 ? 844 : 1050 });
     await fits(page);
+    expect(await trades.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    if (width === 1650) expect((await offer.boundingBox())!.height).toBeLessThan(60);
     expect(await page.locator(".ledger .resource-label span").first().isVisible()).toBe(true);
     if (width < 600) {
       expect(await protection.isVisible()).toBe(true);

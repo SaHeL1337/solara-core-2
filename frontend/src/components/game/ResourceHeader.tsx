@@ -361,7 +361,7 @@ export default function ResourceHeader() {
                     to="/trading?tab=market"
                     onClick={() => dialog.current?.close()}
                   >
-                    {formatNumber(current.held)} reserved for trades →
+                    {formatNumber(current.held)} reserved for sale →
                   </Link>
                 )}
               </>

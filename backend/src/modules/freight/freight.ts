@@ -1,3 +1,4 @@
+import { arrivals, freightTarget, remaining } from "../resources/arrivals";
 import { command, type CommandTx } from "../../lib/command";
 import { loseMarket } from "../market/settlement";
 import { accountForMarket } from "../market/bookings";
@@ -29,18 +30,6 @@ export const ore = (fn: (k: keyof Ore) => number): Ore => ({
   silicate: fn("silicate"),
   isotope: fn("isotope"),
 });
-const remaining = (f: Pick<Freight, "cargo" | "delivered">) =>
-  ore((k) => (f.cargo as Ore)[k] - ((f.delivered as Ore | null)?.[k] ?? 0));
-
-export function incomingCargo(
-  f: Pick<Freight, "phase" | "originId" | "destinationId" | "cargo" | "delivered">,
-) {
-  return {
-    id: f.phase === "OUTBOUND" ? f.destinationId : f.originId,
-    cargo: remaining(f),
-  };
-}
-
 function planned(p: World, plans: Plan[]) {
   const plan = assignment(p, plans);
   const type = plan && nextUpgrade(p, plan);
@@ -72,7 +61,7 @@ export function prepare(rows: World[], plans: Plan[], trips: Freight[]) {
       sender.free -= total(f.cargo as Ore);
       if (!sender.firstReturn || sender.firstReturn > f.returnsAt) sender.firstReturn = f.returnsAt;
     }
-    const { id, cargo } = incomingCargo(f);
+    const id = freightTarget(f), cargo = remaining(f);
     const receiver = index.get(id);
     if (receiver) {
       for (const k of materials) receiver.inbound[k] += cargo[k];
@@ -139,12 +128,13 @@ export async function freightState(userId: string, from: string, to: string) {
   const origin = ports.find((b) => b.p.id === from)!;
   const destination = ports.find((b) => b.p.id === to);
   const active = trips.filter((f) => f.originId === from || f.destinationId === from);
+  const forecast = await arrivals(userId, active.map(freightTarget), now);
   return {
     now,
     origin: summary(origin),
     destination: destination && summary(destination),
     seconds: destination ? travel(origin.p, destination.p) : 0,
-    active,
+    active: active.map(t => ({...t, overflow: forecast.warning(t.id)})),
     recent,
     ...settings,
   };

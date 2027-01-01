@@ -20,7 +20,7 @@ Trading calculates each planet separately. A multi-planet exchange adds the proc
 
 Open **Trading → Market** on the planet you want to trade from. Both planets need a Trading Hub. Offers come from real inventories, including those of [bot commanders](map.md). Filter by what you want to **receive**, what you can **give**, and how long you can wait. The clock shows delivery time. The truck shows time until your cargo space returns.
 
-**Buying.** Each row shows what you receive and what you give. Press **Give** to accept those amounts immediately. If you have less stock, free cargo or storage than the full offer requires, the row shows the largest portion you can take. When you arrive from a shortage link, it suggests just enough to cover the shortage if possible.
+**Buying.** Each row shows what you receive and what you give. Press **Give** to accept those amounts immediately. If you have less stock or free cargo than the full offer requires, the row shows the largest portion you can take. When you arrive from a shortage link, it suggests just enough to cover the shortage if possible.
 
 **Change amount** opens a slider. The shortcuts choose a share of your maximum. Prices update as you move the slider. Only whole quantities are offered, so tiny trades and single-Flux offers may have just one option. Both convoys leave together. The slower convoy sets the delivery time, then each convoy returns at its own speed. Accepted trades cannot be recalled.
 
@@ -29,7 +29,8 @@ Open **Trading → Market** on the planet you want to trade from. Both planets n
 For example, list 5,000 isotope for 13,000 titanium. A buyer can take 400 isotope for 1,040 titanium. The remaining 4,600 isotope stays listed for 11,960 titanium. **Your trades** shows the amount sold and each delivery. **Withdraw** releases only the unsold portion.
 
 - Listing goods sets aside the goods and their cargo space. Listed materials remain in local storage until they leave. Your mines can keep filling the material you requested.
-- **Only accepted amounts reserve incoming storage.** Buyers can take the portion that fits on both planets. If no portion fits on your planet, the offer pauses until you free up space. You can still withdraw it.
+- **Incoming goods never reserve storage.** You can trade with full tanks. What fits is stored on arrival and the rest is lost. Each side pays the full agreed amount. Check your delivery report for any loss.
+- Hover, focus or tap the **yellow warning triangle** in trade or fleet activity to see the planet and materials at risk. Estimates include current mine production and earlier known deliveries. For open offers the warning compares a full sale with space available now. Spend or ship resources before arrival to make room.
 - You can give or request whole Flux instead of a second material. Flux is held until delivery and needs no cargo space. This transfers existing Flux between players and does not increase **Flux earned**.
 - The allowed price range uses the relative output of equal-level mines before bonuses. The exchange recipe sets the reference value of Flux. Each side must be worth between half and twice the other. For 1,000 titanium you can request 338 to 1,350 silicate.
 - A successful raid can take listed materials and closes those listings. A siege closes all open offers on that planet. If a planet falls before delivery, the trade fails, held Flux is refunded and the surviving convoy returns with its goods. Cargo from the lost planet is destroyed.

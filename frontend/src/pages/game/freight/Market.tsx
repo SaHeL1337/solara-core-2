@@ -15,6 +15,7 @@ const goods = ["titanium", "silicate", "isotope", "flux"] as const;
 type Quote = { receive: number; pay: number; remaining: number };
 type Offer = {
   quotes: Quote[];
+  roomAtArrival?: number;
   id: string;
   give: Good;
   giveAmount: number;
@@ -250,11 +251,11 @@ function NewOffer({
               Reserves {fmt(n)} {label(give)}
               {give !== "flux" ? " and " + fmt(n) + " cargo" : ""}.{" "}
               {give !== "flux" && "Listed goods can be raided. "}
-              {want !== "flux" && "Incoming space is reserved only when a buyer accepts."}
+              {want !== "flux" && "Excess cargo is lost if storage fills before delivery."}
             </small>
             {want !== "flux" && q > d.space[want] && (
               <small className="fr-warn">
-                Only amounts that fit can sell. The offer pauses when storage is full.
+                {fmt(q - d.space[want])} {label(want)} over current capacity if sold in full.
               </small>
             )}
           </>
@@ -524,12 +525,16 @@ function BoardView({
                   <strong>
                     {[r.partner, r.other].filter(Boolean).join(" · ") || "Your offer"}
                   </strong>
-                  <span>{r.reason ?? "Delivered"}</span>
+                  <span>
+                    {r.lostAmount
+                      ? fmt(r.lostAmount) + " " + label(r.receive) + " lost to overflow"
+                      : (r.reason ?? "Delivered")}
+                  </span>
                 </div>
                 <div className="mk-trade">
                   <Lot type={r.send} amount={r.sendAmount} />
                   <ArrowRight />
-                  <Lot type={r.receive} amount={r.receiveAmount} />
+                  <Lot type={r.receive} amount={r.receiveAmount - (r.lostAmount ?? 0)} />
                 </div>
                 {r.phase === "FAILED" && (
                   <Link className="text-primary" to="/trading?tab=transport">
@@ -600,6 +605,11 @@ function OfferRow({
           <small>Receive · {o.makerName}</small>
           <Lot type={o.give} amount={q?.receive ?? o.giveAmount} />
           {partial && <small>of {fmt(o.giveAmount)} listed</small>}
+          {q && o.roomAtArrival !== undefined && q.receive > o.roomAtArrival && (
+            <small className="fr-warn">
+              {fmt(q.receive - o.roomAtArrival)} {label(o.give)} may be lost on arrival
+            </small>
+          )}
         </div>
         <ArrowRightLeft aria-hidden />
         <div>

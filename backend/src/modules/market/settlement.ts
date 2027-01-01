@@ -4,6 +4,7 @@ import { prisma } from "../../lib/prisma";
 import type { Tx } from "../empire/holdings";
 import { empty, type Ore } from "../mining/rules";
 import { ResourceService } from "../resources/resourc.service";
+import { storageLimit } from "../resources/storage";
 import { isGood } from "./rules";
 import { reportTrade, reportWithdrawals } from "./reports";
 
@@ -100,14 +101,20 @@ async function resolve(tx: Tx, f: MarketOffer, lost: Set<string>, now: Date) {
   });
   if (!count) return;
   const turnarounds = new Map<string, Date>();
+  const losses = { makerOverflow: 0, takerOverflow: 0 };
   for (const a of parties(f)) {
-    const planet = await tx.planet.findUnique({ where: { id: a.id }, select: { ownerId: true } });
-    if (planet?.ownerId === a.user) {
-      await ResourceService.sync(a.id, tx);
-      await room(tx, a.id, [[a.receive, -a.qty]]);
-    }
     if (!failed) {
-      await credit(tx, a.user, a.id, a.receive, a.qty);
+      if (!isGood(a.receive)) throw Error("Invalid delivery");
+      let accepted = a.qty;
+      if (a.receive !== "flux") {
+        // Both ports are locked. Unload against actual stock at arrival, even
+        // during worker catch-up. Each side bears only its own overflow.
+        const planet = await ResourceService.sync(a.id, tx, f.arrivesAt!);
+        const roomLeft = storageLimit(planet, a.receive) - planet.spaceObject[a.receive];
+        accepted = Math.min(a.qty, Math.max(0, Math.floor(roomLeft)));
+        losses[a.user === f.makerId ? "makerOverflow" : "takerOverflow"] = a.qty - accepted;
+      }
+      if (accepted) await credit(tx, a.user, a.id, a.receive, accepted);
     } else if (a.send === "flux") {
       await credit(tx, a.user, a.id, "flux", a.amount);
     } else if (!lost.has(a.id)) {
@@ -135,7 +142,14 @@ async function resolve(tx: Tx, f: MarketOffer, lost: Set<string>, now: Date) {
       });
     }
   }
-  await reportTrade(tx, f, failed ? "TRADE_FAILED" : "TRADE_DELIVERED", turnarounds);
+  if (losses.makerOverflow || losses.takerOverflow)
+    await tx.marketOffer.update({ where: { id: f.id }, data: losses });
+  await reportTrade(
+    tx,
+    { ...f, ...losses },
+    failed ? "TRADE_FAILED" : "TRADE_DELIVERED",
+    turnarounds,
+  );
 }
 
 export async function loseMarket(tx: Tx, ids: string[], now: Date) {

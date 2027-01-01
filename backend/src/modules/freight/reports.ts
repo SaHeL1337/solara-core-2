@@ -45,7 +45,7 @@ export async function publish(tx: Tx, reports: ShippingReport[]) {
       category: "REPORT",
       ...reportFlags(
         [body.type.startsWith("TRADE_") ? "trade" : "freight"],
-        body.type === "TRADE_DELIVERED" ||
+        (body.type === "TRADE_DELIVERED" && !body.lost) ||
           (body.type === "TRADE_ACCEPTED" && acceptedByYou === true) ||
           body.type === "FREIGHT_DELIVERED" ||
           (body.type === "FREIGHT_RETURNED" && !body.lost),
