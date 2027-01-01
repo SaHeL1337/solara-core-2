@@ -375,8 +375,9 @@ body:has(.game-shell) {
   left: 50%;
   transform: translateX(-50%);
   display: grid;
-  gap: 4px;
-  width: min(260px, 85vw);
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+  width: min(264px, 85vw);
   background: var(--card);
   border: 1px solid var(--border);
   box-shadow: 0 8px 25px #0007;
@@ -410,33 +411,52 @@ body:has(.game-shell) {
   overflow: auto;
   overscroll-behavior: contain;
 }
-.stock-item {
-  margin-top: 12px;
+.stock-content {
+  display: grid;
+  gap: 18px;
+  padding: 10px 20px 20px;
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
 }
-.stock-item > button {
-  text-align: left;
-  width: 100%;
-  padding: 4px 0;
+.stock-switch {
+  display: flex;
+  gap: 16px;
 }
-.stock-item > button:hover strong {
-  color: var(--primary);
+.stock-switch button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+  color: var(--muted-foreground);
+  font-weight: 600;
+  border-bottom: 2px solid transparent;
 }
-.stock-item [aria-expanded=true] strong > svg:last-child {
-  transform: rotate(180deg);
+.stock-switch button:hover,
+.stock-switch button[aria-pressed=true] {
+  color: var(--foreground);
 }
-.production-detail,
+.stock-switch button[aria-pressed=true] {
+  border-color: var(--primary);
+}
+@media (max-width: 430px) {
+  .stock-content {
+    padding-inline: 14px;
+    font-size: 14px;
+  }
+  .stock-switch {
+    gap: 12px;
+  }
+  .stock-switch svg {
+    display: none;
+  }
+}
+.production-detail {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
 .ore-analysis {
   display: grid;
   gap: 8px;
-  background: var(--panel);
-  font-size: 14px;
-  padding: 12px;
-  border-radius: 5px;
-  margin-top: 6px;
-}
-.production-detail img {
-  height: 46px;
-  object-fit: contain;
 }
 .production-detail dl {
   display: grid;

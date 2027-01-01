@@ -45,10 +45,7 @@ export async function withdraw(tx: Tx, offer: MarketOffer, reason: string) {
   });
   if (!count) throw new Error("Offer already closed.");
   await ResourceService.sync(offer.sourceId, tx);
-  await room(tx, offer.sourceId, [
-    [offer.give, -offer.giveAmount],
-    [offer.want, -offer.wantAmount],
-  ]);
+  await room(tx, offer.sourceId, [[offer.give, -offer.giveAmount]]);
   await credit(tx, offer.makerId, offer.sourceId, offer.give, offer.giveAmount);
 }
 

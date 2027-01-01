@@ -95,7 +95,10 @@ it("explains timing and inventory limits, and launches the displayed raid from t
     .click();
   await button(page, "Join operation").click();
   await dialog.getByLabel("Fighter quantity", { exact: true }).waitFor();
-  expect(await dialog.getByLabel("Fighter quantity", { exact: true }).inputValue()).toBe("3");
+  await dialog.getByText(/No solo recommendation/).waitFor();
+  expect(await button(dialog, "Send warships").isDisabled()).toBe(true);
+  await dialog.getByLabel("Fighter quantity", {exact:true}).fill("3");
+  await dialog.getByText("Fleet destroyed").waitFor();
   await page.goto("/map?x=16&y=17&intel=near");
   await button(page, "Raid · 4 Fighters").waitFor();
   await checkPanel();

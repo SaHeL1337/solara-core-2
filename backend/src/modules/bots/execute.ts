@@ -102,6 +102,9 @@ export async function execute(tx: CommandTx, id: string, planetId: string, a: In
           tx,
           a.expectedOutpost,
           a.expeditionMode,
+          undefined,
+          undefined,
+          a.riftLossLimit,
         )
       ).id;
     }

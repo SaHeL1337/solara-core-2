@@ -29,8 +29,17 @@ export const ore = (fn: (k: keyof Ore) => number): Ore => ({
   silicate: fn("silicate"),
   isotope: fn("isotope"),
 });
-const remaining = (f: Freight) =>
+const remaining = (f: Pick<Freight, "cargo" | "delivered">) =>
   ore((k) => (f.cargo as Ore)[k] - ((f.delivered as Ore | null)?.[k] ?? 0));
+
+export function incomingCargo(
+  f: Pick<Freight, "phase" | "originId" | "destinationId" | "cargo" | "delivered">,
+) {
+  return {
+    id: f.phase === "OUTBOUND" ? f.destinationId : f.originId,
+    cargo: remaining(f),
+  };
+}
 
 function planned(p: World, plans: Plan[]) {
   const plan = assignment(p, plans);
@@ -63,9 +72,9 @@ export function prepare(rows: World[], plans: Plan[], trips: Freight[]) {
       sender.free -= total(f.cargo as Ore);
       if (!sender.firstReturn || sender.firstReturn > f.returnsAt) sender.firstReturn = f.returnsAt;
     }
-    const receiver = f.phase === "OUTBOUND" ? index.get(f.destinationId) : sender;
+    const { id, cargo } = incomingCargo(f);
+    const receiver = index.get(id);
     if (receiver) {
-      const cargo = remaining(f);
       for (const k of materials) receiver.inbound[k] += cargo[k];
     }
   }

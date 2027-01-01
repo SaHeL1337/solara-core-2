@@ -119,13 +119,11 @@ function NewOffer({
             ? "Not enough " + label(give)
             : give !== "flux" && n > d.free
               ? "Not enough free cargo"
-              : want !== "flux" && q > d.space[want]
-                ? "Not enough room for " + label(want)
-                : low > high
-                  ? "Increase the lot size"
-                  : q < low || q > high
-                    ? "Outside the allowed price range"
-                    : null;
+              : low > high
+                ? "Increase the lot size"
+                : q < low || q > high
+                  ? "Outside the allowed price range"
+                  : null;
   return (
     <form
       className="fr-manifest mk-form"
@@ -250,10 +248,15 @@ function NewOffer({
             </strong>
             <small>
               Reserves {fmt(n)} {label(give)}
-              {give !== "flux" ? " and " + fmt(n) + " cargo" : ""}
-              {want !== "flux" ? " plus room for " + fmt(q) + " " + label(want) : ""}.{" "}
-              {give !== "flux" && "Listed goods can be raided."}
+              {give !== "flux" ? " and " + fmt(n) + " cargo" : ""}.{" "}
+              {give !== "flux" && "Listed goods can be raided. "}
+              {want !== "flux" && "Incoming space is reserved only when a buyer accepts."}
             </small>
+            {want !== "flux" && q > d.space[want] && (
+              <small className="fr-warn">
+                Only amounts that fit can sell. The offer pauses when storage is full.
+              </small>
+            )}
           </>
         )}
       </div>

@@ -404,8 +404,9 @@ it("cooperates on a public rift and keeps accepted orders while retired pilots s
     where: { style: "Miner", routine: "Regular" },
   });
   const p = await prisma.planet.findFirstOrThrow({ where: { ownerId: b.id } });
-  await prisma.planetShip.create({ data: { planetId: p.id, type: "FIGHTER", count: 12 } });
+  await prisma.planetShip.create({ data: { planetId: p.id, type: "FIGHTER", count: 24 } });
   await spawnRifts(new Date());
+  await prisma.wormhole.updateMany({data:{startTier:1,threatLevel:1,signature:0}});
   const v = await observe(b, settings([{ range: 95 }], Date.now()), Date.now());
   const c = plan(v!, "s", "1").choices.find((c) => c.activity === "Rift");
   expect(c?.action.kind).toBe("fleet");

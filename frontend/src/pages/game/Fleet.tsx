@@ -1,3 +1,4 @@
+import { RiftForecast, useRiftPlan } from "./RiftPlan";
 import { ModelImage } from "@/components/game/ModelImage";
 import { Expedition } from "./Expeditions";
 import { useSurveySlots } from "./useSurveySlots";
@@ -76,6 +77,12 @@ function FleetForm({ order }: { order?: MapOrder }) {
   const [dispatchSuccess, setDispatchSuccess] = useState(false);
   const [searchParams] = useSearchParams();
 
+  const riftOrder = useRiftPlan(
+    selectedPlanetId,
+    targetInfo?.type === "wormhole" && !targetInfo.wormhole?.isClosed ? targetInfo.id : undefined,
+    usingRecommendation,
+    selectedShips,
+  );
   const survey = targetInfo?.site?.kind === "SIGNAL";
   const next = targetInfo?.site?.reinforcement;
   const [, tick] = useState(0);
@@ -130,6 +137,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
         if (data.data.type === "site") {
           setMissionType(data.data.site.kind === "PIRATE" ? "ATTACK" : "EXPLORE");
         } else if (data.data.type === "wormhole") {
+          setUsingRecommendation(true);
           setMissionType("HOLD");
           setSelectedShips({});
         } else if (
@@ -216,6 +224,12 @@ function FleetForm({ order }: { order?: MapOrder }) {
 
   const handleDispatch = async () => {
     if (!canSend || isDispatching) return;
+    if (
+      targetInfo?.type === "wormhole" &&
+      riftOrder.plan?.destroyed &&
+      !window.confirm("The forecast shows your entire fleet will be lost. Send anyway?")
+    )
+      return;
     if (!confirmHostility(user?.graceUntil, missionType, targetInfo?.owner)) return;
     setIsDispatching(true);
     setDispatchError(null);
@@ -227,6 +241,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
         targetId: targetInfo?.id || "",
         missionType,
         expectedSiege: targetInfo?.conquest?.id ?? null,
+        riftLossLimit: operation ? riftOrder.plan?.cost : undefined,
         expectedOutpost: pirate ? arrivalSite?.name : undefined,
         ships: Object.fromEntries(dispatchShips),
       });
@@ -285,23 +300,9 @@ function FleetForm({ order }: { order?: MapOrder }) {
       : targetInfo?.site;
   const suggested = pirate ? atArrival(fighterSeconds)?.suggestion : undefined;
   const recommendedFighters = Math.min(readyFighters, suggested ?? 0);
-  // 1,800 strength-minutes over ten minutes qualifies for the shared pool.
-  // Prefer fast warships for a small contribution, leaving the rest at home.
-  const riftShips: Record<string, number> = {};
-  let missingPower = 180;
-  if (operation) {
-    for (const { type, count } of [...choices].sort(
-      (a, b) => availableShips[b.type].distancePerSecond - availableShips[a.type].distancePerSecond,
-    )) {
-      if (missingPower <= 0) break;
-      const power = availableShips[type].offense;
-      riftShips[type] = Math.min(count, Math.ceil(missingPower / power));
-      missingPower -= riftShips[type] * power;
-    }
-  }
   const picked: Record<string, number> =
     operation && usingRecommendation
-      ? riftShips
+      ? (riftOrder.plan?.ships ?? {})
       : pirate && usingRecommendation && recommendedFighters
         ? { FIGHTER: recommendedFighters }
         : selectedShips;
@@ -395,7 +396,13 @@ function FleetForm({ order }: { order?: MapOrder }) {
                   ? "Escort strength " + population + " / 10 required."
                   : "";
 
-  const canSend = !!targetInfo && !dispatchReason;
+  const canSend =
+    !!targetInfo &&
+    !dispatchReason &&
+    (!operation ||
+      (!!riftOrder.plan &&
+        !riftOrder.plan.late &&
+        dispatchShips.length === Object.keys(riftOrder.plan.ships).length));
 
   return (
     <div className={order ? "space-y-4" : "command armada"}>
@@ -535,20 +542,16 @@ function FleetForm({ order }: { order?: MapOrder }) {
               )}
             </h2>
             {operation && choices.length > 0 && (
-              <div className="trip-line mb-3">
-                <button
-                  type="button"
-                  className="text-primary py-2"
-                  onClick={() => setUsingRecommendation(true)}
-                >
-                  Suggest fleet
-                </button>
-                <span>
-                  {missingPower > 0
-                    ? "All available warships · More time needed for the shared reward."
-                    : "180 strength for 10 minutes qualifies for the shared reward."}
-                </span>
-              </div>
+              <RiftForecast
+                reason={riftOrder.reason}
+                plan={riftOrder.plan}
+                automatic={usingRecommendation}
+                failed={riftOrder.failed}
+                suggest={() => {
+                  setUsingRecommendation(true);
+                  riftOrder.recalculate();
+                }}
+              />
             )}
             {survey && !needsSurvey && slots.blocked && (
               <p className="text-sm text-cyan-200">{slots.label}</p>
@@ -705,12 +708,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
           <div className={order ? "mission-confirm" : "mission-confirm well"}>
             {!order && dispatchSuccess && <p role="status">Fleet dispatched</p>}
             {dispatchError && <p role="alert">{dispatchError}</p>}
-            {operation && (
-              <p>
-                {strength.toLocaleString()} strength · Time on station earns a share of the Flux
-                pool.
-              </p>
-            )}
+            {operation && <p>{strength.toLocaleString()} sealing strength</p>}
             {targetInfo && dispatchReason && (
               <p className="launch-block" role="status">
                 {dispatchReason}

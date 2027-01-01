@@ -5,9 +5,10 @@ import { reportTrade } from "./reports";
 import type { MarketOffer } from "../../generated/prisma";
 import { prisma } from "../../lib/prisma";
 import { holdings, lockHoldings, saveStocks, type Tx } from "../empire/holdings";
-import { maximumRange, prepare, travel, type Port } from "../freight/freight";
-import { materials } from "../mining/rules";
-import { storageLimit } from "../resources/storage";
+import { incomingCargo, maximumRange, ore, prepare, travel, type Port } from "../freight/freight";
+import { materials, type Ore } from "../mining/rules";
+import { projectedStock, storageLimit } from "../resources/storage";
+import { planetProduction, productionOwner } from "../resources/production";
 import { accountForMarket } from "./bookings";
 import { lockPorts, room, withdraw } from "./settlement";
 import {
@@ -38,6 +39,60 @@ async function port(tx: Tx, userId: string, id: string, now: Date) {
   return b;
 }
 
+const available = (b: Port, k: keyof Ore) =>
+  Math.max(0, storageLimit(b.p, k) - b.p[k] - b.inbound[k]);
+
+// Project each supplying planet once per board, even with multiple listings.
+// Only the resulting valid quotes leave the server.
+async function sellerSpace(ids: string[], now: Date) {
+  const space = new Map<string, Ore>();
+  if (!ids.length) return space;
+  const [planets, trips] = await Promise.all([
+    prisma.planet.findMany({
+      where: { id: { in: ids } },
+      select: {
+        id: true,
+        ownerId: true,
+        storageCapacity: true,
+        marketRoom: true,
+        buildings: { select: { type: true, level: true } },
+        owner: productionOwner,
+        spaceObject: { select: { titanium: true, silicate: true, isotope: true, updatedAt: true } },
+      },
+    }),
+    prisma.freight.findMany({
+      where: {
+        dueAt: { not: null },
+        OR: [{ originId: { in: ids } }, { destinationId: { in: ids } }],
+      },
+      select: {
+        originId: true,
+        destinationId: true,
+        phase: true,
+        cargo: true,
+        delivered: true,
+        userId: true,
+      },
+    }),
+  ]);
+  const owners = new Map(planets.map((p) => [p.id, p.ownerId]));
+  for (const p of planets) {
+    const s = p.spaceObject;
+    const { production } = planetProduction(p.buildings, p.owner);
+    const stock = projectedStock(p, s, production, (+now - +s.updatedAt) / 1000);
+    space.set(
+      p.id,
+      ore((k) => storageLimit(p, k) - Math.floor(stock[k])),
+    );
+  }
+  for (const trip of trips) {
+    const { id, cargo } = incomingCargo(trip);
+    const free = space.get(id);
+    if (free && trip.userId === owners.get(id)) for (const k of materials) free[k] -= cargo[k];
+  }
+  return space;
+}
+
 function check(b: Port, send: string, amount: number, receive: string, qty: number, flux: number) {
   if (!b.level) return "Trading Hub required";
   if (b.p.siege) return "Planet under siege";
@@ -48,8 +103,7 @@ function check(b: Port, send: string, amount: number, receive: string, qty: numb
     if (b.free < amount) return "Not enough free cargo";
     if (b.p[send] < amount) return "Not enough " + send;
   }
-  if (receive !== "flux" && storageLimit(b.p, receive) - b.p[receive] - b.inbound[receive] < qty)
-    return "Not enough room for " + receive;
+  if (receive !== "flux" && available(b, receive) < qty) return "Not enough room for " + receive;
   return null;
 }
 
@@ -68,7 +122,7 @@ async function spend(
     where: { id: userId },
     select: { flux: true, displayName: true },
   });
-  const error = check(b, send, amount, receive, qty, flux);
+  const error = check(b, send, amount, receive, listing ? 0 : qty, flux);
   if (error) throw new Error(error);
   if (!isGood(send)) throw new Error("Invalid material.");
   if (send === "flux") {
@@ -79,10 +133,7 @@ async function spend(
     if (!charged.count) throw new Error("Not enough Flux.");
   } else b.p[send] -= amount;
   await saveStocks(tx, [b.p], now);
-  await room(tx, b.p.id, [
-    [receive, qty],
-    [send, listing ? amount : 0],
-  ]);
+  await room(tx, b.p.id, [listing ? [send, amount] : [receive, qty]]);
   return displayName || "Commander";
 }
 
@@ -197,11 +248,13 @@ export async function acceptOffer(
     )
       throw new Error("Planet ownership changed.");
     const now = new Date();
-    const {
-      rows: [source],
-    } = await holdings(f.makerId, tx, [f.sourceId], now);
+    const seller = await port(tx, f.makerId, f.sourceId, now);
+    const source = seller.p;
     if (source.siege || !source.buildings.TRADING_HUB)
       throw new Error("The supplying port is closed.");
+    if (!isGood(f.want)) throw new Error("Invalid offer");
+    if (f.want !== "flux" && pay > available(seller, f.want))
+      throw new Error("Seller storage changed. Refresh offers to see what fits.");
     const b = await port(tx, userId, targetId, now);
     const { outbound, inbound, seconds } = timing(f.give, f.want, source, b.p);
     if (seconds > f.maxSeconds || seconds !== input.seconds)
@@ -255,10 +308,12 @@ export async function acceptOffer(
         })
       : root;
     await spend(tx, b, userId, f.want, pay, f.give, receive, now, false);
-    // The maker already paid and booked incoming space when listing. Its
-    // outbound materials now leave the warehouse for the first time.
+    // Only the filled part leaves storage and earns a delivery reservation.
     await saveStocks(tx, [source], now);
-    await room(tx, source.id, [[f.give, -receive]]);
+    await room(tx, source.id, [
+      [f.give, -receive],
+      [f.want, pay],
+    ]);
     await reportTrade(tx, taken, "TRADE_ACCEPTED", undefined, f.giveAmount - receive);
     return { id: taken.id, arrivesAt };
   });
@@ -267,6 +322,7 @@ export async function acceptOffer(
 type PublicOffer = Pick<
   MarketOffer,
   | "id"
+  | "sourceId"
   | "makerName"
   | "give"
   | "want"
@@ -290,7 +346,7 @@ export async function marketState(userId: string, planetId: string) {
   const [user, open, active, recent] = await Promise.all([
     prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { flux: true } }),
     prisma.$queryRaw<PublicOffer[]>`
-      SELECT m.id,m."makerName",m.give,m.want,m."giveAmount",m."wantAmount",m."maxSeconds",m."initialGive",m."initialWant",s.x,s.y,
+      SELECT m.id,m."sourceId",m."makerName",m.give,m.want,m."giveAmount",m."wantAmount",m."maxSeconds",m."initialGive",m."initialWant",s.x,s.y,
         EXISTS(SELECT 1 FROM "ResearchedNode" n WHERE n."userId"=m."makerId" AND n."nodeId"='FAST_FREIGHT') AS "fastFreight"
       FROM "MarketOffer" m JOIN "SpaceObject" s ON s.id=m."sourceId"
       JOIN "Planet" a ON a.id=s.id AND a."ownerId"=m."makerId"
@@ -305,27 +361,39 @@ export async function marketState(userId: string, planetId: string) {
       take: 10,
     }),
   ]);
-  const offers = open.flatMap(({ x, y, fastFreight, ...f }) => {
-    const { seconds, inbound } = timing(f.give, f.want, { x, y, fastFreight }, p);
-    if (seconds > f.maxSeconds) return [];
-    const quotes = portions(f).filter(
-      (q) => !check(b, f.want, q.pay, f.give, q.receive, user.flux),
-    );
-    return [
-      {
-        ...f,
-        seconds,
-        returnSeconds: inbound ? seconds + inbound : null,
-        quotes,
-        blocked: quotes.length
-          ? null
-          : check(b, f.want, f.wantAmount, f.give, f.giveAmount, user.flux),
-      },
-    ];
-  });
-  const mine = [...active, ...recent.filter((f) => !active.some((a) => a.id === f.id))].map((f) =>
-    receipt(f, userId),
+  const local = open
+    .map((f) => ({ ...f, ...timing(f.give, f.want, f, p) }))
+    .filter((f) => f.seconds <= f.maxSeconds);
+  const space = await sellerSpace(
+    [...new Set(local.filter((f) => f.want !== "flux").map((f) => f.sourceId))],
+    now,
   );
+  const offers = local.flatMap(
+    ({ x, y, fastFreight, sourceId, outbound, inbound, seconds, ...f }) => {
+      if (!isGood(f.want)) return [];
+      const limit = f.want === "flux" ? Infinity : (space.get(sourceId)?.[f.want] ?? 0);
+      const sellable = portions(f).filter((q) => q.pay <= limit);
+      if (!sellable.length) return [];
+      const quotes = sellable.filter((q) => !check(b, f.want, q.pay, f.give, q.receive, user.flux));
+      return [
+        {
+          ...f,
+          seconds,
+          returnSeconds: inbound ? seconds + inbound : null,
+          quotes,
+          blocked: quotes.length
+            ? null
+            : check(b, f.want, sellable[0].pay, f.give, sellable[0].receive, user.flux),
+        },
+      ];
+    },
+  );
+  const mine = [...active, ...recent.filter((f) => !active.some((a) => a.id === f.id))].map((f) => {
+    const row = receipt(f, userId);
+    if (f.phase !== "OPEN" || !isGood(f.want) || f.want === "flux") return row;
+    const limit = available(b, f.want);
+    return { ...row, paused: !portions(f).some((q) => q.pay <= limit) };
+  });
   return {
     now,
     planetId,
@@ -336,10 +404,8 @@ export async function marketState(userId: string, planetId: string) {
     firstReturn: b.firstReturn,
     fastFreight: p.fastFreight,
     siege: p.siege,
-    stock: { ...Object.fromEntries(materials.map((k) => [k, p[k]])), flux: user.flux },
-    space: Object.fromEntries(
-      materials.map((k) => [k, Math.max(0, storageLimit(p, k) - p[k] - b.inbound[k])]),
-    ),
+    stock: { ...ore((k) => p[k]), flux: user.flux },
+    space: ore((k) => available(b, k)),
     weights,
     maxAmount,
     offers,

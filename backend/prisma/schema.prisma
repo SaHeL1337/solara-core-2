@@ -510,6 +510,7 @@ model ResearchQueue {
 }
 
 model RiftContribution {
+  combat Float @default(0)
   @@index([closedAt])
   wormholeId String
   userId String
@@ -540,6 +541,11 @@ model RiftRaid {
 }
 
 model Wormhole {
+  startTier Int @default(1)
+  signature Int @default(0)
+  seal Float @default(0)
+  garrison Json @default("{}")
+  battles Json @default("[]")
   openedAt DateTime @default(now())
   lastTickAt DateTime @default(now())
   nextWaveAt DateTime?

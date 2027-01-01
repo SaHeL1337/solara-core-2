@@ -1,3 +1,4 @@
+import { profile } from "../rifts/operation";
 import { siteDetails } from "../frontier/sites";
 import { regionSummary } from "../frontier/regions";
 import {profileKey} from "../users/names";
@@ -6,7 +7,6 @@ import { prisma } from "../../lib/prisma";
 import { fieldInfo, visibleStock } from "../mining/mining.service";
 import { forecast, isMode, modes } from "../scans/rules";
 import { overview } from "../rifts/overview";
-import { tiers } from "../rifts/rules";
 import { conquestPercent } from "../conquest/progress";
 import { Request, Response } from "express";
 import * as mapService from "./map.service";
@@ -97,7 +97,7 @@ export const getObjectsInBounds = async (req: Request, res: Response) => {
       const wormholeData = obj.wormhole
         ? {
             threatLevel: obj.wormhole.threatLevel,
-            ...tiers[obj.wormhole.threatLevel - 1],
+            ...profile(obj.wormhole.signature, obj.wormhole.threatLevel),
             isClosed: obj.wormhole.isClosed,
           }
         : undefined;

@@ -351,14 +351,17 @@ export const cooperate: Propose = (v, out) => {
       p.siege ||
       onWay(v, target) ||
       !power(v, ships) ||
-      r.distance > v.policy.range ||
-      (r.closesAt && +r.closesAt <= v.now + 1000 * flight(p, r, ships))
+      r.distance > v.policy.range
     )
       continue;
+    const plan = r.recommend(ships);
+    if (!plan || (plan.cost > plan.reward * 1000 && !r.colonies.length)) continue;
     out.push({
       activity: "Rift",
       value:
-        53 +
+        48 +
+        Math.min(20, plan.reward) -
+        Math.min(24, plan.cost / 500) +
         (r.colonies.length ? 24 : 0) +
         (r.power ? 12 : 0) +
         (v.style === "Defender" ? 14 : 0) -
@@ -371,8 +374,20 @@ export const cooperate: Propose = (v, out) => {
         r.colonies.length +
         " colonies in range · " +
         r.power +
-        " power on site",
-      action: { kind: "fleet", mission: "HOLD", target, owner: null, siege: null, ships },
+        " power on site · est. " +
+        plan.reward +
+        " Flux · " +
+        plan.cost +
+        " materials at risk",
+      action: {
+        kind: "fleet",
+        mission: "HOLD",
+        target,
+        owner: null,
+        siege: null,
+        ships: plan.ships,
+        riftLossLimit: plan.cost,
+      },
     });
   }
 };

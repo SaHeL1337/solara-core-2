@@ -17,7 +17,28 @@ type Raid = {
   mine: boolean;
   defense?: number;
 };
+export type Squadron = Record<string, number>;
+export type RiftBattle = {
+  at: number;
+  level: number;
+  mark: number;
+  assault: boolean;
+  won: boolean;
+  draw: boolean;
+  allies: Squadron;
+  enemy: Squadron;
+  left: Squadron;
+  remaining: Squadron;
+};
 export type Rift = Position & {
+  legacy: boolean;
+  effort: number;
+  allies: Squadron;
+  garrison: Squadron;
+  battles: RiftBattle[];
+  waves: { mark: number; enemy: Squadron }[];
+  next: RiftBattle | null;
+  poolAtClosure: number | null;
   threatLevel: number;
   phase: string;
   distance: number;
@@ -37,6 +58,8 @@ export type Rift = Position & {
     strength: number;
     inbound: number;
     share: number;
+    combatShare: number;
+    reward: number;
     qualified: boolean;
   }[];
 };
@@ -49,7 +72,7 @@ export type Profile = {
   solo: boolean;
 };
 type State = { data: Rift[]; serverTime: string; protectedUntil: string | null; profile: Profile };
-export function useRifts() {
+export function useRifts(watching = false) {
   const { selectedPlanet, user } = useGame();
   const [state, setState] = useState<State>();
   const [failed, setFailed] = useState(false);
@@ -66,6 +89,7 @@ export function useRifts() {
       if (document.hidden) return;
       const request = new AbortController();
       controller = request;
+      let delay = 15000;
       try {
         const { data } = await api.get<State>(
           "/map/wormholes" + (id ? "?planetId=" + encodeURIComponent(id) : ""),
@@ -74,12 +98,21 @@ export function useRifts() {
         if (request.signal.aborted) return;
         offset = Date.parse(data.serverTime) - Date.now();
         setClock(Date.now() + offset);
+        if (watching) {
+          for (const r of data.data) {
+            if (!r.next) continue;
+            // Keep the normal refresh cadence until a battle is due, then check
+            // for the committed result over the worker’s five-second interval.
+            const due = r.next.at - Date.parse(data.serverTime);
+            if (due > -10000) delay = Math.min(delay, Math.max(1800, due + 700));
+          }
+        }
         setState(data);
         setFailed(false);
       } catch {
         if (!request.signal.aborted) setFailed(true);
       }
-      if (!request.signal.aborted) timer = window.setTimeout(load, 15000);
+      if (!request.signal.aborted) timer = window.setTimeout(load, delay);
     }
     void load();
     const clock = setInterval(() => setClock(Date.now() + offset), 1000);
@@ -90,7 +123,7 @@ export function useRifts() {
       controller?.abort();
       document.removeEventListener("visibilitychange", load);
     };
-  }, [id, revision]);
+  }, [id, revision, watching]);
   // Account state refreshes on launch, even between rift polls.
   const expiry = user?.graceUntil === undefined ? state?.protectedUntil : user.graceUntil;
   const shield = expiry && Date.parse(expiry) > clock ? expiry : null;
@@ -169,18 +202,22 @@ export function RiftAlerts({ state, now, shield }: ReturnType<typeof useRifts>) 
             {raid ? (
               <RaidWarning raid={raid} now={now} />
             ) : (
-              <div className="raid-alert calm">
+              <div className={w.joined && w.next && !w.next.won ? "raid-alert" : "raid-alert calm"}>
                 <Orbit />
                 <div>
                   <strong>
                     {w.name} · {Math.floor(w.progress * 100)}% sealed
                   </strong>
                   <small>
-                    {danger
-                      ? w.colonies.join(", ") + " in range"
-                      : w.closesAt
-                        ? "Closure in " + remaining(w.closesAt, now)
-                        : "Operation in progress"}
+                    {w.joined && w.next && !w.next.won
+                      ? "Fleet loss expected in " +
+                        remaining(new Date(w.next.at).toISOString(), now) +
+                        " · Reinforce or recall"
+                      : danger
+                        ? w.colonies.join(", ") + " in range"
+                        : w.closesAt
+                          ? "Closure in " + remaining(w.closesAt, now)
+                          : "Operation in progress"}
                   </small>
                 </div>
               </div>

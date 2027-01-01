@@ -129,6 +129,7 @@ it("reserves, exchanges and returns cargo for two commanders exactly once", asyn
   await maker.getByLabel("Amount to receive").fill("900");
   await submit(maker, "trading/freight/market/post", () => button(maker, "Post offer").click());
   expect(await stock("Helios")).toMatchObject({ titanium: 2000, silicate: 3000 });
+  expect((await planet("Helios")).marketRoom).toMatchObject({ titanium: 1000, silicate: 0 });
   expect((await marketState("Aster", "Helios")).free).toBe(9000);
   await taker.goto(market);
   const accept = button(taker, "Give 900 Silicate");
@@ -138,6 +139,7 @@ it("reserves, exchanges and returns cargo for two commanders exactly once", asyn
   expect(await stock("Luna")).toMatchObject({ titanium: 3000, silicate: 2100 });
   const order = await prisma.marketOffer.findFirstOrThrow({ where: { phase: "TRANSIT" } });
   expect(order.targetId).toBe("Luna");
+  expect((await planet("Helios")).marketRoom).toMatchObject({ titanium: 0, silicate: 900 });
   await maker.goto("/messages");
   await maker
     .getByText(/Trade accepted/)
@@ -418,6 +420,10 @@ it("quotes a partial market purchase on mobile and shows the remaining offer to 
   await button(maker, "Standard price").click();
   await fits(maker);
   await submit(maker, "trading/freight/market/post", () => button(maker, "Post offer").click());
+  await prisma.spaceObject.update({ where: { id: "Helios" }, data: { titanium: 10000 } });
+  await maker.reload();
+  await maker.getByText(/Paused · Free up Titanium storage/).waitFor();
+  await prisma.spaceObject.update({ where: { id: "Helios" }, data: { titanium: 7000 } });
   await buyer.goto(market);
   await button(buyer, "Give 3.000 Titanium").waitFor();
   await button(buyer, "Change amount").click();

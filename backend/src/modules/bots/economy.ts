@@ -635,9 +635,6 @@ export const supply: Propose = (v, out) => {
         const n = Math.floor(
           Math.min(
             need,
-            // An unfilled listing reserves the promised delivery space.
-            // Keep enough room to finish saving through local production.
-            funding ? p.storageCapacity - costs[target] : Infinity,
             spare(surplus) * rate,
             m.space[target],
             m.free * rate,

@@ -14,7 +14,7 @@ Open **Trading → Market** on a planet with a Trading Hub. The player chooses *
 >
 > **Send 900 silicate**
 
-This example uses planets 12 light years apart. One click accepts the entire lot and dispatches both convoys. A listing stays open until filled once, withdrawn or invalidated. No expiry timer, auto-renewal, partial fills, bidding, private deals or long-term contracts.
+This example uses planets 12 light years apart. One click accepts the selected portion and dispatches both convoys. A listing stays open until filled, withdrawn or invalidated. No expiry timer, auto-renewal, bidding, private deals or long-term contracts.
 
 - Show all offers within the poster's time limit from the selected planet. Filter by what I need, what I can give and maximum wait. Sort comparable offers by price per 1,000 or soonest delivery. Show an unavailable action with a reason if stock, capacity or room is missing.
 - From a blocked building or ship order, **Find supplies** filters by the missing material. Show local production time and any faster [own-planet freight](01-freight.md) option beside the market.
@@ -28,7 +28,7 @@ Use one shared cargo allowance per planet. A level 1 hub has 10,000 total cargo 
 - Each planet commits only what it sends. Reserve the poster's outgoing goods and cargo space immediately. At acceptance, convert that reservation to a trip without charging twice. The other planet commits its own goods and cargo then. In the example the hubs commit 1,000 and 900 respectively. Each commitment lasts through the empty return.
 - Reserved stock stays in local storage, counts against the cap and remains lootable. Building, exchanging and automatic freight must leave it alone. Before resolving loot, cancel material listings and expose the released stock to the raid.
 - Posting Flux reserves it from the global spendable balance. Flux travels electronically and consumes no cargo. Only the material supplier dispatches a convoy. Anchor every offer to a planet and limit open listings per commander, including Flux bids.
-- Hold incoming room when listing so the offer remains fillable even after a night of production. Let the owner withdraw at any time before acceptance to free remaining commitments immediately. Close open offers on siege or ownership change.
+- Keep incoming room available for production until acceptance. Only quote portions that fit both planets. Pause the listing while none fit at the seller. Let the owner withdraw at any time before acceptance to free remaining commitments immediately. Close open offers on siege or ownership change.
 
 ## Prices follow demand
 
@@ -61,7 +61,7 @@ Default to a one-hour delivery limit. For swaps use the slower arrival for visib
 ## Both sides settle together
 
 1. Lock both planets, balances and the versioned listing. Recheck terms, range, ownership periods, siege state, reserved goods, free stock, capacity and room including existing inbound cargo. If a quote changed, refresh it without dispatching.
-2. In one transaction close the offer, debit outgoing goods, book round trips, hold any Flux and reserve the accepting planet’s incoming room. No recalls. All production and delivery paths must respect reserved room without deleting existing stock.
+2. In one transaction close the offer, debit outgoing goods, book round trips, hold any Flux and reserve incoming room at both planets for the accepted quantities. No recalls. All production and delivery paths must respect reserved room without deleting existing stock.
 3. At the agreed arrival, credit both sides together. Release incoming reservations and any held payment. Civilian cargo capacity frees on each return. Show both players the same receipt and return times.
 4. If either planet falls before settlement, cancel both deliveries. Refund held Flux to its original owner. Return surviving cargo under normal freight and overflow rules. Apply normal origin-loss rules to cargo from a fallen planet. Recapture cannot revive an old deal. Ownership changes after settlement leave the completed exchange intact.
 

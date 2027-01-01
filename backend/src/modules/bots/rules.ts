@@ -99,6 +99,7 @@ export type Intent =
       target: string;
       owner: string | null;
       mission: MissionType;
+      riftLossLimit?: number;
       expectedOutpost?: string;
       expeditionMode?: string;
       ships: Counts;

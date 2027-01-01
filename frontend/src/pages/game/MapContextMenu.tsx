@@ -1,3 +1,4 @@
+import { roster } from "./RiftPlan";
 import { ScanRaid } from "./ScanRaid";
 import { Expedition } from "./Expeditions";
 import { FrontierPanel, type FrontierSite } from "./Frontier";
@@ -185,6 +186,7 @@ function ObjectPanel({
     (sum, [type, n]) => sum + ((inventory?.available[type]?.offense ?? 0) > 0 ? n : 0),
     0,
   );
+  const upcoming = operation?.next ?? operation?.waves?.find(wave => wave.mark > operation.progress);
   const closed = object.wormhole?.isClosed;
   const intel = isPlanet
     ? isSelf
@@ -368,7 +370,10 @@ function ObjectPanel({
               </>
             )}
             {scanReport && (
-              <details className="map-options" onToggle={e => setReadingScan(e.currentTarget.open)}>
+              <details
+                className="map-options"
+                onToggle={(e) => setReadingScan(e.currentTarget.open)}
+              >
                 <summary>
                   Full scan report · {scanReport.resistance ?? "Unknown"} resistance
                 </summary>
@@ -422,9 +427,14 @@ function ObjectPanel({
               <span>{operation.radius ? operation.radius + " ly radius" : "No raids"}</span>
             </div>
             <p className="trip-line">
-              {operation.joined
-                ? "You’re participating."
-                : "Send warships to close the rift and earn a share of the pool."}
+              {Object.keys(operation.garrison ?? {}).length
+                ? "Blocked · Clear " + roster(operation.garrison)
+                : upcoming
+                  ? "Counterattack at " +
+                    Math.round(upcoming.mark * 100) +
+                    "% · " +
+                    roster(upcoming.enemy)
+                  : "No more counterattacks at this level."}
             </p>
             {operation.raids.map((r) => (
               <div key={r.id} className="intel-row">
@@ -461,7 +471,9 @@ function ObjectPanel({
           {object.wormhole ? (
             <>
               <button className="main-action" disabled={closed} onClick={() => setMission("HOLD")}>
-                Join operation
+                {Object.keys(operation?.garrison ?? {}).length
+                  ? "Clear garrison"
+                  : "Join operation"}
               </button>
               <button onClick={() => navigate("/wormholes?event=" + object.id)}>Details</button>
             </>

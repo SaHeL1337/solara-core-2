@@ -28,7 +28,8 @@ Open **Trading → Market** on the planet you want to trade from. Both planets n
 
 For example, list 5,000 isotope for 13,000 titanium. A buyer can take 400 isotope for 1,040 titanium. The remaining 4,600 isotope stays listed for 11,960 titanium. **Your trades** shows the amount sold and each delivery. **Withdraw** releases only the unsold portion.
 
-- A listing sets aside your outgoing goods, their cargo space and room for the incoming goods. A material set aside for sale still occupies local storage. Open the resource bar to check reserved space. Production pauses at the remaining limit for each material.
+- Listing goods sets aside the goods and their cargo space. Listed materials remain in local storage until they leave. Your mines can keep filling the material you requested.
+- **Only accepted amounts reserve incoming storage.** Buyers can take the portion that fits on both planets. If no portion fits on your planet, the offer pauses until you free up space. You can still withdraw it.
 - You can give or request whole Flux instead of a second material. Flux is held until delivery and needs no cargo space. This transfers existing Flux between players and does not increase **Flux earned**.
 - The allowed price range uses the relative output of equal-level mines before bonuses. The exchange recipe sets the reference value of Flux. Each side must be worth between half and twice the other. For 1,000 titanium you can request 338 to 1,350 silicate.
 - A successful raid can take listed materials and closes those listings. A siege closes all open offers on that planet. If a planet falls before delivery, the trade fails, held Flux is refunded and the surviving convoy returns with its goods. Cargo from the lost planet is destroyed.

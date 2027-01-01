@@ -29,6 +29,7 @@ export class FleetController {
         req.body.expeditionMode,
         req.body.condition,
         req.body.expectedCommander,
+        req.body.riftLossLimit,
       );
 
       res.status(201).json({

@@ -1,3 +1,5 @@
+import { prisma } from "../../lib/prisma";
+import { planOrder } from "../rifts/planner";
 import { miningOverview } from "../mining/mining.service";
 import { withdraw } from "../rifts/events";
 import { Router } from "express";
@@ -22,6 +24,37 @@ router.get("/objects/:id/report", mapController.getSpaceObjectReport);
 
 // Used for fetching wormhole list and overview
 router.get("/wormholes", mapController.getWormholes);
+
+router.post("/wormholes/:id/plan", async (req, res) => {
+  const { planetId, ships } = req.body ?? {};
+  if (
+    typeof planetId !== "string" ||
+    (ships !== undefined && (!ships || Array.isArray(ships) || typeof ships !== "object"))
+  )
+    return res.status(400).json({ error: "Choose a planet and fleet." });
+  try {
+    const plan = await planOrder(req.params.id, (req as any).auth.userId, planetId, ships);
+    if (!plan)
+      return res.status(409).json({ error: "Check fleet availability and the current operation." });
+    return res.json(plan);
+  } catch {
+    return res.status(500).json({ error: "Unable to forecast operation." });
+  }
+});
+
+router.get("/wormholes/:id/history", async (req, res) => {
+  const record = await prisma.wormhole.findFirst({
+    where: { id: req.params.id, isClosed: true },
+    select: {
+      battles: true,
+      closedAt: true,
+      seal: true,
+      signature: true,
+      spaceObject: { select: { name: true, x: true, y: true } },
+    },
+  });
+  return res.json({ record });
+});
 
 router.post("/wormholes/:id/withdraw", async (req, res) => {
   try {

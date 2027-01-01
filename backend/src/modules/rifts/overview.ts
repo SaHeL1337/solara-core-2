@@ -1,15 +1,9 @@
 import { protectionUntil } from "../users/protection";
 import { prisma } from "../../lib/prisma";
-import {
-  distance,
-  eligible,
-  finishTime,
-  life,
-  stageLength,
-  strength,
-  tiers,
-  defensePower,
-} from "./rules";
+import { distance, eligible, prizes, life, stageLength, strength, defensePower } from "./rules";
+
+import { clock, profile, simulate, sealOf, totals, type Counts, type Battle } from "./operation";
+import { suggest } from "./planner";
 
 const position = { id: true, x: true, y: true, name: true };
 export async function overview(userId: string, planetId?: string) {
@@ -48,6 +42,7 @@ export async function overview(userId: string, planetId?: string) {
     prisma.fleetMovement.findMany({
       where: { targetId: { in: ids }, status: { in: ["HOLDING", "EN_ROUTE"] } },
       select: {
+        id: true,
         targetId: true,
         status: true,
         userId: true,
@@ -65,10 +60,18 @@ export async function overview(userId: string, planetId?: string) {
   const data = holes
     .map((w) => {
       const level = w.threatLevel;
-      const rules = tiers[level - 1];
+      const rules = profile(w.signature, level);
       const forces = fleets.filter((f) => f.targetId === w.id);
       const participants = entries.filter((e) => e.wormholeId === w.id);
-      const progress = participants.reduce((n, e) => n + e.work, 0);
+      const ctx = { rift: w, entries: participants, fleets: forces };
+      const progress = sealOf(w, participants);
+      const combat = participants.reduce((n, e) => n + e.combat, 0);
+      const future = simulate(ctx);
+      const rewards = future.closed
+        ? prizes(future.entries, profile(w.signature, future.level).pool, w.signature < 0)
+        : [];
+      const next = future.fights[0]?.report;
+      const held = forces.filter((f) => f.status === "HOLDING");
       const commanders = Array.from(new Set([...forces, ...participants].map((f) => f.userId)))
         .map((id) => {
           const held = forces.filter((f) => f.userId === id);
@@ -76,10 +79,15 @@ export async function overview(userId: string, planetId?: string) {
           return {
             mine: userId === id,
             name: (held[0] ?? entry).user.displayName || "Commander",
-            strength: held.reduce((n, f) => n + (f.status === "HOLDING" ? strength(f.ships) : 0), 0),
+            strength: held.reduce(
+              (n, f) => n + (f.status === "HOLDING" ? strength(f.ships) : 0),
+              0,
+            ),
             inbound: held
               .filter((f) => f.status === "EN_ROUTE")
               .reduce((n, f) => n + strength(f.ships), 0),
+            combatShare: combat ? (entry?.combat ?? 0) / combat : 0,
+            reward: rewards.find((r) => r.userId === id)?.reward ?? 0,
             share: progress ? (entry?.work ?? 0) / progress : 0,
             qualified: !!entry && eligible(entry),
           };
@@ -92,6 +100,17 @@ export async function overview(userId: string, planetId?: string) {
           .map((p) => p.spaceObject.name) ?? [];
       return {
         ...w.spaceObject,
+        // Called in-process by the bot planner only. JSON omits functions.
+        recommend: (available: Counts) =>
+          origin ? suggest(ctx, userId, distance(origin, w.spaceObject), +now, available) : null,
+        legacy: w.signature < 0,
+        effort: rules.cost,
+        allies: totals(held.flatMap((f) => f.ships)),
+        garrison: w.garrison as Counts,
+        battles: w.battles as unknown as Battle[],
+        waves: rules.waves,
+        next: next ?? null,
+        poolAtClosure: future.closed ? profile(w.signature, future.level).pool : null,
         threatLevel: level,
         phase: rules.name,
         radius: rules.radius,
@@ -102,9 +121,9 @@ export async function overview(userId: string, planetId?: string) {
         power,
         progress,
         joined: forces.some((f) => f.userId === userId),
-        advancesAt: new Date(+w.openedAt + (level === 5 ? life : stageLength * level)),
+        advancesAt: new Date(clock(w) + (level === 5 ? life : stageLength * level)),
         nextWaveAt: w.nextWaveAt,
-        closesAt: finishTime(+w.openedAt, +now, progress, power),
+        closesAt: future.closed ? new Date(future.closed) : null,
         raids: raids
           .filter((r) => r.wormholeId === w.id)
           .flatMap((r) => {
@@ -119,7 +138,9 @@ export async function overview(userId: string, planetId?: string) {
                     arrivesAt: r.arrivesAt,
                     strength: r.strength,
                     mine: !!mine,
-                    defense: mine ? defensePower(mine.ships, mine.buildings[0]?.level ?? 0) : undefined,
+                    defense: mine
+                      ? defensePower(mine.ships, mine.buildings[0]?.level ?? 0)
+                      : undefined,
                   },
                 ]
               : [];

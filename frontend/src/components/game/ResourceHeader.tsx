@@ -1,15 +1,13 @@
-import { ModelImage } from "@/components/game/ModelImage";
 import { DefenseBadge } from "./DefenseAlerts";
 import WikiLink from "@/wiki/WikiLink";
 import { PlanetSelector } from "./PlanetSelector";
 import { useState, useEffect, useRef } from "react";
-import { buildingArt } from "@/lib/buildingArt";
-import { useGame } from "@/context/GameContext";
+import { type Planet, useGame } from "@/context/GameContext";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
-import { formatNumber, formatTime } from "@/lib/utils";
+import { duration, formatNumber } from "@/lib/utils";
 
-import { ChevronDown, Mail, User, X } from "lucide-react";
+import { Mail, User, X } from "lucide-react";
 import { TitaniumIcon, SilicateIcon, IsotopeIcon, FluxIcon } from "@/components/ui/icons";
 
 const getIconForResource = (name: string, className?: string) => {
@@ -28,6 +26,12 @@ const getIconForResource = (name: string, className?: string) => {
       return null;
   }
 };
+
+const materials = [
+  { key: "titanium", name: "Titanium", color: "text-chart-2" },
+  { key: "silicate", name: "Silicate", color: "text-chart-3" },
+  { key: "isotope", name: "Isotope", color: "text-chart-4" },
+] as const;
 
 export default function ResourceHeader() {
   const { user, selectedPlanet } = useGame();
@@ -110,28 +114,27 @@ export default function ResourceHeader() {
 
   const capacity = selectedPlanet?.storageCapacity ?? 0;
 
-  const materials = [
-    { key: "titanium", name: "Titanium", color: "text-chart-2" },
-    { key: "silicate", name: "Silicate", color: "text-chart-3" },
-    { key: "isotope", name: "Isotope", color: "text-chart-4" },
-  ] as const;
   const planetResources = materials.map(({ key, name, color }) => {
     const raw = visualResources[key];
     const held = selectedPlanet?.marketRoom?.[key] ?? 0;
     const rate = selectedPlanet?.production?.[key] ?? 0;
-    const room = capacity - held - raw;
+    const limit = Math.max(0, capacity - held);
+    const room = limit - raw;
+    const fullIn = room > 0 && rate > 0 ? duration((room * 3600) / rate) : null;
     return {
       key,
       name,
       color,
       raw,
       held,
-      rate,
       detail: selectedPlanet?.productionBreakdown?.[key],
       value: formatNumber(Math.floor(raw)),
-      percentage: Math.min(100, ((raw + held) / Math.max(1, capacity)) * 100),
-      status:
-        room <= 0 ? "Storage full" : rate > 0 ? "Full in " + formatTime((room * 3600) / rate) : "",
+      maximum: formatNumber(limit),
+      fullIn,
+      percentage: room <= 0 ? 100 : (raw / limit) * 100,
+      hourly: signedRate(rate),
+      daily: signedRate(rate * 24),
+      status: room <= 0 ? "Storage full" : fullIn ? "Full in " + fullIn : "No production",
     };
   });
 
@@ -158,7 +161,9 @@ export default function ResourceHeader() {
   const progress = analysis
     ? Math.floor((100 * analysis.points) / Math.max(1, analysis.target))
     : 0;
-  const [expanded, setExpanded] = useState<string | null>(null);
+  const resources = [...planetResources, ...userResources];
+  const [selected, setSelected] = useState<(typeof resources)[number]["name"] | null>(null);
+  const current = resources.find((r) => r.name === selected);
   const [preview, setPreview] = useState<string | null>(null);
   useEffect(() => {
     if (!preview) return;
@@ -170,16 +175,26 @@ export default function ResourceHeader() {
   }, [preview]);
 
   const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const panel = dialog.current;
+    if (!selected || !panel) return;
+    if (!panel.open) {
+      panel.showModal();
+      panel.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
+    }
+    panel.scrollTop = 0;
+  }, [selected]);
+
   const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
   return (
     <header className="ledger">
       <PlanetSelector />
       <div className="balances" role="group" aria-label="Resources and production">
-        {[...planetResources, ...userResources].map((r) => {
+        {resources.map((r) => {
           const flux = r.name === "Flux" && analysis;
           const summary =
-            "rate" in r
-              ? signedRate(r.rate) + " per hour"
+            "hourly" in r
+              ? `of ${r.maximum}, ${r.hourly} per hour, ${r.daily} per day, ${r.status}`
               : flux
                 ? "Ore analysis " + progress + "% toward 1 Flux"
                 : "";
@@ -187,22 +202,19 @@ export default function ResourceHeader() {
             <button
               type="button"
               key={r.name}
-              aria-label={[r.name, r.value, summary].filter(Boolean).join(", ")}
+              aria-label={`${r.name}, ${r.value} ${summary}`.trim()}
               aria-haspopup="dialog"
               onPointerEnter={(e) => {
                 if (e.pointerType === "mouse") setPreview(r.name);
               }}
               onPointerLeave={() => setPreview(null)}
+              onFocus={(e) => {
+                if (!selected && e.currentTarget.matches(":focus-visible")) setPreview(r.name);
+              }}
+              onBlur={() => setPreview(null)}
               onClick={() => {
                 setPreview(null);
-                setExpanded("rate" in r ? r.key : null);
-                const panel = dialog.current;
-                if (!panel) return;
-                panel.showModal();
-                panel.scrollTop = 0;
-                // Focus the requested section even when the dialog scrolls on a short screen.
-                const item = panel.querySelector<HTMLElement>(`[data-resource="${r.name}"]`);
-                (item?.querySelector<HTMLElement>("button:enabled, a") ?? item)?.focus();
+                setSelected(r.name);
               }}
             >
               <span className="resource-label">
@@ -220,23 +232,33 @@ export default function ResourceHeader() {
               )}
               {preview === r.name && (
                 <span className="balance-preview" aria-hidden>
-                  <b>
-                    {r.name} · {r.value}
-                    {"held" in r && " / " + formatNumber(capacity - r.held)}
-                  </b>
-                  {summary && <span className="text-chart-4">{summary}</span>}
-                  {"status" in r && r.status && <span>{r.status}</span>}
-                  {"detail" in r && r.detail && (
+                  <span className="flex flex-wrap justify-between gap-x-3">
+                    <b>{r.name}</b>
+                    <b>
+                      {r.value}
+                      {"maximum" in r && (
+                        <span className="text-muted-foreground"> / {r.maximum}</span>
+                      )}
+                    </b>
+                  </span>
+                  {"hourly" in r ? (
                     <>
-                      <span>
-                        {r.detail.name} · Level {r.detail.level} · {signedRate(r.detail.base)}
+                      <span className="flex justify-between">
+                        Per hour <b className="text-chart-4">{r.hourly}</b>
                       </span>
-                      {r.detail.sources.map((source) => (
-                        <span key={source.label}>
-                          {source.label} {signedRate(source.percent)}% · {signedRate(source.amount)}
+                      <span className="flex justify-between">
+                        Per day <b className="text-chart-4">{r.daily}</b>
+                      </span>
+                      {r.fullIn ? (
+                        <span className="flex justify-between">
+                          Full in <b>{r.fullIn}</b>
                         </span>
-                      ))}
+                      ) : (
+                        <span className="text-muted-foreground">{r.status}</span>
+                      )}
                     </>
+                  ) : (
+                    summary && <span className="text-muted-foreground">{summary}</span>
                   )}
                 </span>
               )}
@@ -255,159 +277,183 @@ export default function ResourceHeader() {
         ref={dialog}
         className="stock"
         aria-label="Resource details"
+        onClose={() => setSelected(null)}
         onClick={(e) => {
           if (e.target === e.currentTarget) dialog.current?.close();
         }}
       >
-        <div className="p-5">
-          <div className="flex justify-between items-center">
-            <h2 className="text-xl font-bold">
-              Resources
-              <WikiLink topic="resources" />
-            </h2>
-            <button
-              aria-label="Close resources"
-              className="p-2"
-              onClick={() => dialog.current?.close()}
-            >
-              <X size={20} />
-            </button>
-          </div>
-          {planetResources.map(
-            ({ key, name, color, detail, value, held, rate, percentage, status }) => {
-              const open = expanded === key && !!detail;
-              return (
-                <div key={key} className="stock-item" data-resource={name} tabIndex={-1}>
-                  <button
-                    type="button"
-                    disabled={!detail}
-                    aria-expanded={open}
-                    aria-controls={open ? "output-" + key : undefined}
-                    onClick={() => setExpanded(open ? null : key)}
-                  >
-                    <span className="flex justify-between flex-wrap gap-1">
-                      <strong className="flex gap-2 items-center">
-                        {getIconForResource(name, "size-4 " + color)}
-                        {name}
-                        {detail && <ChevronDown size={16} aria-hidden />}
-                      </strong>
-                      <span>
-                        {value} / {formatNumber(capacity - held)}
-                      </span>
-                    </span>
-                    <span className="block bg-secondary h-1 my-2">
-                      <span
-                        className={
-                          percentage >= 98 ? "block bg-red-400 h-full" : "block bg-primary h-full"
-                        }
-                        style={{ width: percentage + "%" }}
-                      />
-                    </span>
-                    <span className="flex justify-between flex-wrap text-sm text-muted-foreground">
-                      <span className="text-chart-4">{signedRate(rate)} per hour</span>
-                      <span>{status}</span>
-                    </span>
-                  </button>
-                  {held > 0 && (
-                    <Link
-                      className="text-primary text-sm"
-                      to="/trading?tab=market"
-                      onClick={() => dialog.current?.close()}
+        {current && (
+          <div className="stock-content">
+            <div className="flex items-center justify-between">
+              {"hourly" in current ? (
+                <div className="stock-switch" role="group" aria-label="Material">
+                  {materials.map(({ key, name, color }) => (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-pressed={name === selected}
+                      onClick={() => setSelected(name)}
                     >
-                      {formatNumber(held)} reserved for market trades →
-                    </Link>
-                  )}
-                  {open && detail && (
-                    <div id={"output-" + key} className="production-detail">
-                      <Link
-                        to={"/buildings#" + detail.type}
-                        onClick={() => dialog.current?.close()}
-                        className="flex items-center gap-3 hover:text-primary"
-                      >
-                        <ModelImage
-                          src={buildingArt(detail.type, detail.level)}
-                          width="52"
-                          height="46"
-                          alt=""
-                        />
-                        <div className="grow">
-                          {detail.name}
-                          <div className="text-muted-foreground">
-                            {detail.level ? "Level " + detail.level : "Build to start production"}
-                          </div>
-                        </div>
-                        {detail.level > 0 ? (
-                          <span className="text-chart-4">{signedRate(detail.base)}</span>
-                        ) : null}
-                      </Link>
-                      {detail.sources.length > 0 && (
-                        <dl>
-                          {detail.sources.map(({ label, percent, amount }) => (
-                            <div key={label}>
-                              <dt>
-                                {label}{" "}
-                                <span className="text-muted-foreground">
-                                  {signedRate(percent)}%
-                                </span>
-                              </dt>
-                              <dd className={amount < 0 ? "text-red-400" : "text-chart-4"}>
-                                {signedRate(amount)}
-                              </dd>
-                            </div>
-                          ))}
-                          <div className="border-t pt-2 font-semibold">
-                            <dt>Total per hour</dt>
-                            <dd>{signedRate(rate)}</dd>
-                          </div>
-                        </dl>
-                      )}
-                      {rate > 0 && percentage >= 100 && (
-                        <p className="text-primary">
-                          Storage full · Spend {key} or upgrade Storage to collect more.
-                        </p>
-                      )}
-                    </div>
-                  )}
+                      {getIconForResource(name, "size-4 " + color)}
+                      {name}
+                    </button>
+                  ))}
                 </div>
-              );
-            },
-          )}
-          {userResources.map((r) => (
-            <div key={r.name} className="stock-item" data-resource={r.name} tabIndex={-1}>
-              <div className="flex justify-between flex-wrap">
-                <strong className="flex items-center gap-2">
-                  {getIconForResource(r.name, "size-4 " + r.color)}
-                  {r.name}
-                </strong>
-                {r.value}
-              </div>
-              {r.name === "Flux" && analysis && (
-                <Link
-                  to="/wiki/mining#discoveries"
-                  className="ore-analysis"
-                  onClick={() => dialog.current?.close()}
-                >
-                  <span className="flex items-center justify-between gap-2">
-                    <strong>Ore analysis</strong>
-                    <span className="text-chart-5">+1 Flux</span>
-                  </span>
-                  <progress
-                    aria-label="Ore analysis"
-                    aria-valuetext={progress + "% analyzed"}
-                    value={analysis.points}
-                    max={analysis.target}
-                  />
-                  <span className="text-muted-foreground">
-                    {formatNumber(analysis.points / 2)} / {formatNumber(analysis.target / 2)} ore
-                    equivalents · All planets
-                  </span>
-                </Link>
+              ) : (
+                <h2 className="flex gap-2 items-center text-lg font-bold">
+                  {getIconForResource(current.name, "size-5 " + current.color)}
+                  {current.name}
+                  <WikiLink topic="resources" section={current.name.toLowerCase()} />
+                </h2>
               )}
+              <button
+                aria-label="Close resources"
+                className="p-2 text-muted-foreground hover:text-foreground"
+                onClick={() => dialog.current?.close()}
+              >
+                <X size={20} />
+              </button>
             </div>
-          ))}
-        </div>
+            {"hourly" in current ? (
+              <>
+                <div>
+                  <div className="flex items-baseline justify-between gap-x-2 flex-wrap">
+                    <strong className="text-xl">
+                      {current.value}{" "}
+                      <span className="text-base text-muted-foreground font-normal">
+                        / {current.maximum}
+                      </span>
+                    </strong>
+                    <span
+                      className={
+                        current.percentage >= 98 ? "text-red-400" : "text-muted-foreground"
+                      }
+                    >
+                      {current.status}
+                    </span>
+                  </div>
+                  <div className="bg-secondary h-1 my-2 rounded-full overflow-hidden">
+                    <div
+                      className={
+                        current.percentage >= 98 ? "bg-red-400 h-full" : "bg-chart-4 h-full"
+                      }
+                      style={{ width: current.percentage + "%" }}
+                    />
+                  </div>
+                  <div className="flex justify-between gap-x-2 flex-wrap">
+                    <span>
+                      <b className="text-chart-4">{current.hourly}</b> per hour
+                    </span>
+                    <span>
+                      <b className="text-chart-4">{current.daily}</b> per day
+                    </span>
+                  </div>
+                </div>
+                {current.detail && (
+                  <ProductionBreakdown
+                    detail={current.detail}
+                    close={() => dialog.current?.close()}
+                  />
+                )}
+                {current.held > 0 && (
+                  <Link
+                    className="text-primary"
+                    to="/trading?tab=market"
+                    onClick={() => dialog.current?.close()}
+                  >
+                    {formatNumber(current.held)} reserved for trades →
+                  </Link>
+                )}
+              </>
+            ) : (
+              <>
+                <strong className="text-xl">{current.value}</strong>
+                {current.name === "Flux" && analysis && (
+                  <Link
+                    to="/wiki/mining#discoveries"
+                    className="ore-analysis"
+                    onClick={() => dialog.current?.close()}
+                  >
+                    <span className="flex items-center justify-between gap-2">
+                      <strong>Ore analysis</strong>
+                      <span className="text-chart-5">+1 Flux</span>
+                    </span>
+                    <progress
+                      aria-label="Ore analysis"
+                      aria-valuetext={progress + "% analyzed"}
+                      value={analysis.points}
+                      max={analysis.target}
+                    />
+                    <span className="text-muted-foreground">
+                      {formatNumber(analysis.points / 2)} / {formatNumber(analysis.target / 2)} ore
+                      equivalents · All planets
+                    </span>
+                  </Link>
+                )}
+                {current.name === "Population" && (
+                  <Link
+                    className="text-primary"
+                    to="/buildings#HOUSING_BLOCK"
+                    onClick={() => dialog.current?.close()}
+                  >
+                    Housing Block →
+                  </Link>
+                )}
+              </>
+            )}
+          </div>
+        )}
       </dialog>
     </header>
+  );
+}
+
+function ProductionBreakdown({
+  detail,
+  close,
+}: {
+  detail: NonNullable<Planet["productionBreakdown"]>[keyof Planet["production"]];
+  close: () => void;
+}) {
+  const producer = (
+    <Link to={"/buildings#" + detail.type} onClick={close} className="hover:text-primary">
+      {detail.level ? (
+        <>
+          {detail.name} <span className="text-muted-foreground">Level {detail.level}</span>
+        </>
+      ) : (
+        <span className="text-primary">Build {detail.name} →</span>
+      )}
+    </Link>
+  );
+  if (!detail.sources.length) {
+    return (
+      <div className="flex items-center justify-between">
+        {producer}
+        <WikiLink topic="resources" section="production-and-storage" />
+      </div>
+    );
+  }
+  return (
+    <section className="production-detail">
+      <h3 className="font-semibold">
+        Hourly production <WikiLink topic="resources" section="production-and-storage" />
+      </h3>
+      <dl>
+        <div>
+          <dt>{producer}</dt>
+          <dd>{signedRate(detail.base)}</dd>
+        </div>
+        {detail.sources.map(({ label, percent, amount }) => (
+          <div key={label}>
+            <dt>
+              {label} <span className="text-muted-foreground">{signedRate(percent)}%</span>
+            </dt>
+            <dd className={amount < 0 ? "text-red-400" : ""}>{signedRate(amount)}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 

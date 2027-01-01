@@ -1,3 +1,4 @@
+import { Archive, Battlefield } from "./RiftBattlefield";
 import WikiLink from "@/wiki/WikiLink";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -11,7 +12,7 @@ import { MissionDialog } from "./MissionDialog";
 import { RaidWarning, useRifts, remaining, type Rift, type Profile } from "./RiftStatus";
 
 export default function WormholeInvasions() {
-  const { state, now, failed, reload, shield } = useRifts();
+  const { state, now, failed, reload, shield } = useRifts(true);
   const { selectedPlanet } = useGame();
   const [params] = useSearchParams();
   const focus = params.get("event");
@@ -51,23 +52,27 @@ export default function WormholeInvasions() {
           Send warships together to close rifts and earn Flux. <ChevronDown />
         </summary>
         <p>
-          Threat rises every 12 hours. From level 3, raiders target nearby colonies. At level 5 the rift
-          lasts another 48 hours before it fades without a payout.
+          Rifts open at levels 1–3. Threat rises every 12 hours. From level 3, raiders target nearby
+          colonies. At level 5 the rift lasts another 48 hours before it fades without a payout.
         </p>
         <p>
-          Military strength and time on station determine your share. 80% of the pool follows
-          contribution. The other 20% is split between commanders who seal 1% or contribute at least
-          1,800 strength-minutes over 10 or more minutes. Three fighters for ten minutes qualify.
+          Attack strength seals the rift. At each marker, invaders attack everyone on site. Bring
+          escorts. If the invaders win, the next arriving fleets must clear the garrison. Attack
+          protection only covers planets.
+        </p>
+        <p>
+          Sealing earns 60% of the pool and combat earns 30%. The final 10% goes to commanders who
+          seal 1% or contribute 1,800 strength-minutes over at least ten minutes.
         </p>
         <p>
           Closing a rift stops incoming raids. At home, warships and Planetary Defense repel attacks
-          automatically. A breach costs at most 10% of local resources and military ships. Buildings are
-          safe.
+          automatically. A breach costs at most 10% of local resources and military ships. Buildings
+          are safe.
         </p>
         <p>
-          New commanders get 48 hours of protection from wormhole raids, players and bots.
-          Joining a rift operation keeps it. Launching an attack, conquest or offensive reinforcement
-          against another commander ends it.
+          New commanders get 48 hours of protection from wormhole raids, players and bots. Joining a
+          rift operation keeps it. Launching an attack, conquest or offensive reinforcement against
+          another commander ends it.
         </p>
       </details>
       {failed && (
@@ -78,19 +83,24 @@ export default function WormholeInvasions() {
       {!state && !failed && <p>Locating wormholes…</p>}
       {state && (
         <>
-          {focus && !events.some((w) => w.id === focus) && (
-            <p>This operation has ended. Current openings are listed below.</p>
-          )}
+          {focus && !events.some((w) => w.id === focus) && <Archive key={focus} id={focus} />}
           <div className="tools">
             <div className="switches">
               {["All", "At risk", "Joined"].map((f) => (
                 <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>
                   {f} ·{" "}
-                  {events.filter((w) => f === "All" || (f === "At risk" ? danger(w) : w.joined)).length}
+                  {
+                    events.filter((w) => f === "All" || (f === "At risk" ? danger(w) : w.joined))
+                      .length
+                  }
                 </button>
               ))}
             </div>
-            <select aria-label="Sort wormholes" value={sort} onChange={(e) => setSort(e.target.value)}>
+            <select
+              aria-label="Sort wormholes"
+              value={sort}
+              onChange={(e) => setSort(e.target.value)}
+            >
               <option value="distance">Nearest first</option>
               <option value="threat">Highest threat</option>
               <option value="progress">Most progress</option>
@@ -112,6 +122,7 @@ export default function WormholeInvasions() {
               w={w}
               shielded={!!shield}
               focus={focus === w.id}
+              expanded={focus === w.id || (!focus && w.id === visible[0]?.id)}
               now={now}
               join={() => setJoining(w.id)}
               reload={reload}
@@ -149,6 +160,7 @@ function Operation({
   now,
   shielded,
   focus,
+  expanded,
   join,
   reload,
 }: {
@@ -156,6 +168,7 @@ function Operation({
   now: number;
   shielded: boolean;
   focus: boolean;
+  expanded: boolean;
   join: () => void;
   reload: () => void;
 }) {
@@ -229,13 +242,18 @@ function Operation({
                 ? "More strength needed"
                 : w.joined
                   ? "Fleet inbound"
-                  : "Awaiting fleets"}
+                  : Object.keys(w.garrison).length
+                    ? "Blocked"
+                    : "Awaiting fleets"}
           </span>
         </div>
-        <progress aria-label="Closure progress" value={w.progress} max={1} />
+        <Battlefield w={w} now={now} expanded={expanded} />
+        {w.legacy && <small>Earlier opening · No counterattacks · 80% work, 20% shared</small>}
         {me && (
           <small>
-            Your contribution · {(100 * me.share).toFixed(1)}% of work ·{" "}
+            You · {(100 * me.share).toFixed(1)}% sealing · {(100 * me.combatShare).toFixed(1)}%
+            combat
+            {w.closesAt && " · Est. " + fmt(me.reward) + " Flux"} ·{" "}
             {me.qualified
               ? "Bonus secured on closure"
               : me.strength
@@ -261,7 +279,9 @@ function Operation({
                     {fmt(c.strength)} strength{c.inbound ? " · " + fmt(c.inbound) + " inbound" : ""}
                   </small>
                 </div>
-                <strong>{(c.share * 100).toFixed(1)}%</strong>
+                <small>
+                  {(c.share * 100).toFixed(1)}% sealing · {(c.combatShare * 100).toFixed(1)}% combat
+                </small>
               </div>
             ))}
             {me && (
@@ -292,7 +312,11 @@ function Operation({
             </button>
             <button className="control primary" onClick={join}>
               <Orbit />
-              {w.joined ? "Reinforce" : "Join operation"}
+              {Object.keys(w.garrison).length
+                ? "Clear garrison"
+                : w.joined
+                  ? "Reinforce"
+                  : "Join operation"}
             </button>
             {w.joined && (
               <button
@@ -330,8 +354,8 @@ function Records({ profile: p }: { profile: Profile }) {
         Operation record · {fmt(p.closures)} closures <ChevronDown />
       </summary>
       <p>
-        {fmt(p.flux)} Flux earned · {p.assists} joint closures · {p.defenses} raids repelled · Highest
-        threat {p.highest}/5
+        {fmt(p.flux)} Flux earned · {p.assists} joint closures · {p.defenses} raids repelled ·
+        Highest threat {p.highest}/5
       </p>
       {titles.map(([name, earned, goal]) => (
         <div key={name} className="commander">

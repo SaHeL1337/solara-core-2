@@ -206,7 +206,7 @@ it("targets the missing material, spends only surplus, and keeps normal market c
   };
   expect(actions(supply, shortTitanium)[0].action).toMatchObject({
     kind: "list",
-    terms: { give: "isotope", want: "titanium", wantAmount: 700 },
+    terms: { give: "isotope", want: "titanium", wantAmount: 6000 },
   });
   expect(actions(train, { ...v, p: { ...v.p, isotope: 10500 } })[0].action).toMatchObject({
     type: "COLONY_SHIP",

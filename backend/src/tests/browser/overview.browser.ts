@@ -75,6 +75,10 @@ it("keeps a busy overview readable, filterable and keyboard accessible at phone 
   await page.route("**/api/users/state?*", async (route) => {
     const response = await route.fetch();
     const data = await response.json();
+    data.active.storageCapacity = 103200;
+    data.active.marketRoom = { titanium: 21750, silicate: 0, isotope: 8200 };
+    data.active.titanium = 16284;
+    data.active.isotope = 95000;
     data.active.x = 172;
     data.active.y = 255;
     data.graceUntil = at(30000);
@@ -169,16 +173,27 @@ it("keeps a busy overview readable, filterable and keyboard accessible at phone 
   const titanium = page.locator(".balances").getByRole("button", { name: /^Titanium/ });
   const stock = page.getByRole("dialog", { name: "Resource details" });
   await titanium.hover();
-  await page
-    .locator(".balance-preview")
-    .getByText(/per hour/)
-    .waitFor();
+  const preview = page.locator(".balance-preview");
+  await preview.getByText(/Full in/).waitFor();
+  expect(await preview.innerText()).toContain("/ 81.450");
+  const hourly = await preview.getByText(/Per hour/).locator("b").innerText();
+  const daily = (Number(hourly.split(".").join("")) * 24).toLocaleString("de-DE");
+  expect(await preview.getByText(/Per day/).locator("b").innerText()).toBe("+" + daily);
+  expect(await preview.innerText()).not.toMatch(/Mine|Harvester|Level/);
   await page.keyboard.press("Escape");
   await page.locator(".balance-preview").waitFor({ state: "hidden" });
   await titanium.focus();
   await page.keyboard.press("Enter");
   await stock.getByText("Level 15", { exact: true }).waitFor();
   expect(await stock.getByText("Harvester class", { exact: false }).isVisible()).toBe(true);
+  expect(await stock.innerText()).toContain("+" + daily);
+  expect(await stock.innerText()).not.toMatch(/Total per hour|Ore analysis|Population/);
+  expect(await stock.getByRole("link", { name: /21.750 reserved/ }).getAttribute("href")).toBe(
+    "/trading?tab=market",
+  );
+  await button(stock, "Isotope").click();
+  await stock.getByText("Storage full").waitFor();
+  expect(await stock.innerText()).not.toContain("Full in");
   await stock.getByRole("button", { name: /Silicate/ }).click();
   await stock.getByText("Level 16", { exact: true }).waitFor();
   await page.keyboard.press("Escape");
@@ -240,6 +255,27 @@ it("keeps a busy overview readable, filterable and keyboard accessible at phone 
   await fleet.getByLabel("Direction").selectOption("INBOUND");
   expect(await fleet.getByRole("link", { name: /Mining/ }).count()).toBe(0);
   await returning.waitFor();
+});
+
+it("shows a build link and no time estimate for a missing mine", async () => {
+  await colony("Helios", "Aster", 10);
+  const page = await player("Aster", 320);
+  await page.goto("/dashboard");
+  const header = page.locator(".balances");
+  const titanium = header.getByRole("button", { name: /^Titanium/ });
+  await titanium.hover();
+  await header.getByText("No production").waitFor();
+  expect(await header.innerText()).not.toContain("Full in");
+  await titanium.click();
+  const stock = page.getByRole("dialog", { name: "Resource details" });
+  const build = stock.getByRole("link", { name: /Build Titanium Mine/ });
+  await build.waitFor();
+  expect(await build.getAttribute("href")).toBe("/buildings#TITANIUM_MINE");
+  await button(stock, "Close resources").click();
+  await header.getByRole("button", { name: /^Population/ }).click();
+  expect(await stock.getByRole("link", { name: /Housing Block/ }).getAttribute("href")).toBe(
+    "/buildings#HOUSING_BLOCK",
+  );
 });
 
 it("lets players inspect building stages, including a cap between milestones", async () => {

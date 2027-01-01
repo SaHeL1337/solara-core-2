@@ -1,3 +1,4 @@
+import { forecast as riftForecast } from "../rifts/planner";
 import { profileKey } from "../users/names";
 import { validateSite } from "../frontier/sites";
 import { visibleTo } from "../frontier/visibility";
@@ -30,6 +31,7 @@ export class FleetService {
     expectedOutpost?:string,
     expeditionMode?:unknown, expectedCondition?:unknown,
     expectedCommander?: string,
+    riftLossLimit?: number,
   ) {
     return command(outer, async (tx: any) => {
       await tx.$queryRaw`SELECT id FROM "Planet" WHERE id=${originId} FOR UPDATE`;
@@ -106,6 +108,22 @@ export class FleetService {
           )
         )
           throw new Error("Send military ships with attack strength.");
+        // Recheck manual previews and delayed bot decisions while holding the same
+        // lock as recalls. Never silently launch into a newly lethal encounter.
+        if (riftLossLimit !== undefined) {
+          const entries = await tx.riftContribution.findMany({ where: { wormholeId: targetId } });
+          const fleets = await tx.fleetMovement.findMany({
+            where: { targetId, status: { in: ["HOLDING", "EN_ROUTE"] } },
+            include: { ships: true },
+          });
+          const ly = Math.hypot(
+            targetObject.x - originPlanet.spaceObject.x,
+            targetObject.y - originPlanet.spaceObject.y,
+          );
+          const plan = riftForecast({ rift, entries, fleets }, userId, ly, Date.now(), ships);
+          if (!Number.isSafeInteger(riftLossLimit) || plan.late || plan.cost > riftLossLimit)
+            throw new Error("Rift conditions changed. Recalculate before sending.");
+        }
       }
       const owner = targetObject.planet?.ownerId;
       if (expectedCommander !== undefined &&

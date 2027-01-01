@@ -20,10 +20,10 @@ import {
   spec,
   stage,
   stageLength,
-  tiers,
-  integrate,
   prizes,
 } from "./rules";
+
+import { clock, profile, simulate, tierForRoll, type Battle } from "./operation";
 
 type Tx = Prisma.TransactionClient;
 type Place = { id: string; name: string; x: number; y: number };
@@ -108,6 +108,9 @@ export async function spawnRifts(now: Date) {
           )
             continue;
           const name = names[randomInt(names.length)] + " Rift " + randomInt(100, 1000);
+          const startTier = tierForRoll(randomInt(100));
+          const signature = randomInt(1, 1000000);
+          const warning = startTier === 3 ? 2 * hour : (3 - startTier) * stageLength;
           const event = await tx.spaceObject.create({
             data: {
               name,
@@ -118,7 +121,14 @@ export async function spawnRifts(now: Date) {
               silicate: 0,
               isotope: 0,
               wormhole: {
-                create: { openedAt: now, lastTickAt: now, nextWaveAt: new Date(+now + 2 * stageLength) },
+                create: {
+                  startTier,
+                  signature,
+                  threatLevel: startTier,
+                  openedAt: now,
+                  lastTickAt: now,
+                  nextWaveAt: new Date(+now + warning),
+                },
               },
             },
           });
@@ -131,7 +141,7 @@ export async function spawnRifts(now: Date) {
               tx,
               id,
               name + " has opened",
-              `Join with military ships to earn Flux. Raids begin in ${2 * stageLength / hour} hours. Protected commanders can participate safely.`,
+              `Level ${startTier} · ${profile(signature, startTier).pool} Flux. First raid window in ${warning / hour} hours. Check the counterattacks before sending warships. Attack protection covers your planets only.`,
               event,
             );
           break;
@@ -230,29 +240,76 @@ async function tick(tx: Tx, id: string, now: Date, recall?: string) {
   )
     return false;
   if (recall) now = new Date();
-  const opened = +r.openedAt;
+  const opened = clock(r);
   const until = Math.min(+now, opened + life);
   if (until < +r.lastTickAt) return false;
   const { name } = r.spaceObject;
+  // Claims are serialized with normal arrivals by the wormhole lock. A recall
+  // between worker passes cannot skip a fight already due.
+  await tx.fleetMovement.updateMany({
+    where: {
+      targetId: id,
+      status: "EN_ROUTE",
+      missionType: "HOLD",
+      arrivalTime: { lte: new Date(until) },
+    },
+    data: { status: "HOLDING" },
+  });
   const held = await tx.fleetMovement.findMany({
     where: { targetId: id, status: "HOLDING" },
     include: { ships: true },
   });
   const prior = await tx.riftContribution.findMany({ where: { wormholeId: id } });
-  const { entries, closed } = integrate(opened, +r.lastTickAt, until, held, prior);
-  const level = stage(opened, closed ?? until);
-  const rules = tiers[level - 1];
+  const result = simulate({ rift: r, fleets: held, entries: prior }, until);
+  const { entries, closed, level } = result;
+  const rules = profile(r.signature, level);
+  if (result.fights.length) {
+    const changes = new Map(result.fleets.map((f) => [f.id, f.ships]));
+    const defeated = new Set<string>();
+    for (const f of held) {
+      const after = changes.get(f.id)!;
+      for (const row of f.ships) {
+        const count = after.find((s) => s.type === row.type)?.count ?? 0;
+        if (row.count <= count) continue;
+        await tx.fleetShip.update({ where: { id: row.id }, data: { count } });
+        await release(tx, f.originId, row.type, row.count - count);
+      }
+      if (f.ships.length && !after.some((s) => s.count)) {
+        await tx.fleetMovement.update({ where: { id: f.id }, data: { status: "COMPLETED" } });
+        defeated.add(f.userId);
+      }
+    }
+    const battles = [
+      ...(r.battles as unknown as Battle[]),
+      ...result.fights.map((f) => f.report),
+    ].slice(-30);
+    await tx.wormhole.update({ where: { id }, data: { battles, garrison: result.garrison } });
+    for (const userId of defeated) {
+      if (closed && entries.some((e) => e.userId === userId)) continue;
+      await tell(
+        tx,
+        userId,
+        name + " · Fleet destroyed",
+        "Your deployed fleet was destroyed. " +
+          (Object.keys(result.garrison).length
+            ? "Enemy survivors hold the rift. Clear them to continue."
+            : "Check the battle log before sending reinforcements."),
+        r.spaceObject,
+      );
+    }
+  }
   const pending = await tx.riftRaid.findMany({ where: { wormholeId: id, result: null } });
   for (const raid of pending) {
     if (+raid.arrivesAt < (closed ?? until + 1) && +raid.arrivesAt < opened + life)
       await impact(tx, raid, r.spaceObject, now);
   }
   const done = closed !== null || until >= opened + life;
-  const payouts = closed !== null ? prizes(entries, rules.pool) : [];
+  const payouts = closed !== null ? prizes(entries, rules.pool, r.signature < 0) : [];
   if (held.length || done)
     for (const e of entries) {
       const reward = payouts.find((a) => a.userId === e.userId)?.reward ?? 0;
       const data = {
+        combat: e.combat ?? 0,
         minutes: e.minutes,
         work: e.work,
         strengthMinutes: e.strengthMinutes,
@@ -276,7 +333,8 @@ async function tick(tx: Tx, id: string, now: Date, recall?: string) {
           closed !== null
             ? `Threat ${level} sealed by ${entries.length} ${entries.length === 1 ? "commander" : "commanders"}. You supplied ${(100 * e.work).toFixed(2)}% of the effort. ${reward} Flux credited. Outstanding raids cancelled.`
             : "The rift expired before closure. Fleets are returning and outstanding raids were cancelled. No Flux was awarded.",
-          r.spaceObject, { ended: true, reward },
+          r.spaceObject,
+          { ended: true, reward },
         );
     }
   if (done) {
@@ -293,28 +351,41 @@ async function tick(tx: Tx, id: string, now: Date, recall?: string) {
     for (const { ownerId, targetId } of cancelled) {
       if (notified.has(ownerId)) continue;
       const planet = await tx.planet.findFirst({
-        where: { id: targetId, ownerId }, select: { spaceObject: true },
+        where: { id: targetId, ownerId },
+        select: { spaceObject: true },
       });
       if (!planet) continue;
       await tell(
-        tx, ownerId, "Raid cancelled · " + planet.spaceObject.name,
+        tx,
+        ownerId,
+        "Raid cancelled · " + planet.spaceObject.name,
         "The wormhole closed before impact. No ships or resources were lost." +
           (returning.has(ownerId) ? " Your fleet is returning home." : ""),
-        r.spaceObject, { planet: planet.spaceObject, ended: true, outcome: "CANCELLED" },
+        r.spaceObject,
+        { planet: planet.spaceObject, ended: true, outcome: "CANCELLED" },
       );
       notified.add(ownerId);
     }
     for (const ownerId of returning) {
       if (notified.has(ownerId)) continue;
       await tell(
-        tx, ownerId, name + " · Fleet recalled",
+        tx,
+        ownerId,
+        name + " · Fleet recalled",
         "The wormhole closed before your fleet could contribute. Your ships are returning home.",
-        r.spaceObject, { ended: true },
+        r.spaceObject,
+        { ended: true },
       );
     }
     await tx.wormhole.update({
       where: { id },
-      data: { isClosed: true, closedAt: now, threatLevel: level, nextWaveAt: null },
+      data: {
+        seal: result.progress,
+        isClosed: true,
+        closedAt: now,
+        threatLevel: level,
+        nextWaveAt: null,
+      },
     });
     return true;
   }
@@ -325,9 +396,13 @@ async function tick(tx: Tx, id: string, now: Date, recall?: string) {
       where: { ownerId: { not: "SYSTEM" }, owner: eligibleOwner() },
       include: { spaceObject: true },
     });
-    const nearby = worlds.filter(p => distance(p.spaceObject, r.spaceObject) <= rules.radius);
-    const protectedIds = await protectedOwners(tx, nearby.map(p => p.ownerId), now);
-    const near = nearby.filter(p => !protectedIds.has(p.ownerId));
+    const nearby = worlds.filter((p) => distance(p.spaceObject, r.spaceObject) <= rules.radius);
+    const protectedIds = await protectedOwners(
+      tx,
+      nearby.map((p) => p.ownerId),
+      now,
+    );
+    const near = nearby.filter((p) => !protectedIds.has(p.ownerId));
     if (level !== r.threatLevel)
       for (const owner of new Set(near.map((p) => p.ownerId))) {
         await tell(
@@ -369,13 +444,17 @@ async function tick(tx: Tx, id: string, now: Date, recall?: string) {
           target.ownerId,
           "Incoming raid · " + target.spaceObject.name,
           `${name} dispatched a fleet with ${rules.wave} strength. Keep combat ships at home, upgrade Planetary Defense or seal the rift to stop it.`,
-          r.spaceObject, { planet: target.spaceObject, arrivesAt: raid.arrivesAt },
+          r.spaceObject,
+          { planet: target.spaceObject, arrivesAt: raid.arrivesAt },
         );
       }
       nextWaveAt = new Date(+now + rules.interval * hour);
     }
   }
-  await tx.wormhole.update({ where: { id }, data: { threatLevel: level, nextWaveAt, lastTickAt: now } });
+  await tx.wormhole.update({
+    where: { id },
+    data: { seal: result.progress, threatLevel: level, nextWaveAt, lastTickAt: now },
+  });
   return true;
 }
 export async function advanceRifts(now = new Date()) {
@@ -397,8 +476,8 @@ export async function advanceRifts(now = new Date()) {
   for (const r of open) {
     if (
       !active.has(r.id) &&
-      stage(+r.openedAt, +now) === r.threatLevel &&
-      +now < +r.openedAt + life &&
+      stage(clock(r), +now) === r.threatLevel &&
+      +now < clock(r) + life &&
       (!r.nextWaveAt || +r.nextWaveAt > +now)
     )
       continue;

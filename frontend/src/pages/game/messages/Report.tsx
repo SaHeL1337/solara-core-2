@@ -627,8 +627,8 @@ export function Report({ d, messageId, tags, createdAt }: { d: Data; messageId: 
         </Link>
       )}
       {wormhole && (
-        <Link to={d.wormholeId && !d.ended ? "/wormholes?event=" + d.wormholeId : "/wormholes"}>
-          View wormholes <ArrowRight />
+        <Link to={d.wormholeId ? "/wormholes?event=" + d.wormholeId : "/wormholes"}>
+          {d.ended?"Operation report":"View wormholes"} <ArrowRight />
         </Link>
       )}
     </div>

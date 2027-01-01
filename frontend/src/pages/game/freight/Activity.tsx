@@ -155,10 +155,12 @@ export function MarketRow({ trade: t, ...props }: RowOptions & { trade: Receipt 
       }
       status={
         listed
-          ? (t.listedAmount ? "Remaining · " : "") +
-            "Up to " +
-            (t.maxSeconds % 3600 === 0 ? t.maxSeconds / 3600 + "h" : duration(t.maxSeconds)) +
-            " · No expiry"
+          ? t.paused
+            ? "Paused · Free up " + label(t.receive) + " storage to resume"
+            : (t.listedAmount ? "Remaining · " : "") +
+              "Up to " +
+              (t.maxSeconds % 3600 === 0 ? t.maxSeconds / 3600 + "h" : duration(t.maxSeconds)) +
+              " · No expiry"
           : returning
             ? "Trade delivered · Returning"
             : "Market delivery"
