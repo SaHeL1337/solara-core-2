@@ -155,18 +155,6 @@
   border-radius: 0 5px 5px 0;
   border-left: 0;
 }
-.colony-structures {
-  filter: saturate(0.91) contrast(0.96);
-}
-.colony-stage[data-world="ICE"] .colony-structures {
-  filter: saturate(0.72) contrast(0.92) brightness(1.09);
-}
-.colony-stage[data-world="VOLCANIC"] .colony-structures {
-  filter: sepia(0.14) brightness(0.93);
-}
-.colony-stage[data-world="BANDED"] .colony-structures {
-  filter: sepia(0.18) contrast(0.96);
-}
 .colony-panorama {
   position: relative;
   width: 100%;

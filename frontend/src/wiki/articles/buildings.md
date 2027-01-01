@@ -26,7 +26,7 @@ At level 6 a Titanium Mine costs 215 titanium, 107 silicate and 26 isotope. The 
 
 ## Building appearance
 
-Buildings change appearance at levels 1, 5, 10 and 20. Select a building name to compare its stages, requirements and upgrade costs. The highlighted stage matches the completed level on your planet. A queued upgrade changes the artwork only when construction finishes.
+Buildings change appearance at level 1, every 10 levels and at the final level. The Shield Generator gets its last model at level 25. Select a building name to compare its stages, requirements and upgrade costs. Select any stage to inspect the model up close. The highlighted stage matches the completed level on your planet. A queued upgrade changes the artwork only when construction finishes.
 
 [Titanium Mine](titanium-mine.md) · [Silicate Mine](silicate-mine.md) · [Isotope Collector](isotope-collector.md)
 

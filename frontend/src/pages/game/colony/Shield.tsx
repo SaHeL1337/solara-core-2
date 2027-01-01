@@ -3,10 +3,11 @@ import type { Plot } from "./terrain";
 // Five cells on each side of the emitter's footing. Both banks show the same
 // fraction of completed generator levels, leaving room for the label between.
 const bank = "M-50 26 C-132 21 -193 -6 -190 -48";
-const dome = "M-207 -47 C-207 -245 -132 -365 0 -365 S207 -245 207 -47 Q0 83 -207 -47Z";
+const dome = "M-201 -55 C-201 -231 -126 -342 0 -342 S201 -231 201 -55 Q0 80 -201 -55Z";
 export function Shield({ plot, moving }: { plot: Plot; moving: boolean }) {
   const progress = Math.min(1, plot.level / plot.maxLevel);
-  const tip = plot.stage === 1 ? -292 : -339;
+  // Tip projected above the base in the same 358-unit footprint as Industry.
+  const tip = [-272, -282, -290, -296][plot.stage - 1];
   return (
     <g className="shield-generator">
       <defs>
@@ -24,7 +25,7 @@ export function Shield({ plot, moving }: { plot: Plot; moving: boolean }) {
           />
         </pattern>
       </defs>
-      <g transform={plot.stage === 1 ? "translate(0 -8) scale(1 .88)" : undefined}>
+      <g>
         <path d={dome} fill="url(#field)" stroke="#77fcf7" strokeOpacity=".78" strokeWidth="3" />
         <path d={dome} fill="url(#cells)" opacity={0.13 + 0.15 * progress} />
         {moving && (
@@ -66,7 +67,13 @@ export function Shield({ plot, moving }: { plot: Plot; moving: boolean }) {
             pathLength="100"
             strokeDasharray={`${100 * progress} 100`}
           />
-          <path d={bank} stroke="#182729" strokeWidth="11" pathLength="100" strokeDasharray="0 17 3 0" />
+          <path
+            d={bank}
+            stroke="#182729"
+            strokeWidth="11"
+            pathLength="100"
+            strokeDasharray="0 17 3 0"
+          />
         </g>
       ))}
       <circle cy={tip} r={17 + progress * 21} fill="url(#signal)">

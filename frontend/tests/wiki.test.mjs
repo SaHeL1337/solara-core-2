@@ -50,19 +50,15 @@ test("search ranks names, aliases and relevant sections", () => {
   assert.equal(search("zyxwv").length, 0);
 });
 
-test("every building has a return link, two reference sections and four stages", () => {
+test("every building has a return link and two reference sections", () => {
   const buildings = articles.filter((a) => a.buildingType);
-  const art = readdirSync("public/buildings/stages").filter((f) => f.endsWith("-1.webp"));
-  assert.equal(buildings.length, art.length);
+  const config = JSON.parse(readFileSync("../backend/src/config/buildings.json", "utf8"));
+  assert.deepEqual(buildings.map((a) => a.buildingType).sort(), Object.keys(config).sort());
   for (const a of buildings) {
     assert.equal(a.path, "/buildings#" + a.buildingType);
     assert.deepEqual(
       a.sections.map((s) => s.id),
       ["building-stages", "levels-and-costs"],
     );
-    for (const n of [1, 2, 3, 4])
-      assert.ok(
-        existsSync("public/buildings/stages/" + a.buildingType.toLowerCase() + "-" + n + ".webp"),
-      );
   }
 });

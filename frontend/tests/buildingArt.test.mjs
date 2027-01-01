@@ -1,3 +1,4 @@
+import { checkModel } from "./modelAssets.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -11,43 +12,36 @@ const bundle = await build({
     lib: { entry: "src/lib/buildingArt.ts", formats: ["es"] },
   },
 });
-const { buildingArt, buildingStage } = await import(
+const { buildingArt, buildingMilestones, buildingModel } = await import(
   "data:text/javascript;base64," + Buffer.from(bundle[0].output[0].code).toString("base64")
 );
 
-test("completed levels select the same stage throughout each range", () => {
-  for (const [level, stage] of [
-    [0, 0],
-    [1, 1],
-    [4, 1],
-    [5, 2],
-    [9, 2],
-    [10, 3],
-    [19, 3],
-    [20, 4],
-    [60, 4],
-  ]) {
-    assert.equal(buildingStage(level), stage);
-    assert.equal(
-      buildingArt("STORAGE", level),
-      "/buildings/stages/storage-" + Math.max(1, stage) + ".webp",
-    );
+const buildings = JSON.parse(readFileSync("../backend/src/config/buildings.json", "utf8"));
+
+test("unbuilt previews, ten-level milestones and final models follow completed levels", () => {
+  for (const [type, { maxLevel }] of Object.entries(buildings)) {
+    const expected = [];
+    for (let level = 0; level <= maxLevel; level++) {
+      if (level === 1 || (level > 0 && level % 10 === 0) || level === maxLevel) {
+        expected.push(level);
+      }
+      const model = buildingModel(type, level);
+      assert.equal(model.stage, expected.length, type);
+      assert.ok(model.width > 0 && model.width <= 1, type);
+      assert.equal(
+        buildingArt(type, level),
+        `/buildings/models/${type.toLowerCase()}-${expected.at(-1) ?? 1}.webp`,
+      );
+    }
+    assert.deepEqual(buildingMilestones(type), expected, type);
+    assert.equal(buildingArt(type, maxLevel + 1), buildingArt(type, maxLevel));
   }
 });
 
-test("each buildable structure has four different transparent WebP assets", () => {
-  const buildings = JSON.parse(readFileSync("../backend/src/config/buildings.json", "utf8"));
-  const seen = new Set();
-  for (const [type, config] of Object.entries(buildings)) {
-    assert.equal(buildingStage(config.maxLevel), 4, type);
-    for (const level of [1, 5, 10, 20]) {
-      const file = buildingArt(type, level);
-      const data = readFileSync("public" + file);
-      assert.equal(data.toString("ascii", 8, 16), "WEBPVP8X", file);
-      assert.ok(data[20] & 0x10, file + " has an alpha channel");
-      const content = data.toString("base64");
-      assert(!seen.has(content), file);
-      seen.add(content);
+test("each building milestone has a distinct animated model and matching still", () => {
+  for (const type of Object.keys(buildings)) {
+    for (const level of buildingMilestones(type)) {
+      checkModel(buildingArt(type, level), buildingArt(type, level, true));
     }
   }
 });

@@ -1,12 +1,14 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { writeFile } from "node:fs/promises";
 import { waitForDatabase } from "./lib/database-ready";
+import { upgradeProfiles } from "./modules/bots/profiles";
 import { admit, tick } from "./modules/bots/scheduler";
 import { botsEnabled } from "./modules/bots/universe";
 
 async function start() {
   await waitForDatabase();
   if (!botsEnabled()) throw Error("Autonomous commanders disabled");
+  await upgradeProfiles();
   let waiting = true,
     check = 0;
   for (;;) {

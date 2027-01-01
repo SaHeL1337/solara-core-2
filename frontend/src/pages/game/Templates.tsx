@@ -1,3 +1,4 @@
+import { ModelImage } from "@/components/game/ModelImage";
 import { buildingArt } from "@/lib/buildingArt";
 import { shipArt } from "@/lib/shipArt";
 import WikiLink from "@/wiki/WikiLink";
@@ -47,7 +48,7 @@ function BuildOrder({ steps }: { steps: string[] }) {
         <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
           {Object.entries(levels).map(([type, level]) => (
             <div key={type} className="flex items-center gap-2 text-sm">
-              <img src={buildingArt(type, level)} alt="" className="w-9 h-8 object-contain" />
+              <ModelImage src={buildingArt(type, level)} alt="" className="w-9 h-8 object-contain" />
               <span className="text-muted-foreground">{BUILDING_NAMES[type] || type}</span>
               <strong className="ml-auto text-primary">{level}</strong>
             </div>
@@ -356,7 +357,7 @@ export default function Templates() {
                                 key={shipType}
                                 className="flex items-center gap-1.5 text-[13px] text-muted-foreground uppercase font-bold"
                               >
-                                <img
+                                <ModelImage
                                   src={shipArt(shipType)}
                                   alt={shipType}
                                   className="w-4 h-4 object-cover border border-border"
@@ -483,8 +484,8 @@ export default function Templates() {
                         }`}
                       >
                         <div className="w-8 h-8 bg-inset border border-border overflow-hidden shrink-0">
-                          <img
-                            src={`/buildings/${type.toLowerCase()}.webp`}
+                          <ModelImage
+                            src={buildingArt(type, currentLevel)}
                             alt={name}
                             className="w-full h-full object-cover"
                           />
@@ -543,8 +544,8 @@ export default function Templates() {
                               [{idx + 1}]
                             </span>
                             <div className="w-8 h-8 bg-inset border border-border overflow-hidden shrink-0">
-                              <img
-                                src={`/buildings/${type.toLowerCase()}.webp`}
+                              <ModelImage
+                                src={buildingArt(type, occurrences)}
                                 alt={BUILDING_NAMES[type] || type}
                                 className="w-full h-full object-cover"
                               />
@@ -621,7 +622,7 @@ export default function Templates() {
                         <div className="flex justify-between items-center gap-3">
                           <div className="flex gap-3 items-center min-w-0">
                             <div className="w-12 h-12 bg-inset border border-border overflow-hidden shrink-0">
-                              <img
+                              <ModelImage
                                 src={shipArt(type)}
                                 alt={name}
                                 className="w-full h-full object-cover"

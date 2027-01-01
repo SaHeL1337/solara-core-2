@@ -15,13 +15,14 @@ import {
 } from "lucide-react";
 import type { Planet } from "@/context/GameContext";
 import { layout, routes, type Plot } from "./terrain";
-import { buildingArt, buildingStage } from "@/lib/buildingArt";
+import { buildingArt, buildingModel } from "@/lib/buildingArt";
 import { Ground } from "./Landscape";
 import { Transport } from "./Transport";
 import { Launches } from "./Launch";
 import type { Departure } from "@/lib/shipProduction";
 import { Weather } from "./Atmosphere";
-import { BuildingActivity } from "./BuildingActivity";
+import { useMotionAllowed } from "@/components/game/ModelImage";
+import { SiteCrane } from "./SiteCrane";
 import { Shield } from "./Shield";
 import type { PlanetType } from "@/lib/planets";
 import "./colony.css";
@@ -34,102 +35,32 @@ type Props = {
 };
 
 function Industry({ plot: p, moving }: { plot: Plot; moving: boolean }) {
-  const { type, x, y, size } = p;
-
+  if (!p.building && p.type !== "SHIELD_GENERATOR") return null;
   return (
-    <g transform={`translate(${x} ${y}) scale(${size / 358})`}>
-      {p.level > 0 && (
-        <>
-          {type === "SHIELD_GENERATOR" ? (
-            <Shield plot={p} moving={moving} />
-          ) : (
-            moving && <BuildingActivity plot={p} />
-          )}
-          {type === "TITANIUM_MINE" &&
-            p.stage > 1 &&
-            moving &&
-            [0, 1, 2, 3].map((n) => (
-              <circle key={n} fill="url(#steam)">
-                <animateMotion
-                  path={p.stage === 2 ? "M107 -140 q10 -52 94 -105" : "M78 -269 q10 -52 94 -105"}
-                  dur="6s"
-                  begin={-1.5 * n + "s"}
-                  repeatCount="indefinite"
-                />
-                <animate
-                  attributeName="r"
-                  values="15;42;85"
-                  dur="6s"
-                  begin={-1.5 * n + "s"}
-                  repeatCount="indefinite"
-                />
-                <animate
-                  attributeName="opacity"
-                  values=".72;.38;0"
-                  dur="6s"
-                  begin={-1.5 * n + "s"}
-                  repeatCount="indefinite"
-                />
-              </circle>
-            ))}
-        </>
-      )}
-      {p.building && (
-        <g transform={p.level ? "translate(134 -60)" : "translate(0 0)"}>
-          <use href="#site-crane" transform="translate(140 -245) scale(-1.6 1.6)" />
-          {moving &&
-            [0, 1, 2, 3, 4].map((i) => (
-              <path key={i} stroke="#ffda77" strokeWidth="3.2" d="M0 0l-4 5">
-                <animateMotion
-                  path={`M-91 -108 q${i * 8 - 32} -18 ${i * 15 - 57} 49`}
-                  dur="3.2s"
-                  begin={-0.08 * i + "s"}
-                  keyPoints="0;1;1"
-                  keyTimes="0;.23;1"
-                  calcMode="linear"
-                  repeatCount="indefinite"
-                />
-                <animate
-                  attributeName="opacity"
-                  values="1;0;0"
-                  keyTimes="0;.23;1"
-                  dur="3.2s"
-                  begin={-0.08 * i + "s"}
-                  repeatCount="indefinite"
-                />
-              </path>
-            ))}
-          <circle cx="-91" cy="-108" r="8" fill="url(#signal)">
-            {moving && (
-              <animate
-                attributeName="opacity"
-                values="0;1;0;1;0;0;0;0"
-                dur="1.6s"
-                repeatCount="indefinite"
-              />
-            )}
-          </circle>
-        </g>
-      )}
+    <g transform={`translate(${p.x} ${p.y}) scale(${p.size / 358})`}>
+      {p.level > 0 && p.type === "SHIELD_GENERATOR" && <Shield plot={p} moving={moving} />}
+      {p.building && <SiteCrane upgrading={p.level > 0} moving={moving} />}
     </g>
   );
 }
 
-function Structure({ plot: p }: { plot: Plot }) {
+function Structure({ plot: p, moving }: { plot: Plot; moving: boolean }) {
   if (!p.level) return null;
-  const { x, y, size, type } = p;
+  const { x, y, size, modelSize, type } = p;
   const id = "art-" + type;
+  // The models share a fixed camera and grow within the frame. Scale only
+  // the ground contact and foundation to the stage's occupied area.
+  const frame = (358 * modelSize) / size;
   return (
     <g transform={`translate(${x} ${y}) scale(${size / 358})`}>
       <defs>
         <image
           id={id}
-          href={buildingArt(type, p.level)}
-          x="-179"
-          y="-336"
-          width="358"
-          height="358"
-          preserveAspectRatio="xMidYMax meet"
+          href={buildingArt(type, p.level, moving)}
+          x={-frame / 2}
+          y={7 - frame * 0.96}
+          width={frame}
+          height={frame}
         />
       </defs>
       {/* Project this particular model's silhouette onto the soil. */}
@@ -177,12 +108,16 @@ function Scene({ planet, buildings, queue, departures, type, change }: SceneProp
   const nextLabel = labels === "levels" ? "on" : labels === "on" ? "off" : "levels";
   const labelAction =
     nextLabel === "on" ? "Show names" : nextLabel === "off" ? "Hide labels" : "Show levels";
-  const [moving, setMoving] = useState(() => {
-    const preference = localStorage.getItem("colonyMotion");
-    return preference
-      ? preference === "on"
-      : !matchMedia("(prefers-reduced-motion: reduce)").matches;
-  });
+  const motionAllowed = useMotionAllowed();
+  const [enabled, setEnabled] = useState<boolean | undefined>(() =>
+    localStorage.getItem("colonyMotion") === "off" ? false : undefined,
+  );
+  // Start still when reduced motion is requested, allow an explicit Play
+  // here, and follow changes to the system preference while the page is open.
+  const moving = enabled ?? motionAllowed;
+  useEffect(() => {
+    if (!motionAllowed) setEnabled((current) => (current ? undefined : current));
+  }, [motionAllowed]);
   const actual = planet.planetType ?? "BANDED";
   const next = worlds[(worlds.indexOf(type) + 1) % worlds.length];
   const preview = type !== actual;
@@ -191,13 +126,10 @@ function Scene({ planet, buildings, queue, departures, type, change }: SceneProp
       .map(({ type: key, x, y }) => {
         const b = buildings[key],
           level = b?.level ?? 0;
-        const stage = buildingStage(level);
+        const { stage, width } = buildingModel(key, level);
         const compact = type === "OCEAN" ? 0.83 : type === "RINGED" ? 0.9 : 0.95;
-        const size =
-          (60 + y * 0.145) *
-          [0.6, 0.64, 0.76, 0.89, 1.02][stage] *
-          compact *
-          (key === "GOVERNMENT_BUILDING" ? 1.13 : 1);
+        const modelSize = (60 + y * 0.145) * compact * (key === "GOVERNMENT_BUILDING" ? 1.13 : 1);
+        const size = modelSize * (stage ? width : 0.6);
         return {
           type: key,
           x,
@@ -207,6 +139,7 @@ function Scene({ planet, buildings, queue, departures, type, change }: SceneProp
           level,
           stage,
           size,
+          modelSize,
           building: queue[0]?.buildingType === key && queue[0].status === "BUILDING",
         };
       })
@@ -229,25 +162,6 @@ function Scene({ planet, buildings, queue, departures, type, change }: SceneProp
       </svg>
       <svg className="colony-land" viewBox="0 0 800 300" aria-hidden="true">
         <defs>
-          <clipPath id="crane">
-            <path d="M46 131L57 62 91 39 100 46 151 27 152 87 146 88 146 40 86 69 77 131Z" />
-          </clipPath>
-          <image
-            id="site-crane"
-            clipPath="url(#crane)"
-            href="/buildings/shipyard.webp"
-            width="358"
-            height="358"
-          />
-          <radialGradient id="lamp">
-            <stop stopColor="#fff7ac" />
-            <stop offset=".42" stopColor="#ffba40" stopOpacity=".73" />
-            <stop offset="1" stopColor="#ff9a25" stopOpacity="0" />
-          </radialGradient>
-          <radialGradient id="steam">
-            <stop stopColor="#e9ddc9" stopOpacity=".72" />
-            <stop offset="1" stopColor="#dcd6c7" stopOpacity="0" />
-          </radialGradient>
           <radialGradient id="signal">
             <stop stopColor="white" />
             <stop offset=".18" stopColor="#80fdff" stopOpacity=".83" />
@@ -264,7 +178,7 @@ function Scene({ planet, buildings, queue, departures, type, change }: SceneProp
         </defs>
         <g className="colony-structures">
           {plots.map((p) => (
-            <Structure key={p.type} plot={p} />
+            <Structure key={p.type} plot={p} moving={moving} />
           ))}
         </g>
       </svg>
@@ -339,7 +253,7 @@ function Scene({ planet, buildings, queue, departures, type, change }: SceneProp
           title={moving ? "Pause activity" : "Play activity"}
           onClick={() => {
             localStorage.setItem("colonyMotion", moving ? "off" : "on");
-            setMoving(!moving);
+            setEnabled(!moving);
           }}
         >
           {moving ? <Pause size={16} aria-hidden /> : <Play size={16} aria-hidden />}{" "}

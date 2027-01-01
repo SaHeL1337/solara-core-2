@@ -1,3 +1,4 @@
+import { ModelImage } from "@/components/game/ModelImage";
 import { FreightPolicy, roles } from "./freight/Policy";
 import WikiLink from "@/wiki/WikiLink";
 import { planetImage } from "@/lib/planets";
@@ -324,7 +325,7 @@ export default function Planets() {
     <button onClick={() => view.change(key)} title={label} aria-label={"Sort by " + label}>
       {image ? (
         <span>
-          <img alt="" width="46" src={image} />
+          <ModelImage alt="" width="46" src={image} />
           <span className="em-type">{label}</span>
         </span>
       ) : (

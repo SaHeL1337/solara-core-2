@@ -1,3 +1,4 @@
+import { ModelImage } from "@/components/game/ModelImage";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   ChevronDown,
@@ -158,7 +159,7 @@ function Units({
     <div className="bp-inputs bp-ships">
       {items.map(([type, ship]) => (
         <label key={type}>
-          <img src={shipArt(type)} alt="" />
+          <ModelImage src={shipArt(type)} alt="" />
           <span>{type === "EXCAVATOR" ? "Excavator" : ship.name}</span>
           <Quantity
             label={(attacker ? "Attacking " : "Defending ") + ship.name}

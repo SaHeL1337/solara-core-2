@@ -11,6 +11,7 @@ export async function reportTrade(
   f: MarketOffer,
   type: "TRADE_ACCEPTED" | "TRADE_DELIVERED" | "TRADE_FAILED",
   turnarounds = new Map<string, Date>(),
+  remaining = 0,
 ) {
   // Use current public names. Old offers can predate a rename or account deletion.
   const traders = await tx.user.findMany({
@@ -33,10 +34,12 @@ export async function reportTrade(
     if (type === "TRADE_ACCEPTED")
       return {
         ...route,
-        title: "Trade accepted",
+        title: maker && remaining ? "Trade partially accepted" : "Trade accepted",
         acceptedByYou: !maker,
         message: maker
-          ? "Your offer was accepted. Delivery is underway."
+          ? remaining
+            ? "Part of your offer sold. " + remaining + " " + f.give + " remains on the market."
+            : "Your offer was accepted. Delivery is underway."
           : "You accepted this offer. Delivery is underway.",
         sent,
         expected: purchase,

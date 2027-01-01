@@ -1,3 +1,4 @@
+import { ModelImage } from "@/components/game/ModelImage";
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Compass, ChevronDown, Pickaxe, Swords } from "lucide-react";
@@ -180,7 +181,7 @@ export function Expedition({ target, onSent }: { target: string; onSent?: () => 
             {plan.ships.map((s) =>
               ships[s.type] > 0 ? (
                 <div key={s.type} title={s.name} className="flex items-center gap-1">
-                  <img src={shipArt(s.type)} alt="" className="size-9 rounded object-cover" />
+                  <ModelImage src={shipArt(s.type)} alt="" className="size-9 rounded object-cover" />
                   <b>
                     {size === 1 && s.type === "SCANNER"
                       ? "1 Scanner"

@@ -30,6 +30,16 @@ docker compose exec -T db psql -U user -d db -v ON_ERROR_STOP=1 --single-transac
 
 A fresh Prisma schema already includes these fields. In a commander-enabled game only ordinary player and bot decisions create offers. Legacy deployments without the commander worker can use the starter supplier. Open offers debit spendable inventory and reserve space through `Planet.marketRoom`. Use `storageLimit` for every stock writer. Reservations and booked cargo survive restarts. On conquest call `losePort` before changing owners. On reset call `loseMarket` before recycling planets. When rolling back, first settle active market trips and withdraw open offers with the market-aware services. Older builds cannot release these commitments.
 
+## Adding partial purchases
+
+After the original market migration, apply the following before deploying the market API and workers. A fresh Prisma schema already includes the three nullable columns. Existing listings and shipments need no conversion.
+
+```sh
+docker compose exec -T db psql -U user -d db -v ON_ERROR_STOP=1 --single-transaction < backend/prisma/partial-market.sql
+```
+
+On a partial acceptance the open listing retains the unsold amounts and the original totals. The new convoy references the listing and follows ordinary settlement. The last purchase uses the listing itself. Sum open and traveling rows using their current quantities to account for cargo. Exclude rows with a listing ID when counting new offers.
+
 ## Changing the rules
 
 - Each pair in `src/config/game.json` under `licensePrices` specifies a planet number and the Flux price of that license. Keep planet numbers increasing. Prices interpolate between points. The power curve in `src/modules/empire/licenses.ts` continues beyond the last point.

@@ -1,13 +1,13 @@
 import type { MissionType } from "../../generated/prisma";
 import type { Counts } from "../empire/holdings";
-import type { Terms } from "../market/rules";
+import type { Terms, Purchase } from "../market/rules";
 import type { Ore } from "../mining/rules";
 
 export const routines = ["Casual", "Regular", "Dedicated"];
 export const roster = [
   ["Lio Marr", "Regular", "Harvester"],
   ["Nera Sol", "Regular", "Commander"],
-  ["Mara Quin", "Casual", "Commander"],
+  ["Mara Quin", "Casual", "Bastion"],
   ["Teva Wynn", "Casual", "Bastion"],
   ["Ari Cole", "Dedicated", "Commander"],
   ["Anja Rae", "Regular", "Harvester"],
@@ -86,7 +86,7 @@ export type Intent =
   | { kind: "license"; expected: number }
   | { kind: "exchange"; amount: number }
   | { kind: "list"; terms: Terms }
-  | { kind: "accept"; offer: string; seconds: number }
+  | { kind: "accept"; offer: string; seconds: number; purchase: Purchase }
   | { kind: "cancel"; offer: string }
   | { kind: "balance"; ids: string[] }
   | { kind: "send"; target: string; cargo: Ore }
@@ -100,7 +100,7 @@ export type Intent =
       owner: string | null;
       mission: MissionType;
       expectedOutpost?: string;
-      expeditionMode?:string;
+      expeditionMode?: string;
       ships: Counts;
       mode?: string;
       siege: string | null;
@@ -115,6 +115,8 @@ export type Choice = {
   subject?: string;
 };
 export type Memory = {
+  skill?: import("./profiles").Skill;
+  fleets?: Record<string, { at: number; value: number }>;
   recent?: { key: string; at: number }[];
   cursor?: number;
   index?: number;

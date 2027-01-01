@@ -1,3 +1,4 @@
+import { ModelImage } from "@/components/game/ModelImage";
 import { useGame } from "@/context/GameContext";
 import { Link } from "react-router-dom";
 import { buildingArt } from "@/lib/buildingArt";
@@ -38,7 +39,7 @@ export function CargoSummary({
   return (
     <section className="well cargo-summary" aria-label="Trading Hub">
       <div className="cargo-port">
-        <img src={buildingArt("TRADING_HUB", level)} alt="" />
+        <ModelImage src={buildingArt("TRADING_HUB", level)} alt="" />
         <div>
           <h2>{name}</h2>
           <small>

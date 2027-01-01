@@ -1,3 +1,4 @@
+import { ModelImage } from "@/components/game/ModelImage";
 import { Expedition } from "./Expeditions";
 import { useSurveySlots } from "./useSurveySlots";
 import { Commander, confirmHostility } from "./Commander";
@@ -651,7 +652,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
                       className="bg-panel border border-border p-2 flex flex-col"
                     >
                       <div className="flex gap-2 mb-2 items-center">
-                        <img
+                        <ModelImage
                           src={shipArt(ship.type)}
                           alt={cfg.name}
                           className="w-14 h-14 object-cover border border-border shrink-0"

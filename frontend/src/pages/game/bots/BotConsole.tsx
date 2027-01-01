@@ -20,6 +20,7 @@ type Pilot = {
   name: string;
   routine: string;
   style: string;
+  skill: string;
   role: string;
   home?: { x: number; y: number };
   worlds: number;
@@ -53,6 +54,22 @@ type Entry = {
     alternatives?: Option[];
     picked?: { reason: string };
     evidence?: {
+      strategy?: {
+        skill: string;
+        strategy: string;
+        reserve: number;
+        trips: number;
+        utilization: number;
+        yieldPct: number;
+        unmet: number;
+        profit: number;
+        raids: number;
+        losses: number;
+        change?: number;
+        fighters: number;
+        guards: number;
+        miningGrowth: number;
+      };
       x: number;
       y: number;
       name: string;
@@ -81,7 +98,7 @@ type Report = {
       peak: number;
     }[];
   };
-  scarcity?: {worlds:number;dry:number;mean:number};
+  scarcity?: { worlds: number; dry: number; mean: number };
   mining?: {
     bot: boolean;
     trips: number;
@@ -90,7 +107,9 @@ type Report = {
     empty: number;
     delivered: number;
     overflow: number;
-    utilization: number; yield: number; distance: number;
+    utilization: number;
+    yield: number;
+    distance: number;
   }[];
   pilots: Pilot[];
   journal: Entry[];
@@ -195,7 +214,7 @@ export default function BotConsole() {
   const matches = pilots.filter(
     (p) =>
       (!style || p.style === style) &&
-      [p.name, p.routine, p.home?.x + ", " + p.home?.y]
+      [p.name, p.routine, p.skill, p.style, p.role, p.home?.x + ", " + p.home?.y]
         .join(" ")
         .toLowerCase()
         .includes(region.toLowerCase()),
@@ -269,7 +288,12 @@ export default function BotConsole() {
       {failure && <p role="alert">{failure}</p>}
       <section className="well">
         <h2>Mining competition · 24h</h2>
-        {report.scarcity && <p>Within 15 ly now · {report.scarcity.mean} fields per colony · {report.scarcity.dry} of {report.scarcity.worlds} colonies have none</p>}
+        {report.scarcity && (
+          <p>
+            Within 15 ly now · {report.scarcity.mean} fields per colony · {report.scarcity.dry} of{" "}
+            {report.scarcity.worlds} colonies have none
+          </p>
+        )}
         {!report.mining?.length && (
           <small>Waiting for the first ordinary mining fleet to return.</small>
         )}
@@ -277,9 +301,12 @@ export default function BotConsole() {
           <div className="r-line" key={String(m.bot)}>
             <strong>{m.bot ? "Bots" : "Humans"}</strong>
             <b>
-              {m.contested} of {m.trips} contested ({Math.round(m.contested*100/m.trips)}%)
+              {m.contested} of {m.trips} contested ({Math.round((m.contested * 100) / m.trips)}%)
             </b>
-            <span>{m.delivered.toLocaleString()} ore delivered · {m.utilization}% full · {m.yield} ore/ship/h · {m.distance} ly</span>
+            <span>
+              {m.delivered.toLocaleString()} ore delivered · {m.utilization}% full · {m.yield}{" "}
+              ore/ship/h · {m.distance} ly
+            </span>
             <small>
               {m.overflow.toLocaleString()} overflow · {m.debris} debris trips · {m.empty} empty
             </small>
@@ -297,13 +324,17 @@ export default function BotConsole() {
             {report.conflict.protected} of {report.conflict.active} commanders protected
             {report.conflict.nextExpiry && ` · Next expiry ${time(report.conflict.nextExpiry)}`}
           </p>
-          {!report.conflict.launches.length && <small>No hostile launches between commanders.</small>}
+          {!report.conflict.launches.length && (
+            <small>No hostile launches between commanders.</small>
+          )}
           {report.conflict.launches.map((m) => (
             <div className="r-line" key={String(m.bot) + String(m.rival)}>
-              <strong>{m.bot ? "Bots" : "Humans"} → {m.rival ? "bots" : "humans"}</strong>
+              <strong>
+                {m.bot ? "Bots" : "Humans"} → {m.rival ? "bots" : "humans"}
+              </strong>
               <span>
-                Scans {m.scans} · Raids {m.raids} · Conquest attempts {m.conquests} ·{" "}
-                Reinforcements {m.reinforcements}
+                Scans {m.scans} · Raids {m.raids} · Conquest attempts {m.conquests} · Reinforcements{" "}
+                {m.reinforcements}
               </span>
               <small>
                 {m.targets} {m.targets === 1 ? "target" : "targets"} · Up to {m.peak} combat{" "}
@@ -477,7 +508,7 @@ export default function BotConsole() {
             <input
               className="min-w-0 flex-1"
               aria-label="Find commander"
-              placeholder="Name, routine or coordinates"
+              placeholder="Name, skill, class or location"
               value={region}
               onChange={(e) => search(e.target.value)}
             />
@@ -504,7 +535,8 @@ export default function BotConsole() {
                 <b data-state={state(p)}>{state(p)}</b>
               </span>
               <small>
-                {p.routine} · {p.style} {p.home && "· [" + p.home.x + ", " + p.home.y + "]"}
+                {p.style} · {p.skill} skill · {p.routine} visits{" "}
+                {p.home && "· [" + p.home.x + ", " + p.home.y + "]"}
               </small>
               <span>{p.goal || p.last?.message || "No orders yet"}</span>
               <small>
@@ -600,6 +632,38 @@ export default function BotConsole() {
                             .map(([k, n]) => n + " " + k)
                             .join(", ") || "none"}
                         </small>
+                        {v.strategy && (
+                          <>
+                            <small>
+                              {v.strategy.strategy} · {v.strategy.skill} skill · Keep{" "}
+                              {v.strategy.reserve}% in reserve
+                            </small>
+                            <small>
+                              Mining · {v.strategy.utilization}% of cargo capacity away ·{" "}
+                              {v.strategy.trips
+                                ? v.strategy.yieldPct +
+                                  "% delivered across " +
+                                  v.strategy.trips +
+                                  " returns"
+                                : "No recent deliveries"}{" "}
+                              · ~{v.strategy.unmet} ore beyond available holds
+                            </small>
+                            <small>
+                              Raids ·{" "}
+                              {v.strategy.raids
+                                ? v.strategy.profit +
+                                  " net materials across " +
+                                  v.strategy.raids +
+                                  " raids"
+                                : "No recent results"}{" "}
+                              · {v.strategy.losses} in local ship losses over 6h
+                            </small>
+                            <small>
+                              Fleet targets · {v.strategy.fighters} Fighters · {v.strategy.guards}{" "}
+                              Sentinels · {v.strategy.miningGrowth} additional Miner equivalents
+                            </small>
+                          </>
+                        )}
                         <div className="r-fields">
                           {v.fields.map((f) => (
                             <button

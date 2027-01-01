@@ -1,3 +1,5 @@
+import { ModelImage } from "@/components/game/ModelImage";
+import { shipArt } from "@/lib/shipArt";
 import { createPortal } from "react-dom";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -291,7 +293,7 @@ export function License({
   }
   return (
     <div className={"em-license " + (compact ? "em-compact" : "well")}>
-      {!compact && <img src="/ships/colony_ship.webp" alt="" />}
+      {!compact && <ModelImage src={shipArt("COLONY_SHIP")} alt="" />}
       <div className="em-balance">
         <strong>
           {compact

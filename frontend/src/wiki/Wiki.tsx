@@ -1,3 +1,4 @@
+import { ModelImage } from "@/components/game/ModelImage";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ChevronRight, Copy, Check, Link2, Search, X } from "lucide-react";
@@ -100,7 +101,7 @@ function Reader({ article: a }: { article: Article }) {
       </aside>
       <article>
         <header>
-          <img src={a.buildingType ? buildingArt(a.buildingType, level) : a.image} alt="" />
+          <ModelImage src={a.buildingType ? buildingArt(a.buildingType, level) : a.image} alt="" />
           <div>
             <small>
               {a.group}
@@ -155,7 +156,7 @@ function Entry({
 }) {
   return (
     <Link className="wiki-entry" to={"/wiki/" + a.slug + (section ? "#" + section.id : "")}>
-      <img src={a.image} alt="" />
+      <ModelImage src={a.image} alt="" />
       <div>
         <strong>
           {a.title}

@@ -1,15 +1,26 @@
-// Art follows the last completed level. Both views use the same milestones,
-// including when the building has more upgrades waiting in the queue.
-export const buildingMilestones = [1, 5, 10, 20] as const;
+import manifest from "./buildingModels.json";
+import { modelAsset } from "./modelAsset";
 
-export function buildingStage(level: number) {
-  return buildingMilestones.filter((start) => level >= start).length;
+// Each completed model's visible width as a fraction of its square frame.
+// The renderer writes this alongside the images. Both the wiki and colony
+// use these levels so the cap can fall between ten-level milestones.
+const widths: Record<string, Record<number, number>> = manifest;
+export function buildingMilestones(type: string) {
+  return Object.keys(widths[type] ?? {}).map(Number);
 }
 
-export function buildingArt(type: string, level: number) {
-  // An unbuilt entry in the construction list previews the starter model.
-  const stage = Math.max(1, buildingStage(level));
-  return `/buildings/stages/${type.toLowerCase()}-${stage}.webp`;
+export function buildingModel(type: string, level: number) {
+  const starts = buildingMilestones(type);
+  const stage = starts.filter((start) => level >= start).length;
+  // Unbuilt entries preview the first model. A captured colony can also have
+  // a higher level than the last available model.
+  const start = starts[stage - 1] ?? 1;
+  return { start, stage, width: widths[type]?.[start] ?? 1 };
+}
+
+export function buildingArt(type: string, level: number, moving = false) {
+  const { start } = buildingModel(type, level);
+  return modelAsset(`/buildings/models/${type.toLowerCase()}-${start}.webp`, moving);
 }
 
 export function buildingSlug(type: string) {

@@ -1,3 +1,4 @@
+import { ModelImage } from "@/components/game/ModelImage";
 import { SiegeBattery } from "./SiegeBattery";
 import { shipArt } from "@/lib/shipArt";
 import WikiLink from "@/wiki/WikiLink";
@@ -320,7 +321,7 @@ function Siege({ id }: { id: string }) {
             </summary>
             {p.ships.map((s) => (
               <div key={s.type}>
-                <img src={shipArt(s.type)} alt="" />
+                <ModelImage src={shipArt(s.type)} alt="" />
                 <span>
                   {s.count} × {shipName(s.type)}
                 </span>

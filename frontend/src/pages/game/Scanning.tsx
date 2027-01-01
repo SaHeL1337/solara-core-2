@@ -1,3 +1,5 @@
+import { ModelImage } from "@/components/game/ModelImage";
+import { shipArt } from "@/lib/shipArt";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Place } from "./messages/Links";
 import { X, Minus, Plus, Radio } from "lucide-react";
@@ -313,7 +315,7 @@ export function ScanDialog({
         }}
       >
         <header>
-          <img src="/ships/scanner.webp" alt="" />
+          <ModelImage src={shipArt("SCANNER")} alt="" />
           <div>
             <h2 id="probe-title">Scan {target.name}</h2>
             <small>

@@ -20,9 +20,13 @@ Trading calculates each planet separately. A multi-planet exchange adds the proc
 
 Open **Trading → Market** on the planet you want to trade from. Both planets need a Trading Hub. Offers come from real inventories, including those of [bot commanders](map.md). Filter by what you want to **receive**, what you can **give**, and how long you can wait. The clock shows delivery time. The truck shows time until your cargo space returns.
 
-**Give** accepts the whole offer immediately. If you give 900 silicate for 1,000 titanium, both convoys leave together. The slower convoy sets the delivery time. Both sides receive their goods together, then each convoy returns at its own speed. Accepted trades cannot be recalled.
+**Buying.** Each row shows what you receive and what you give. Press **Give** to accept those amounts immediately. If you have less stock, free cargo or storage than the full offer requires, the row shows the largest portion you can take. When you arrive from a shortage link, it suggests just enough to cover the shortage if possible.
 
-Choose **New offer** to set your own terms. Set the maximum one-way delivery time, including the slower convoy on swaps. Only planets within that time see your offer. The offer stays open while you are offline. Each commander can have 20 open offers across their empire. Withdraw an unfilled offer to release its reservations.
+**Change amount** opens a slider. The shortcuts choose a share of your maximum. Prices update as you move the slider. Only whole quantities are offered, so tiny trades and single-Flux offers may have just one option. Both convoys leave together. The slower convoy sets the delivery time, then each convoy returns at its own speed. Accepted trades cannot be recalled.
+
+**Selling.** Choose **New offer**, enter how much to sell and choose what you want. The suggested price follows equal-level mine output. You can edit the amount or choose **10% cheaper** to ask for less. The maximum delivery time controls who can see your offer. Listings stay open offline. You can have up to 20 across your empire.
+
+For example, list 5,000 isotope for 13,000 titanium. A buyer can take 400 isotope for 1,040 titanium. The remaining 4,600 isotope stays listed for 11,960 titanium. **Your trades** shows the amount sold and each delivery. **Withdraw** releases only the unsold portion.
 
 - A listing sets aside your outgoing goods, their cargo space and room for the incoming goods. A material set aside for sale still occupies local storage. Open the resource bar to check reserved space. Production pauses at the remaining limit for each material.
 - You can give or request whole Flux instead of a second material. Flux is held until delivery and needs no cargo space. This transfers existing Flux between players and does not increase **Flux earned**.

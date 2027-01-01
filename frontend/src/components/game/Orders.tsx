@@ -1,6 +1,8 @@
+import { ModelViewer } from "@/components/game/ModelViewer";
+import { ModelImage } from "@/components/game/ModelImage";
 import { Link, useLocation } from "react-router-dom";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { BookOpen, ChevronDown, Clock3, User } from "lucide-react";
+import { BookOpen, ChevronDown, Clock3, User, ZoomIn } from "lucide-react";
 import { formatNumber, formatTime } from "@/lib/utils";
 import { TitaniumIcon, SilicateIcon, IsotopeIcon, FluxIcon } from "@/components/ui/icons";
 import type { Planet } from "@/context/GameContext";
@@ -67,7 +69,7 @@ export function OrderRow({
   }, [selected]);
   const heading = (
     <>
-      <img loading="lazy" src={image} alt="" />
+      <ModelImage src={image} alt="" />
       <span>
         <strong>{name}</strong>
         <span>{subtitle}</span>
@@ -133,7 +135,20 @@ export function OrderRow({
       <div className="order-actions">{controls}</div>
       {open && (
         <div className="order-detail">
-          <img src={image} alt={name} />
+          <ModelViewer models={[{ name, src: image }]}>
+            {(inspect) => (
+              <button
+                type="button"
+                className="ship-inspect"
+                onClick={() => inspect(0)}
+                aria-label={"Inspect " + name}
+                aria-haspopup="dialog"
+              >
+                <ModelImage src={image} alt="" />
+                <ZoomIn size={16} />
+              </button>
+            )}
+          </ModelViewer>
           <div>
             {details}
             {(["titanium", "silicate", "isotope"] as const).map((key) => {

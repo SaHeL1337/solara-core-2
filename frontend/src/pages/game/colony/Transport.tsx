@@ -11,7 +11,7 @@ function Convoy({ route, moving }: { route: Route; moving: boolean }) {
   const pigment = ore[cargo];
   const crystal = cargo === "silicate";
   const holds = Math.min(3, stage);
-  const speed = stage === 4 ? 30 : 23;
+  const speed = stage >= 4 ? 30 : 23;
   const travel = length / speed;
   const spacing = 12.4 / speed;
   // Both ends have enough time to take the entire train off the line before
@@ -141,7 +141,7 @@ function Pipeline({ d, moving, stage = 1 }: { d: string; moving: boolean; stage?
     attributeName: "stroke-dashoffset",
     from: "0",
     to: String(-step),
-    dur: (stage === 4 ? 5 : 7) / pulses + "s",
+    dur: (stage >= 4 ? 5 : 7) / pulses + "s",
     repeatCount: "indefinite",
   };
   return (

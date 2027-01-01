@@ -31,6 +31,7 @@ export function receipt(f: MarketOffer, userId: string) {
     partner: maker ? f.takerName : f.makerName,
     other: maker ? f.targetName : f.sourceName,
     send: maker ? f.give : f.want,
+    listedAmount: maker && f.phase === "OPEN" ? f.initialGive : null,
     sendAmount: maker ? f.giveAmount : f.wantAmount,
     receive: maker ? f.want : f.give,
     receiveAmount: maker ? f.wantAmount : f.giveAmount,

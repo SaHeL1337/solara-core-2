@@ -1,3 +1,5 @@
+import { ModelImage } from "@/components/game/ModelImage";
+import { shipArt } from "@/lib/shipArt";
 import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, Swords, Pickaxe, Shield, Check, Crosshair } from "lucide-react";
 import api from "@/lib/api";
@@ -100,7 +102,7 @@ export default function PlayerSetup() {
                       onChange={() => choose(c.id)}
                       value={c.id}
                     />
-                    <img src={"/ships/" + c.art + ".webp"} alt="" />
+                    <ModelImage src={shipArt(c.art)} alt="" />
                     <span>
                       <strong>
                         {c.name}

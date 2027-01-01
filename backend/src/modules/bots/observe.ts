@@ -16,7 +16,8 @@ import { getCalcAvailableShips } from "../ships/ships.config.service";
 import { TechtreeService } from "../techtree/techtree.service";
 import type { BotPilot } from "../../generated/prisma";
 import type { Memory, Policy } from "./rules";
-import type { Ore } from "../mining/rules";
+import { spec } from "../rifts/rules";
+import { total, type Ore } from "../mining/rules";
 
 type Dossier = {
   ownerId: string;
@@ -36,16 +37,27 @@ export function project(
   id: string,
   now: number,
 ) {
-  const holes = [], sites = [], fields = [],
+  const holes = [],
+    sites = [],
+    fields = [],
     worlds = [];
   for (const o of objects) {
     const pos = { id: o.id, name: o.name, x: o.x, y: o.y };
     if (o.type === "BLACK_HOLE") holes.push(pos);
-    if (o.type === "SITE" && o.siteEnds) sites.push({
-      ...pos, kind: o.siteKind, ends: +o.siteEnds, fighters: o.fighters, sentinels: o.sentinels,
-      titanium: o.titanium, silicate: o.silicate, isotope: o.isotope,
-      bulwarks:o.bulwarks,reinforceAt:o.reinforceAt?.getTime(),next:reinforced(o),
-    });
+    if (o.type === "SITE" && o.siteEnds)
+      sites.push({
+        ...pos,
+        kind: o.siteKind,
+        ends: +o.siteEnds,
+        fighters: o.fighters,
+        sentinels: o.sentinels,
+        titanium: o.titanium,
+        silicate: o.silicate,
+        isotope: o.isotope,
+        bulwarks: o.bulwarks,
+        reinforceAt: o.reinforceAt?.getTime(),
+        next: reinforced(o),
+      });
     if (o.asteroid)
       fields.push({
         ...pos,
@@ -150,68 +162,112 @@ export async function observe(bot: BotPilot, policy: Policy, now: number) {
   const inspect = [...alerts.sieges, ...alerts.operations.filter((s) => s.failing)]
     .sort((a, b) => +a.resolutionAt - +b.resolutionAt)
     .slice(0, 4);
-  const [map, flights, market, freight, rifts, messages, occupations, surveys] = await Promise.all([
-    optional("Map", () =>
-      getObjectsInBounds(p.x - range, p.x + range, p.y - range, p.y + range, id),
-    ),
-    prisma.fleetMovement.findMany({
-      where: { userId: id, status: { not: "COMPLETED" } },
-      select: {
-        id: true,
-        expeditionSeconds:true,
-        missionType: true,
-        targetId: true,
-        originId: true,
-        status: true,
-        arrivalTime: true,
-        returnArrivalTime: true,
-      },
-      orderBy: { startTime: "desc" },
-      take: 100,
-    }),
-    p.buildings.TRADING_HUB ? optional("Trade", () => marketState(id, p.id)) : undefined,
-    other ? optional("Freight", () => freightState(id, p.id, other.id)) : undefined,
-    optional("Rift", () => overview(id, p.id)),
-    prisma.message.findMany({
-      where: {
-        recipientId: id,
-        createdAt: { gt: new Date(now - 86400000) },
-        OR: [{ category: "ATTACK" }, { tags: { has: "combat" } }],
-      },
-      select: { body: true, createdAt: true },
-      take: 24,
-      orderBy: { createdAt: "desc" },
-    }),
-    optional("Siege", () =>
-      Promise.all(
-        inspect.map(async (s) => {
-          const state = await conquestService.getConquestStatus(s.spaceObjectId, id);
-          if (state?.id !== s.id) return;
-          return {
-            id: s.id,
-            ships: state.fleets.flatMap((f) => f.ships.map(({ type, count }) => ({ type, count }))),
-          };
+  const [map, flights, market, freight, rifts, messages, occupations, surveys, deliveries] =
+    await Promise.all([
+      optional("Map", () =>
+        getObjectsInBounds(p.x - range, p.x + range, p.y - range, p.y + range, id),
+      ),
+      prisma.fleetMovement.findMany({
+        where: { userId: id, status: { not: "COMPLETED" } },
+        select: {
+          id: true,
+          expeditionSeconds: true,
+          missionType: true,
+          targetId: true,
+          originId: true,
+          status: true,
+          arrivalTime: true,
+          returnArrivalTime: true,
+        },
+        orderBy: { startTime: "desc" },
+        take: 100,
+      }),
+      p.buildings.TRADING_HUB ? optional("Trade", () => marketState(id, p.id)) : undefined,
+      other ? optional("Freight", () => freightState(id, p.id, other.id)) : undefined,
+      optional("Rift", () => overview(id, p.id)),
+      prisma.message.findMany({
+        where: {
+          recipientId: id,
+          senderId: "0",
+          createdAt: { gt: new Date(now - 86400000) },
+          OR: [{ category: "ATTACK" }, { tags: { has: "combat" } }],
+        },
+        select: { body: true, createdAt: true },
+        take: 24,
+        orderBy: { createdAt: "desc" },
+      }),
+      optional("Siege", () =>
+        Promise.all(
+          inspect.map(async (s) => {
+            const state = await conquestService.getConquestStatus(s.spaceObjectId, id);
+            if (state?.id !== s.id) return;
+            return {
+              id: s.id,
+              ships: state.fleets.flatMap((f) =>
+                f.ships.map(({ type, count }) => ({ type, count })),
+              ),
+            };
+          }),
+        ),
+      ),
+      research.researched.includes("PROSPECTING")
+        ? optional("Surveys", () => surveyStatus(prisma, id, now))
+        : undefined,
+      optional("Mining history", () =>
+        prisma.fleetMovement.findMany({
+          where: {
+            userId: id,
+            originId: p.id,
+            missionType: "MINE",
+            status: "COMPLETED",
+            cargoLimit: { gt: 0 },
+            deliveredOre: { not: null },
+            returnArrivalTime: { gt: new Date(now - 86400000), lte: new Date(now) },
+          },
+          orderBy: { returnArrivalTime: "desc" },
+          take: 10,
+          select: { cargoLimit: true, deliveredOre: true, resources: { select: { amount: true } } },
         }),
       ),
-    ),
-    research.researched.includes("PROSPECTING")
-      ? optional("Surveys", () => surveyStatus(prisma, id, now))
-      : undefined,
-  ]);
-  const battles = messages.flatMap((m) => {
+    ]);
+  const raids: number[] = [];
+  const battles: {
+    at: number;
+    x: number;
+    y: number;
+    attacking: boolean;
+    won: boolean;
+    lost?: number;
+    origin?: string;
+  }[] = messages.flatMap((m) => {
     try {
       const b = JSON.parse(m.body);
-      return b.type === "COMBAT_REPORT" && b.missionType !== "SUPPORT"
-        ? [
-            {
-              at: +m.createdAt,
-              x: b.target?.x ?? b.targetX,
-              y: b.target?.y ?? b.targetY,
-              attacking: !!b.isAttacker,
-              won: !b.draw && !!b.isAttacker === !!b.attackerWon,
-            },
-          ]
-        : [];
+      if (b.type === "FRONTIER" && Number.isFinite(b.profit) && raids.length < 10)
+        raids.push(b.profit);
+      if (b.type !== "COMBAT_REPORT" || b.missionType === "SUPPORT") return [];
+      const before: { type: string; count: number }[] =
+        (b.isAttacker ? b.attackerShipsBefore : b.defenderShipsBefore) ?? [];
+      const after = b.isAttacker ? b.attackerShipsAfter : b.defenderShipsAfter;
+      const lost = before.reduce(
+        (n, h) =>
+          n +
+          Math.max(0, h.count - (after?.[h.type] ?? 0)) *
+            (spec(h.type) ? total(spec(h.type).cost) : 0),
+        0,
+      );
+      if (b.isAttacker && b.missionType === "ATTACK" && raids.length < 10)
+        raids.push((b.lootedResources ? total(b.lootedResources) : 0) - lost);
+      return [
+        {
+          lost,
+          origin: b.origin?.id as string | undefined,
+          at: +m.createdAt,
+          x: b.target?.x ?? b.targetX,
+          y: b.target?.y ?? b.targetY,
+          attacking: !!b.isAttacker,
+          won: !b.draw && !!b.isAttacker === !!b.attackerWon,
+        },
+      ];
     } catch {
       return [];
     }
@@ -237,6 +293,8 @@ export async function observe(bot: BotPilot, policy: Policy, now: number) {
     builds,
     hulls,
     maxBuildQueue,
+    raids,
+    deliveries: deliveries ?? [],
     battles,
     ...project(map ?? [], id, now),
     surveyAvailable: !!surveys && surveys.slots.length < surveys.limit,
@@ -253,4 +311,8 @@ export async function observe(bot: BotPilot, policy: Policy, now: number) {
     id,
   };
 }
-export type View = NonNullable<Awaited<ReturnType<typeof observe>>> & { launchAt?: number };
+export type View = NonNullable<Awaited<ReturnType<typeof observe>>> & {
+  launchAt?: number;
+  until?: number;
+  strategy?: import("./strategy").Strategy;
+};

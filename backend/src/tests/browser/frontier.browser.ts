@@ -12,6 +12,45 @@ it("shows protection and the pressure on human targets to the bot administrator"
     await colony("Helios", "Aster", 10);
     await colony("Luna", "Orion", 15);
     await prisma.user.update({ where: { id: "Orion" }, data: { isNpc: true } });
+    await prisma.botPilot.create({
+      data: { id: "Orion", style: "Miner", routine: "Regular", memory: { skill: "Competitive" } },
+    });
+    await prisma.botEntry.create({
+      data: {
+        id: "Orion/1",
+        pilot: "Orion",
+        kind: "Mining",
+        message: "Load available ore",
+        details: {
+          evidence: {
+            name: "Luna",
+            x: 15,
+            y: 10,
+            titanium: 1,
+            silicate: 2,
+            isotope: 3,
+            flux: 0,
+            ships: { MINER: 5 },
+            fields: [],
+            strategy: {
+              skill: "Competitive",
+              strategy: "Industrialist",
+              reserve: 25,
+              trips: 4,
+              utilization: 75,
+              yieldPct: 92,
+              unmet: 600,
+              profit: 20,
+              raids: 2,
+              losses: 100,
+              fighters: 7,
+              guards: 4,
+              miningGrowth: 5,
+            },
+          },
+        },
+      },
+    });
     await prisma.fleetMovement.create({
       data: {
         userId: "Orion",
@@ -25,6 +64,10 @@ it("shows protection and the pressure on human targets to the bot administrator"
     await page.goto("/admin/bots");
     await page.getByText("0 of 2 commanders protected").waitFor();
     await page.getByText("Bots → humans").waitFor();
+    await page.getByLabel("Find commander").fill("Competitive");
+    await page.getByText(/Industrialist · Competitive skill · Regular visits/).waitFor();
+    await page.locator("summary").filter({ hasText: "Load available ore" }).click();
+    await page.getByText(/92% delivered across 4 returns/).waitFor();
     await page.getByText(/1 target · Up to 1 combat fleet/).waitFor();
     await fits(page);
     await page.setViewportSize({ width: 1366, height: 900 });
@@ -77,7 +120,7 @@ it("surveys an unknown signal on mobile and plans a pirate raid from the map", a
   const survey = await launch(page, "Survey · 1 Scanner");
   expect(await movement(survey)).toMatchObject({ missionType: "EXPLORE", targetId: "signal" });
   await page.goto("/map?x=28&y=10&intel=other1");
-  await button(page,"Survey · 1 Scanner").waitFor();
+  await button(page, "Survey · 1 Scanner").waitFor();
   await launch(page, "Survey · 1 Scanner");
   await page.goto("/map?x=34&y=10&intel=other2");
   await page.getByText(/Analysis in progress · Next in/).waitFor();

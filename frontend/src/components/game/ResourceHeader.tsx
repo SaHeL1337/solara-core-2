@@ -1,3 +1,4 @@
+import { ModelImage } from "@/components/game/ModelImage";
 import { DefenseBadge } from "./DefenseAlerts";
 import WikiLink from "@/wiki/WikiLink";
 import { PlanetSelector } from "./PlanetSelector";
@@ -323,7 +324,7 @@ export default function ResourceHeader() {
                         onClick={() => dialog.current?.close()}
                         className="flex items-center gap-3 hover:text-primary"
                       >
-                        <img
+                        <ModelImage
                           src={buildingArt(detail.type, detail.level)}
                           width="52"
                           height="46"

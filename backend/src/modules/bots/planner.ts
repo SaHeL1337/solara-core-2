@@ -1,5 +1,6 @@
 import { build, frontier, mining, research, supply, train, type Propose } from "./economy";
 import { cooperate, explore, respond } from "./military";
+import { assess, preference } from "./strategy";
 import type { View } from "./observe";
 import { actionKey, random, rank, type Choice } from "./rules";
 
@@ -15,21 +16,32 @@ export const capabilities: Record<string, Propose> = {
   respond,
   cooperate,
 };
-export const controllerVersion = 3;
+export const controllerVersion = 5;
 export function plan(v: View, seed: string, version: string) {
+  const strategy = assess(v);
+  v = { ...v, strategy };
   const candidates: Choice[] = [],
     notes: string[] = [];
+  if (strategy.preparing)
+    notes.push("Before logout · next visit in ~" + Math.ceil(strategy.horizon / 60) + " min");
+  if (strategy.recovering) notes.push("Rebuilding the home fleet before expansion");
+  if (strategy.attrition) notes.push("Ship losses are outpacing replacements");
+  if (strategy.rival) notes.push("Recent scan shows a stronger nearby fleet");
+  if (strategy.losing) notes.push("Recent raids lost materials after replacements");
+  if (strategy.overflow) notes.push("Ore lost to storage limits · avoid more holds");
   for (const [name, propose] of Object.entries(capabilities)) {
     const local: Choice[] = [];
     try {
       propose(v, local, notes);
-      candidates.push(...local);
+      for (const c of local) {
+        if (c.action.kind === "fleet" && v.until && (v.launchAt ?? 0) >= v.until) continue;
+        candidates.push({ ...c, value: c.value + preference(v, strategy, c) });
+      }
     } catch {
       notes.push(name + " temporarily unavailable");
     }
   }
-  const spread =
-    ({ Casual: 42, Regular: 25, Dedicated: 16 } as Record<string, number>)[v.routine] ?? 24;
+  const spread = [44, 28, 17, 10][strategy.grade];
   const recent = v.memory.recent ?? [];
   const choices = candidates.filter((c) => {
     const cooldown = recent.find(
@@ -59,6 +71,7 @@ export function plan(v: View, seed: string, version: string) {
       ? "Save for a Colony Ship"
       : (picked?.reason ?? v.memory.goal),
     evidence: {
+      strategy,
       name: p.name,
       x: p.x,
       y: p.y,

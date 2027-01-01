@@ -3,31 +3,42 @@ import { fighterPlan } from "../frontier/pirates";
 import { mines, trading } from "../../config/balance";
 import { materials, equipment, total, empty } from "../mining/rules";
 import { isGood } from "../market/rules";
+import { assess, count, stage, deployable } from "./strategy";
 import type { View } from "./observe";
 import type { Choice } from "./rules";
 
 export type Propose = (view: View, choices: Choice[], notes: string[]) => void;
 const level = (v: View, k: string) => (v.builds[k]?.targetLevel ?? 1) - 1;
-const count = (v: View, k: string) =>
-  (v.p.home[k] || 0) + (v.p.away[k] || 0) + (v.p.pending[k] || 0);
-const stage = (v: View) => Math.min(...mines.map((k) => level(v, k)));
 const developing = (v: View) => {
+  const a = v.strategy ?? assess(v);
+  if (
+    a.danger ||
+    v.policy.disabled.includes("Expand") ||
+    v.policy.disabled.includes("Ships") ||
+    v.rows.some((q) => q.pending.COLONY_SHIP || q.away.COLONY_SHIP || q.home.COLONY_SHIP)
+  )
+    return false;
+  const threshold =
+    (
+      { Pioneer: 7, Builder: 10, Trader: 12, Miner: 14, Raider: 14, Defender: 13 } as Record<
+        string,
+        number
+      >
+    )[v.style] ?? 12;
   const young = v.rows.filter((q) => mines.some((m) => (q.buildings[m] || 0) < 4)).length;
   const stretched = young >= (v.style === "Pioneer" ? 3 : 1);
-  return (
-    stage(v) >= (v.style === "Pioneer" || v.license.free > 0 ? 7 : 10) &&
-    !stretched &&
-    !v.alerts.sieges.length
-  );
+  return stage(v) >= threshold && !stretched && !v.alerts.sieges.length;
 };
 const colony = (v: View) => developing(v) && count(v, "COLONY_SHIP") === 0 && v.license.free > 0;
 const roomNeeded = (v: View) =>
   materials.some((k) => (v.hulls.COLONY_SHIP?.cost[k] ?? 0) > v.p.storageCapacity);
-const saving = (v: View) =>
+const escort = (v: View) =>
+  v.style === "Pioneer" ? 10 : v.style === "Builder" ? 12 : stage(v) * 2;
+const ready = (v: View) =>
   colony(v) &&
-  !roomNeeded(v) &&
-  v.hulls.COLONY_SHIP?.meetsRequirements &&
-  count(v, "FIGHTER") >= 10;
+  count(v, "FIGHTER") >= escort(v) &&
+  v.p.population >= (v.hulls.COLONY_SHIP?.cost.population ?? 0);
+const saving = (v: View) => ready(v) && !roomNeeded(v) && v.hulls.COLONY_SHIP?.meetsRequirements;
 // Include deliveries already promised to this planet when deciding what to seek.
 // An open offer only reserves space. It may never be accepted.
 function colonyNeeds(v: View) {
@@ -64,25 +75,32 @@ export const build: Propose = (v, out, notes) => {
   const { p, style, builds } = v;
   const s = stage(v);
   if (p.construction.length >= v.maxBuildQueue) return;
-  const threatened =
-    p.siege ||
-    p.incoming > 0 ||
-    v.battles.some((b) => !b.attacking && !b.won && b.x === p.x && b.y === p.y);
+  const a = v.strategy ?? assess(v);
+  const threatened = a.danger;
+  const yardDemand = !!p.yard || a.busy || a.winning || threatened;
+  const housing =
+    p.population < Math.max(75, Math.min(p.populationCapacity * 0.4, a.crew + 35)) &&
+    !p.construction.some((q) => q.type === "HOUSING_BLOCK");
   const storage =
+    (!p.construction.some((q) => q.type === "STORAGE") &&
+      ((a.overflow && p.storage >= 65) || (a.preparing && p.fill < a.horizon && p.storage > 55))) ||
     (colony(v) && roomNeeded(v)) ||
     mines.some((k) => materials.some((m) => builds[k]?.cost[m] > p.storageCapacity));
   const targets: Record<string, number> = {
     SHIPYARD:
       s >= 2 || (s >= 1 && ["Miner", "Raider"].includes(style))
-        ? Math.min(6, 1 + Math.floor(s / 3))
+        ? 1 + Math.floor(s / (yardDemand ? 1.65 : 3))
         : 0,
-    STORAGE: storage || p.storage >= 83 ? level(v, "STORAGE") + 1 : Math.floor(s / 4),
-    HOUSING_BLOCK: p.population < 75 ? level(v, "HOUSING_BLOCK") + 1 : 0,
+    STORAGE:
+      storage || p.storage >= (a.industrial ? 74 : 83)
+        ? level(v, "STORAGE") + 1
+        : Math.floor(s / 4),
+    HOUSING_BLOCK: housing ? level(v, "HOUSING_BLOCK") + 1 : 0,
     GOVERNMENT_BUILDING: Math.floor(s / 3),
     TRADING_HUB: s >= (style === "Trader" ? 1 : 3) ? 1 + Math.floor(s / 6) : 0,
     PLANETARY_DEFENSE:
       s >= 3 ? Math.floor(s / (style === "Defender" ? 2 : 5)) + (threatened ? 2 : 0) : 0,
-    SHIELD_GENERATOR: Math.floor(s / 10),
+    SHIELD_GENERATOR: Math.floor(s / (a.defensive ? 3 : threatened ? 5 : 10)),
   };
   for (const [type, b] of Object.entries(builds)) {
     const { cost: c, targetLevel: n } = b;
@@ -103,7 +121,7 @@ export const build: Propose = (v, out, notes) => {
         (n === 1 ? 138 : 77) -
         (n - 1 - s) * 18 +
         (p[materials[i]] < c[materials[i]] * 2 ? 6 : 0) +
-        (style === "Builder" ? 5 : 0);
+        (a.economy ? 12 : style === "Builder" ? 5 : 0);
       reason = "Increase " + materials[i] + " production";
     } else if (n <= targets[type]) {
       value =
@@ -128,7 +146,18 @@ export const build: Propose = (v, out, notes) => {
       value = 54;
     else if (s >= 30 && n <= s && i < 0) value = 42;
     if (!value) continue;
-    if (saving(v) && !threatened && type !== "HOUSING_BLOCK") continue;
+    if (type === "SHIPYARD" && yardDemand) value += 16;
+    if (type === "PLANETARY_DEFENSE" || type === "SHIELD_GENERATOR")
+      value += a.defensive ? 22 : threatened ? 15 : 0;
+    if (type === "TRADING_HUB" && (a.economy || style === "Pioneer")) value += 10;
+    if (saving(v) && type !== "HOUSING_BLOCK") {
+      // A funded colony should not leave every construction slot vacant.
+      if (
+        materials.some((k) => p[k] - c[k] < v.hulls.COLONY_SHIP.cost[k]) ||
+        p.population - c.population < (v.hulls.COLONY_SHIP.cost.population ?? 0)
+      )
+        continue;
+    }
     out.push({
       activity: "Build",
       action: { kind: "upgrade", type, level: n },
@@ -150,43 +179,71 @@ export const build: Propose = (v, out, notes) => {
 };
 
 export const train: Propose = (v, out) => {
-  const { style, p } = v,
+  const { p } = v,
     s = stage(v);
-  if (p.siege || p.yard || s < 1) return;
-  const raider = style === "Raider",
-    miner = style === "Miner";
+  if (p.siege || s < 1) return;
+  const a = v.strategy ?? assess(v);
+  const queued = Object.entries(p.pending).reduce(
+    (n, [k, q]) => n + q * (v.hulls[k]?.buildTimeInSeconds ?? 0),
+    0,
+  );
+  // Limit work committed ahead of the next visit. An expensive hull should
+  // never sit in front of an emergency rebuild just because a license is free.
+  const window = a.preparing ? Math.min(8 * 3600, a.horizon) : [240, 480, 900, 1500][a.grade];
+  if (queued >= window || p.pending.COLONY_SHIP) return;
+  const expanding = saving(v);
+  const gear = equipment(v.research.researched, v.research.playerClass);
   const goals: Record<string, number> = {
-    MINER: Math.min(100, s * (miner ? 6 : 2)),
-    SCANNER: s >= 3 ? Math.min(25, s + (raider ? 4 : 1)) : 0,
-    FIGHTER: s >= 2 ? Math.ceil(s * (raider ? 5 : style === "Pioneer" ? 3 : 2)) : 0,
-    SENTINEL: s >= 4 ? Math.ceil(s * (style === "Defender" ? 2 : 0.5)) : 0,
-    COLONY_SHIP: colony(v) && count(v, "FIGHTER") >= 10 ? 1 : 0,
-    EXCAVATOR: Math.floor(s / 2),
+    MINER: count(v, "MINER") + a.miningGrowth,
+    EXCAVATOR:
+      a.busy && a.industrial
+        ? count(v, "EXCAVATOR") +
+          Math.floor((a.miningGrowth * gear.MINER.capacity) / gear.EXCAVATOR.capacity)
+        : 0,
+    FIGHTER: s >= 2 ? Math.max(a.fighters, colony(v) ? escort(v) : 0) : 0,
+    SENTINEL: s >= 4 ? a.guards : 0,
+    SCANNER: s >= 3 ? Math.ceil(s * (a.aggressive ? 1.5 : 1)) : 0,
+    COLONY_SHIP: expanding ? 1 : 0,
   };
   for (const [type, h] of Object.entries(v.hulls)) {
-    if (!h.meetsRequirements) continue;
+    const colonyShip = type === "COLONY_SHIP";
+    const miner = type === "MINER" || type === "EXCAVATOR";
+    const guard = type === "SENTINEL" || type === "BULWARK";
+    if (!h.meetsRequirements || (expanding && !colonyShip) || (p.pending[type] && !a.preparing))
+      continue;
     const owned = count(v, type);
-    const desired = goals[type] ?? (h.offense > 0 ? Math.floor(s / 3) : 0);
-    if (owned >= desired || (saving(v) && type !== "COLONY_SHIP" && !p.incoming)) continue;
+    const desired =
+      goals[type] ??
+      (h.offense > 0 ? Math.floor(s / ((guard && a.defensive) || a.aggressive ? 1.5 : 3)) : 0);
+    if (owned >= desired) continue;
     const capacity = Math.min(
-      ...[...materials, "population" as const].map((k) =>
-        h.cost[k] ? Math.floor(p[k] / h.cost[k]!) : Infinity,
-      ),
+      ...materials.map((k) => (h.cost[k] ? Math.floor(p[k] / h.cost[k]) : Infinity)),
     );
-    const quantity = Math.min(desired - owned, capacity, Math.max(1, Math.ceil(s * 0.85)));
-    if (!quantity) continue;
-    const value =
-      type === "COLONY_SHIP"
-        ? 124
-        : type === "MINER" && !owned
-          ? 113
-          : type === "SCANNER" && owned < 3
-            ? 90
-            : p.incoming && h.offense
-              ? 103
-              : 56 +
-                (1 - owned / desired) * 26 +
-                ((miner && type === "MINER") || (raider && h.offense) ? 8 : 0);
+    const crew = h.cost.population
+      ? Math.floor(
+          (p.population - (colonyShip ? 0 : Math.min(20, Math.floor(p.population * 0.15)))) /
+            h.cost.population,
+        )
+      : Infinity;
+    const fraction = a.recovering || a.preparing ? 0.65 : [0.22, 0.32, 0.44, 0.55][a.grade];
+    const budget = colonyShip
+      ? capacity
+      : Math.min(capacity, Math.max(1, Math.floor(capacity * fraction)));
+    const duration = Math.max(1, Math.floor((window - queued) / Math.max(1, h.buildTimeInSeconds)));
+    const quantity = Math.min(desired - owned, crew, budget, duration);
+    if (quantity < 1 || (p.pending[type] && quantity < Math.max(2, p.pending[type] * 0.25)))
+      continue;
+    let value = 56 + 26 * (1 - owned / desired);
+    if (colonyShip) value = 124;
+    else if (a.recovering && (guard || type === "FIGHTER")) value = guard ? 127 : 121;
+    else if (type === "MINER" && !owned) value = 113;
+    else if (type === "SCANNER" && owned < 3) value = 90;
+    else if (a.danger && h.offense) value = guard ? 110 : 103;
+    else if (miner)
+      value += (a.busy ? 24 : 0) + (a.industrial ? 9 : 0) + (type === "EXCAVATOR" ? 5 : 0);
+    else if (guard && a.defensive) value += 21;
+    else if (type === "FIGHTER")
+      value += (a.aggressive ? 13 : 0) + (a.winning ? 19 : a.losing ? -10 : 0);
     out.push({
       activity: "Ships",
       value,
@@ -257,7 +314,7 @@ export const research: Propose = (v, out) => {
                 : 83;
       out.push({
         activity: "Research",
-        value,
+        value: value + (v.strategy?.preparing ? Math.min(17, t.buildTimeInSeconds / 120) : 0),
         reason: t.name + " · " + t.costFlux + " Flux",
         action: { kind: "research", type },
       });
@@ -433,20 +490,35 @@ export const supply: Propose = (v, out) => {
   if (p.siege || stage(v) < 2) return;
   const funding = saving(v) ? colonyNeeds(v) : null;
   const costs = v.hulls.COLONY_SHIP?.cost;
-  // Reserve the next mine and a small batch of the preferred hull before
-  // offering stock. Credit fifteen minutes of local and inbound supplies.
+  // Protect near-term construction and paid fleet plans. Pending orders
+  // have already been debited. A colony fund takes priority over all of these.
+  const a = v.strategy ?? assess(v);
   const next = [...mines].sort((a, b) => level(v, a) - level(v, b))[0];
-  const hull = v.hulls[v.style === "Miner" ? "MINER" : "FIGHTER"];
+  const project = p.population < 75 ? "HOUSING_BLOCK" : p.storage >= 85 ? "STORAGE" : next;
+  const type = a.danger ? "SENTINEL" : a.industrial ? "MINER" : "FIGHTER";
+  const hull = v.hulls[type];
+  const planned =
+    type === "MINER"
+      ? a.miningGrowth
+      : (type === "SENTINEL" ? a.guards : a.fighters) - count(v, type);
+  const batch = hull?.meetsRequirements ? Math.min(Math.max(0, planned), Math.max(3, stage(v))) : 0;
   const spare = (k: (typeof materials)[number]) =>
     funding
       ? p[k] - costs[k]
-      : p[k] +
-        p.production[k] / 4 +
-        (f?.origin.inbound[k] ?? 0) -
-        (v.builds[next]?.cost[k] ?? 0) -
-        (hull?.meetsRequirements ? hull.cost[k] * 3 : 0);
+      : p[k] - (v.builds[project]?.cost[k] ?? 0) - (hull?.cost[k] ?? 0) * batch;
+  const pressure = (k: (typeof materials)[number]) =>
+    Math.min(
+      1,
+      (p[k] + (f?.origin.inbound[k] ?? 0) + p.production[k] / 2) /
+        Math.max(1, p.storageCapacity - (p.marketRoom[k] ?? 0)),
+    );
+  const crowded = (k: (typeof materials)[number]) => pressure(k) >= 0.88;
   const target = funding?.target ?? [...materials].sort((a, b) => spare(a) - spare(b))[0];
-  const surplus = [...materials].sort((a, b) => spare(b) - spare(a))[0];
+  const surplus = [...materials].sort((a, b) => {
+    const score = (k: typeof a) =>
+      spare(k) + (spare(k) > 0 && crowded(k) ? p.storageCapacity * 0.25 : 0);
+    return score(b) - score(a);
+  })[0];
   const open = m?.mine.find((o) => o.phase === "OPEN");
   if (funding && open) {
     const blocked = materials.some((k) => p.storageCapacity - (p.marketRoom[k] ?? 0) < costs[k]);
@@ -468,8 +540,8 @@ export const supply: Propose = (v, out) => {
   }
   if (spare(surplus) <= 0 || target === surplus) return;
   const goal = Math.min(
-    p.storageCapacity * 0.55,
-    Math.max(1400, p[surplus] * 0.53, p[target] - spare(target)),
+    p.storageCapacity * (crowded(surplus) ? 0.72 : 0.55),
+    Math.max(1400, p[surplus] * (crowded(surplus) ? 0.7 : 0.53), p[target] - spare(target)),
   );
   const need =
     funding?.needs[target] ??
@@ -479,7 +551,7 @@ export const supply: Propose = (v, out) => {
       open &&
       isGood(open.receive) &&
       open.receive !== "flux" &&
-      p[open.receive] > goal &&
+      (p[open.receive] > goal || open.receive !== target || open.send !== surplus) &&
       !recent(v, "list", 60)
     )
       out.push({
@@ -491,67 +563,92 @@ export const supply: Propose = (v, out) => {
     // One outstanding commitment per hub. Empire-wide pacing also applies when
     // a seller rotates identities or splits a lot across multiple listings.
     if (!open && !m.mine.some((o) => o.phase === "TRANSIT") && !recent(v, "purchase", 25)) {
-      for (const o of m.offers.slice(0, 16)) {
+      const purchases: Choice[] = [];
+      for (const o of m.offers) {
+        const { give, want } = o;
         if (
-          !isGood(o.want) ||
-          !isGood(o.give) ||
+          !isGood(give) ||
+          !isGood(want) ||
           o.blocked ||
-          (funding && (o.give === "flux" || o.want === "flux" || o.giveAmount > need)) ||
-          o.wantAmount > (o.want === "flux" ? v.flux : p[o.want]) * 0.3 ||
-          o.giveAmount * m.weights[o.give] < o.wantAmount * m.weights[o.want] * 0.86
+          (funding && (give === "flux" || want === "flux")) ||
+          (give !== "flux" && give !== target)
         )
           continue;
-        if (
-          o.give === "flux"
-            ? v.flux >= 3 || o.giveAmount > 3
-            : o.give !== target || o.giveAmount > need * 1.25
-        )
-          continue;
-        if (o.want !== "flux" && ((!funding && o.want !== surplus) || o.wantAmount > spare(o.want)))
-          continue;
-        if (o.give !== "flux" && (p.production[target] * o.seconds) / 3600 >= need) continue;
-        out.push({
+        const overflow = want !== "flux" && crowded(want);
+        if (want !== "flux" && !funding && want !== surplus && !overflow) continue;
+        // An almost full warehouse can spend more, but never dip into the
+        // next project or buy goods local production will cover in transit.
+        const budget =
+          want === "flux"
+            ? Math.floor(v.flux * 0.3)
+            : Math.floor(Math.min(spare(want), p[want] * (overflow ? 0.5 : 0.3)));
+        const shortage =
+          give === "flux" ? 3 - v.flux : Math.floor(need - (p.production[give] * o.seconds) / 3600);
+        if (budget <= 0 || shortage <= 0) continue;
+        const limit = funding || give === "flux" ? shortage : Math.ceil(shortage * 1.15);
+        const fair = (q: (typeof o.quotes)[number]) =>
+          (q.receive * m.weights[give]) / (q.pay * m.weights[want]);
+        const purchase = [...o.quotes]
+          .reverse()
+          .find((q) => q.pay <= budget && q.receive <= limit && fair(q) >= 0.86);
+        if (!purchase) continue;
+        const { receive, pay } = purchase;
+        const gain = Math.min(1, receive / shortage);
+        const value =
+          (funding ? 103 : 82) +
+          (overflow ? 10 : 0) +
+          10 * gain +
+          32 * (Math.min(1.5, fair(purchase)) - 1) -
+          o.seconds / 300;
+        purchases.push({
           activity: "Trade",
-          value: (funding ? 107 : 87) - o.seconds / 300,
+          value,
           subject: o.id,
           reason:
             "Buy " +
-            o.giveAmount +
+            receive +
             " " +
-            o.give +
+            give +
             " for " +
-            o.wantAmount +
+            pay +
             " " +
-            o.want +
+            want +
+            (receive < o.giveAmount ? " · partial" : "") +
+            (overflow ? " · free up storage" : "") +
             " · " +
             o.seconds +
             "s delivery",
-          action: { kind: "accept", offer: o.id, seconds: o.seconds },
+          action: { kind: "accept", offer: o.id, seconds: o.seconds, purchase },
         });
       }
+      out.push(...purchases.sort((a, b) => b.value - a.value).slice(0, 8));
       if (
         need > 150 &&
         (funding || p[surplus] > p[target] + 700) &&
         m.free > 0 &&
         !recent(v, "list", 90)
       ) {
+        // Sell excess at a modest discount if the next half hour of
+        // production is likely to be wasted. No artificial source of goods.
+        const discount = !funding && crowded(surplus);
+        const rate = (m.weights[surplus] / m.weights[target]) * (discount ? 0.9 : 1);
         const n = Math.floor(
           Math.min(
             need,
             // An unfilled listing reserves the promised delivery space.
             // Keep enough room to finish saving through local production.
             funding ? p.storageCapacity - costs[target] : Infinity,
-            (spare(surplus) * m.weights[surplus]) / m.weights[target],
+            spare(surplus) * rate,
             m.space[target],
-            (m.free * m.weights[surplus]) / m.weights[target],
-            (p[surplus] * 0.22 * m.weights[surplus]) / m.weights[target],
+            m.free * rate,
+            p[surplus] * (discount ? 0.35 : 0.22) * rate,
           ),
         );
-        const giveAmount = Math.floor((n * m.weights[target]) / m.weights[surplus]);
+        const giveAmount = Math.floor(n / rate);
         if (n >= 100 && giveAmount > 0)
           out.push({
             activity: "Trade",
-            value: funding ? 97 : v.style === "Trader" ? 88 : 60,
+            value: funding ? 97 : discount ? 85 : v.style === "Trader" ? 88 : 60,
             reason: "Offer " + giveAmount + " " + surplus + " for " + n + " " + target,
             action: {
               kind: "list",
@@ -591,11 +688,13 @@ export const supply: Propose = (v, out) => {
 
 export const frontier: Propose = (v, out) => {
   const { p } = v;
-  if (p.siege || p.incoming || saving(v)) return;
+  const a = v.strategy ?? assess(v);
+  if (p.siege || p.incoming || a.recovering) return;
   // Keep a probe at home. A long expedition is a fallback when a pilot
   // has spare ships and no immediate need for a defense fleet.
   const tech = v.research.researched;
   if (
+    !saving(v) &&
     p.home.SCANNER > 1 &&
     v.hulls.SCANNER?.meetsRequirements &&
     v.flights.filter((f) => f.expeditionSeconds).length < limitFor(tech)
@@ -607,7 +706,10 @@ export const frontier: Propose = (v, out) => {
       const spare = Object.fromEntries(
         Object.entries(p.home)
           .filter(([k]) => v.hulls[k]?.meetsRequirements)
-          .map(([k, n]) => [k, Math.floor(n / 2)]),
+          .map(([k, n]) => [
+            k,
+            Math.min(Math.floor(n / 2), v.hulls[k]?.offense ? deployable(v, p, k) : n),
+          ]),
       );
       const route =
         tech.includes("DEEP_MINING") && spare.SCANNER >= 4 && spare.FIGHTER >= 10
@@ -635,8 +737,14 @@ export const frontier: Propose = (v, out) => {
   for (const site of v.sites) {
     const distance = Math.hypot(site.x - p.x, site.y - p.y);
     const survey = site.kind === "SIGNAL";
+    if (
+      !survey &&
+      a.losing &&
+      v.battles.filter((b) => b.attacking && !b.won && v.now - b.at < 6 * 3600000).length >= 3
+    )
+      continue;
     const type = survey ? "SCANNER" : "FIGHTER";
-    const available = p.home[type] ?? 0;
+    const available = survey ? (p.home[type] ?? 0) : deployable(v, p, type);
     if (!available || distance > v.policy.range || v.flights.some((m) => m.targetId === site.id))
       continue;
     const seconds = Math.ceil(distance / v.hulls[type].distancePerSecond);
@@ -645,18 +753,20 @@ export const frontier: Propose = (v, out) => {
     if (arrival + 2000 >= site.ends) continue;
     const forecast =
       site.next && site.reinforceAt && site.reinforceAt <= arrival ? site.next : site;
-    let n = 1;
+    let n = 1,
+      benefit = 0;
     if (survey) {
       if (!v.surveyAvailable) continue;
     } else {
       const plan = fighterPlan(forecast, available);
       if (!plan || plan.profit <= 0 || plan.losses > plan.count * 0.25) continue;
       n = plan.count;
+      benefit = Math.min(22, (plan.profit * 3) / (seconds + 120));
     }
     out.push({
       activity: survey ? "Scan" : "Raid",
       subject: site.id,
-      value: (survey ? 76 : v.style === "Raider" ? 97 : 65) - seconds / 45,
+      value: (survey ? 76 : a.aggressive ? 97 : 65) + benefit - seconds / 45,
       reason: (survey ? "Survey " : "Raid ") + forecast.name + " · " + seconds + "s away",
       action: {
         kind: "fleet",

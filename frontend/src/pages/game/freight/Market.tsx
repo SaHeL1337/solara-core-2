@@ -12,7 +12,9 @@ import "./market.css";
 
 const endpoint = "/trading/freight/market";
 const goods = ["titanium", "silicate", "isotope", "flux"] as const;
+type Quote = { receive: number; pay: number; remaining: number };
 type Offer = {
+  quotes: Quote[];
   id: string;
   give: Good;
   giveAmount: number;
@@ -48,21 +50,59 @@ function choices(exclude?: string) {
 }
 function NewOffer({
   data: d,
+  desired,
+  payment,
+  need,
   submit,
   busy,
   close,
 }: {
   data: Board;
+  desired?: Good;
+  payment?: Good;
+  need: number;
   submit: Submit;
   busy: boolean;
   close: () => void;
 }) {
-  const [give, setGive] = useState<Good>("titanium");
-  const [want, setWant] = useState<Good>("silicate");
-  const [amount, setAmount] = useState("1000");
-  const [price, setPrice] = useState("900");
+  const stock = goods.filter((k) => k !== "flux").sort((a, b) => d.stock[b] - d.stock[a]);
+  const [give, setGive] = useState<Good>(() =>
+    payment && payment !== desired ? payment : stock.find((k) => k !== desired)!,
+  );
+  const [want, setWant] = useState<Good>(
+    () => desired ?? stock.filter((k) => k !== give).sort((a, b) => d.stock[a] - d.stock[b])[0],
+  );
+  const available = (key: Good) =>
+    Math.min(d.maxAmount, d.stock[key], key === "flux" ? Infinity : d.free);
+  const suggested = (from: Good, to: Good, n: number) =>
+    n ? String(Math.max(1, Math.round((n * d.weights[from]) / d.weights[to]))) : "";
+  const [amount, setAmount] = useState(() =>
+    String(
+      Math.min(
+        available(give),
+        need > 0
+          ? Math.ceil((need * d.weights[want]) / d.weights[give])
+          : give === "flux"
+            ? 1
+            : 1000,
+      ) || "",
+    ),
+  );
+  const [customPrice, setCustomPrice] = useState<string | null>(null);
+  const price = customPrice ?? suggested(give, want, Number(amount));
+  function updateAmount(value: string) {
+    setAmount(value);
+    setCustomPrice(null);
+  }
+  function changePair(from: Good, to: Good) {
+    setGive(from);
+    setWant(to);
+    if (from === "flux" || give === "flux" || to === "flux")
+      updateAmount(from === "flux" ? "1" : to === "flux" ? suggested(to, from, 1) : "1000");
+    else setCustomPrice(null);
+  }
   const [limit, setLimit] = useState(60);
-  const request = useRef(crypto.randomUUID());
+  const request = useRef({ terms: "", id: "" });
   const n = Number(amount),
     q = Number(price);
   const ratio = (d.weights[give] * n) / d.weights[want];
@@ -73,32 +113,34 @@ function NewOffer({
       ? "Enter both amounts"
       : give === want
         ? "Choose different goods"
-        : n > d.stock[give]
-          ? "Not enough " + label(give)
-          : give !== "flux" && n > d.free
-            ? "Not enough free cargo"
-            : want !== "flux" && q > d.space[want]
-              ? "Not enough room for " + label(want)
-              : low > high
-                ? "Increase the lot size"
-                : q < low || q > high
-                  ? "Outside the allowed price range"
-                  : null;
+        : n > d.maxAmount || q > d.maxAmount
+          ? "Amounts cannot exceed " + fmt(d.maxAmount)
+          : n > d.stock[give]
+            ? "Not enough " + label(give)
+            : give !== "flux" && n > d.free
+              ? "Not enough free cargo"
+              : want !== "flux" && q > d.space[want]
+                ? "Not enough room for " + label(want)
+                : low > high
+                  ? "Increase the lot size"
+                  : q < low || q > high
+                    ? "Outside the allowed price range"
+                    : null;
   return (
     <form
       className="fr-manifest mk-form"
-      onChange={() => {
-        request.current = crypto.randomUUID();
-      }}
+
       onSubmit={async (e) => {
         e.preventDefault();
         if (issue || busy) return;
+        const terms = [give, n, want, q, limit].join("/");
+        if (request.current.terms !== terms) request.current = { terms, id: crypto.randomUUID() };
         if (
           await submit(
             "post",
             {
               planetId: d.planetId,
-              requestId: request.current,
+              requestId: request.current.id,
               give,
               giveAmount: n,
               want,
@@ -114,7 +156,14 @@ function NewOffer({
       <div>
         <div className="fr-line">
           <strong>I give</strong>
-          <small>{fmt(d.stock[give])} available</small>
+          <button
+            type="button"
+            className="mk-link"
+            disabled={!available(give)}
+            onClick={() => updateAmount(String(available(give)))}
+          >
+            Max · {fmt(available(give))}
+          </button>
         </div>
         <div className="mk-pair">
           <select
@@ -122,8 +171,7 @@ function NewOffer({
             value={give}
             onChange={(e) => {
               const k = e.target.value as Good;
-              if (k === want) setWant(give);
-              setGive(k);
+              changePair(k, k === want ? give : want);
             }}
           >
             {choices()}
@@ -132,7 +180,7 @@ function NewOffer({
             aria-label="Amount to give"
             inputMode="numeric"
             value={amount}
-            onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 9))}
+            onChange={(e) => updateAmount(e.target.value.replace(/\D/g, "").slice(0, 9))}
           />
         </div>
       </div>
@@ -145,7 +193,7 @@ function NewOffer({
           <select
             aria-label="I want"
             value={want}
-            onChange={(e) => setWant(e.target.value as Good)}
+            onChange={(e) => changePair(give, e.target.value as Good)}
           >
             {choices(give)}
           </select>
@@ -153,8 +201,26 @@ function NewOffer({
             aria-label="Amount to receive"
             inputMode="numeric"
             value={price}
-            onChange={(e) => setPrice(e.target.value.replace(/\D/g, "").slice(0, 9))}
+            onChange={(e) => setCustomPrice(e.target.value.replace(/\D/g, "").slice(0, 9))}
           />
+        </div>
+        <div className="mk-prices">
+          <button
+            type="button"
+            className="mk-link"
+            disabled={!n}
+            onClick={() => setCustomPrice(null)}
+          >
+            Standard price
+          </button>
+          <button
+            type="button"
+            className="mk-link"
+            disabled={!n || Math.round(ratio * 0.9) >= Math.round(ratio)}
+            onClick={() => setCustomPrice(String(Math.max(1, Math.round(ratio * 0.9))))}
+          >
+            10% cheaper
+          </button>
         </div>
         {n > 0 && low <= high && (
           <small>
@@ -172,13 +238,25 @@ function NewOffer({
           ))}
         </select>
       </label>
-      <small>
-        Listing reserves {fmt(n)} {label(give)}
-        {give !== "flux" ? " and " + fmt(n) + " cargo space" : ""}
-        {want !== "flux" ? " plus room for " + fmt(q) + " " + label(want) : ""}.{" "}
-        {give !== "flux" && "Raids can take listed materials."}
-      </small>
-      {issue && <small className="fr-warn">{issue}</small>}
+      <div className="mk-hint" aria-live="polite">
+        {issue ? (
+          <small className="fr-warn">{issue}</small>
+        ) : (
+          <>
+            <strong>
+              {Math.min(n, q) > 1
+                ? "Buyers can split the offer in whole units. The rest stays listed."
+                : "Sold as a single trade."}
+            </strong>
+            <small>
+              Reserves {fmt(n)} {label(give)}
+              {give !== "flux" ? " and " + fmt(n) + " cargo" : ""}
+              {want !== "flux" ? " plus room for " + fmt(q) + " " + label(want) : ""}.{" "}
+              {give !== "flux" && "Listed goods can be raided."}
+            </small>
+          </>
+        )}
+      </div>
       <button
         type="submit"
         className="control primary"
@@ -335,6 +413,9 @@ function BoardView({
           {posting && !!d.level && !d.siege && (
             <NewOffer
               data={d}
+              desired={goods.find((k) => k === receive)}
+              payment={goods.find((k) => k === pay)}
+              need={receive === initial ? need : 0}
               busy={busy || failed}
               submit={submit}
               close={() => setPosting(false)}
@@ -415,61 +496,16 @@ function BoardView({
                 : "No offers in range. Post one for nearby commanders."}
             </p>
           )}
-          {offers.slice(0, count).map((o) => {
-            const unit = ((1000 * o.wantAmount) / o.giveAmount).toLocaleString("de-DE", {
-              maximumFractionDigits: 2,
-            });
-            return (
-              <article className="mk-row" key={o.id}>
-                <div className="mk-quote">
-                  <div>
-                    <Lot type={o.give} amount={o.giveAmount} />
-                    <small>{o.makerName}</small>
-                  </div>
-                  <ArrowRightLeft />
-                  <div>
-                    <Lot type={o.want} amount={o.wantAmount} />
-                    <small>
-                      {o.give === "flux"
-                        ? fmt(o.wantAmount / o.giveAmount) + " per Flux"
-                        : unit + " per 1.000"}
-                    </small>
-                  </div>
-                </div>
-                <div className="mk-action">
-                  <div>
-                    <strong title="Delivery time">
-                      <Clock3 />
-                      {duration(o.seconds)}
-                    </strong>
-                    <small title="Time until cargo capacity is free">
-                      {o.returnSeconds ? (
-                        <>
-                          <Truck />
-                          {duration(o.returnSeconds)}
-                        </>
-                      ) : (
-                        "Flux held"
-                      )}
-                    </small>
-                  </div>
-                  <button
-                    className="control"
-                    disabled={busy || failed || !!o.blocked}
-                    onClick={() =>
-                      submit(
-                        "accept",
-                        { planetId: id, id: o.id, seconds: o.seconds },
-                        "Trade accepted · delivery in " + duration(o.seconds),
-                      )
-                    }
-                  >
-                    {o.blocked ?? "Give " + fmt(o.wantAmount) + " " + label(o.want)}
-                  </button>
-                </div>
-              </article>
-            );
-          })}
+          {offers.slice(0, count).map((o) => (
+            <OfferRow
+              key={o.id}
+              offer={o}
+              planetId={id}
+              busy={busy || failed}
+              submit={submit}
+              need={o.give === initial ? need : 0}
+            />
+          ))}
           {offers.length > count && (
             <button className="control" onClick={() => setCount(count + 12)}>
               Show more offers
@@ -503,5 +539,175 @@ function BoardView({
         )}
       </div>
     </>
+  );
+}
+
+function OfferRow({
+  offer: o,
+  planetId,
+  busy,
+  submit,
+  need,
+}: {
+  offer: Offer;
+  planetId: string;
+  busy: boolean;
+  submit: Submit;
+  need: number;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [selected, select] = useState<Quote>();
+  const quotes = o.quotes;
+  const max = quotes.at(-1);
+  const defaultQuote = (need > 0 ? quotes.find((q) => q.receive >= need) : undefined) ?? max;
+  const fresh = quotes.find(
+    (q) =>
+      q.receive === selected?.receive &&
+      q.pay === selected.pay &&
+      q.remaining === selected.remaining,
+  );
+  const changed = !!selected && !fresh;
+  const q = fresh ?? defaultQuote;
+  const partial = q && q.receive < o.giveAmount;
+  const index = q ? quotes.indexOf(q) : 0;
+  const choose = (fraction: number) => {
+    if (!max) return;
+    const target = max.receive * fraction;
+    select(
+      quotes.reduce(
+        (best, row) =>
+          Math.abs(row.receive - target) < Math.abs(best.receive - target) ? row : best,
+        max,
+      ),
+    );
+  };
+  const value =
+    o.give === "flux"
+      ? o.wantAmount / o.giveAmount
+      : o.want === "flux"
+        ? o.giveAmount / o.wantAmount
+        : (1000 * o.wantAmount) / o.giveAmount;
+  const rate =
+    value.toLocaleString("de-DE", { maximumFractionDigits: 2 }) +
+    (o.give === "flux" || o.want === "flux" ? " per Flux" : " per 1.000");
+  return (
+    <article className={"mk-row" + (editing ? " mk-editing" : "")}>
+      <div className="mk-quote">
+        <div>
+          <small>Receive · {o.makerName}</small>
+          <Lot type={o.give} amount={q?.receive ?? o.giveAmount} />
+          {partial && <small>of {fmt(o.giveAmount)} listed</small>}
+        </div>
+        <ArrowRightLeft aria-hidden />
+        <div>
+          <small>You give{o.want !== "flux" && " · " + rate}</small>
+          <Lot type={o.want} amount={q?.pay ?? o.wantAmount} />
+          {o.want === "flux" && <small>{rate}</small>}
+        </div>
+      </div>
+      <div className="mk-action">
+        <div>
+          <strong>
+            <Clock3 aria-hidden />
+            In {duration(o.seconds)}
+          </strong>
+          <small>
+            {o.returnSeconds ? (
+              <>
+                <Truck aria-hidden />
+                Cargo free in {duration(o.returnSeconds)}
+              </>
+            ) : (
+              "Flux held"
+            )}
+          </small>
+        </div>
+        {quotes.length > 1 && (
+          <button
+            className="control mk-adjust"
+            aria-expanded={editing}
+            onClick={() => {
+              select(q);
+              setEditing(!editing);
+            }}
+          >
+            {editing ? "Hide slider" : "Change amount"}
+          </button>
+        )}
+        {changed ? (
+          <button
+            className="control mk-buy"
+            onClick={() => {
+              select(defaultQuote);
+              setEditing(quotes.length > 1);
+            }}
+          >
+            Review change
+          </button>
+        ) : (
+          <button
+            className="control mk-buy"
+            disabled={busy || !q || !!o.blocked}
+            onClick={async () => {
+              if (!q) return;
+              if (
+                await submit(
+                  "accept",
+                  { planetId, id: o.id, seconds: o.seconds, purchase: q },
+                  "Trade accepted · delivery in " + duration(o.seconds),
+                )
+              ) {
+                select(undefined);
+                setEditing(false);
+              }
+            }}
+          >
+            {o.blocked ?? "Give " + fmt(q?.pay ?? 0) + " " + label(o.want)}
+          </button>
+        )}
+      </div>
+      {changed ? (
+        <small role="status" className="mk-changed">
+          The available amount changed. Review the new price before buying.
+        </small>
+      ) : (
+        editing &&
+        q &&
+        max &&
+        quotes.length > 1 && (
+          <div className="mk-size">
+            <div className="fr-line">
+              <strong aria-live="polite">
+                {fmt(q.receive)} {label(o.give)} for {fmt(q.pay)} {label(o.want)}
+              </strong>
+              <small>
+                {max.receive < o.giveAmount
+                  ? "Your maximum · " + fmt(max.receive)
+                  : fmt(o.giveAmount) + " available"}
+              </small>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={quotes.length - 1}
+              step={1}
+              value={index}
+              aria-label={"Amount of " + label(o.give) + " to receive"}
+              aria-valuetext={
+                fmt(q.receive) + " " + label(o.give) + " for " + fmt(q.pay) + " " + label(o.want)
+              }
+              onChange={(e) => select(quotes[Number(e.target.value)])}
+            />
+            <div className="mk-presets" role="group" aria-label="Share of your maximum">
+              {[0.25, 0.5, 0.75, 1].map((f) => (
+                <button type="button" key={f} className="control" onClick={() => choose(f)}>
+                  {f === 1 ? "Max" : f * 100 + "%"}
+                </button>
+              ))}
+            </div>
+          </div>
+        )
+      )}
+    </article>
   );
 }

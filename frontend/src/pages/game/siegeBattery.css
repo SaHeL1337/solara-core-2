@@ -63,14 +63,14 @@
   pointer-events: none;
 }
 .battery-gun i {
-  width: 6%;
+  width: 3.8%;
   aspect-ratio: 1;
   transform: translate(-50%, -50%);
   background: var(--energy);
   border-radius: 50%;
   box-shadow:
-    0 0 7px 3px #54fff3,
-    0 0 20px 6px #00fbd3a8;
+    0 0 5px 1px #54fff3,
+    0 0 12px 3px #00fbd3a8;
   transition: opacity 1s linear;
 }
 .orbit-squad {
@@ -202,9 +202,6 @@
   width: 11px;
   height: 2px;
   border-radius: 100%;
-}
-.battery-scene .battery-gun:has(img[src$="-4.webp"]) {
-  aspect-ratio: 382/352;
 }
 .battery-flash,
 .battery-impact {

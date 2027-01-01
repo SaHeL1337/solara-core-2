@@ -7,13 +7,6 @@
 .launch-shadow {
   animation-name: flight-shadow;
 }
-.launch-jets {
-  animation: ignition 6.4s linear both;
-  animation-delay: inherit;
-}
-.launch-ascent g {
-  animation-delay: inherit;
-}
 @keyframes lift-off {
   0% {
     opacity: 0;
@@ -64,21 +57,5 @@
   100% {
     opacity: 0;
     transform: translate(-270px, -14px) scale(0.61, 0.32) rotate(51deg);
-  }
-}
-@keyframes ignition {
-  0%,
-  32% {
-    opacity: 0;
-  }
-  40% {
-    opacity: 0.64;
-  }
-  46% {
-    opacity: 0.43;
-  }
-  51%,
-  100% {
-    opacity: 1;
   }
 }

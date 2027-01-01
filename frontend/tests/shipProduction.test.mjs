@@ -1,3 +1,4 @@
+import { checkModel } from "./modelAssets.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -18,22 +19,12 @@ async function load(name) {
 }
 const { orderProgress, finishedShips } = await load("shipProduction");
 
-test("each buildable ship has a distinct portrait and a matching launch model", async () => {
-  const { shipArt } = await load("shipArt");
-  const { models } = await load("shipModels");
+test("each buildable ship has a distinct animated portrait, still and launch size", async () => {
+  const { shipArt, launchWidth } = await load("shipArt");
   const ships = JSON.parse(readFileSync("../backend/src/config/ships.json", "utf8"));
-  const portraits = new Set();
   for (const type of Object.keys(ships)) {
-    const data = readFileSync("public" + shipArt(type));
-    assert.equal(data.toString("ascii", 8, 12), "WEBP", type);
-    const portrait = data.toString("base64");
-    assert.ok(!portraits.has(portrait), type);
-    portraits.add(portrait);
-    const model = models[type];
-    assert.ok(model?.width && model.outline && model.engines.length, type);
-    for (const [x, y] of model.engines) {
-      assert.ok(x > 0 && x < 250 && y > 0 && y < 250, type);
-    }
+    checkModel(shipArt(type), shipArt(type, true));
+    assert.ok(launchWidth[type] > 0, type);
   }
 });
 
@@ -54,7 +45,11 @@ test("batch progress survives worker ticks, late polls and multiple ships finish
     const before = orderProgress(fighter, now);
     const count = Math.floor(second / 5);
     const after = orderProgress(
-      { ...fighter, completedCount: count, startedAt: new Date(start + count * 5000).toISOString() },
+      {
+        ...fighter,
+        completedCount: count,
+        startedAt: new Date(start + count * 5000).toISOString(),
+      },
       now,
     );
     assert.equal(after.secondsLeft, 50 - second);

@@ -103,7 +103,10 @@ for (const width of [1366, 390])
     await page.goto("/messages");
     await page.getByText(/Your inbox is clear/).waitFor();
     await button(page, "Activity log").click();
-    await page.getByText(/Research complete/).first().waitFor();
+    await page
+      .getByText(/Research complete/)
+      .first()
+      .waitFor();
     expect(await page.getByText(/Shipyard orders complete|Construction complete/).count()).toBe(0);
     expect(await page.locator('.mail-item[data-unread="true"]').count()).toBe(0);
     await fits(page);
@@ -166,7 +169,10 @@ it("reserves, exchanges and returns cargo for two commanders exactly once", asyn
     .first()
     .waitFor();
   await taker.getByLabel("Filter messages").selectOption("trade");
-  await taker.getByText(/Trade accepted/).first().waitFor();
+  await taker
+    .getByText(/Trade accepted/)
+    .first()
+    .waitFor();
   await fits(taker);
   await button(taker, "Inbox").click();
   await taker.getByText(/Your inbox is clear/).waitFor();
@@ -393,4 +399,38 @@ it("retains a renamed active planet on reload and charges only that planet at 32
   expect((await prisma.buildingQueue.findFirstOrThrow()).planetId).toBe(next);
   expect(total(await stock(first))).toBe(9000);
   expect(total(await stock(next))).toBeLessThan(9000);
+});
+
+it("quotes a partial market purchase on mobile and shows the remaining offer to its seller", async () => {
+  await colony("Helios", "Aster", 10, {}, { TRADING_HUB: 1 });
+  await colony("Luna", "Orion", 22, {}, { TRADING_HUB: 1 });
+  const maker = await player("Aster", 1366);
+  const buyer = await player("Orion", 390);
+  const market = "/trading?tab=market";
+  await maker.goto(market);
+  await button(maker, "New offer").click();
+  await maker.getByLabel("I give", { exact: true }).selectOption("isotope");
+  await maker.getByLabel("I want", { exact: true }).selectOption("titanium");
+  await maker.getByLabel("Amount to give").fill("2000");
+  expect(await maker.getByLabel("Amount to receive").inputValue()).toBe("5000");
+  await button(maker, "10% cheaper").click();
+  expect(await maker.getByLabel("Amount to receive").inputValue()).toBe("4500");
+  await button(maker, "Standard price").click();
+  await fits(maker);
+  await submit(maker, "trading/freight/market/post", () => button(maker, "Post offer").click());
+  await buyer.goto(market);
+  await button(buyer, "Give 3.000 Titanium").waitFor();
+  await button(buyer, "Change amount").click();
+  await button(buyer, "50%").click();
+  await button(buyer, "Give 1.500 Titanium").waitFor();
+  await fits(buyer);
+  await submit(buyer, "trading/freight/market/accept", () =>
+    button(buyer, "Give 1.500 Titanium").click(),
+  );
+  await maker.reload();
+  await maker.getByText("600 of 2.000 Isotope sold").waitFor();
+  await fits(maker);
+  await submit(maker, "trading/freight/market/cancel", () => button(maker, "Withdraw").click());
+  expect((await stock("Helios")).isotope).toBe(2400);
+  expect((await stock("Luna")).titanium).toBe(1500);
 });

@@ -2,6 +2,8 @@ import { Router } from "express";
 import { prisma } from "../../lib/prisma";
 import { activities, routines, rank, type Options } from "./rules";
 import { botsEnabled } from "./universe";
+import { strategies } from "./profiles";
+import type { Memory } from "./rules";
 import { policyFor } from "./scheduler";
 import { protectedOwners } from "../users/protection";
 import type { Decision } from "./planner";
@@ -97,7 +99,10 @@ export async function conflictStats() {
     where: { id: { not: "SYSTEM" }, isSetupComplete: true, planets: { some: {} } },
     select: { id: true },
   });
-  const shields = await protectedOwners(prisma, active.map((u) => u.id));
+  const shields = await protectedOwners(
+    prisma,
+    active.map((u) => u.id),
+  );
   const launches = await prisma.$queryRaw`
     WITH targets AS (
       SELECT a."isNpc" AS bot, d."isNpc" AS rival, d.id,
@@ -127,8 +132,8 @@ export async function conflictStats() {
 }
 
 // Shared opportunities, so one asteroid may be in range of multiple colonies.
-async function scarcity(){
-  const [snapshot]=await prisma.$queryRaw<{worlds:number;dry:number;mean:number}[]>`
+async function scarcity() {
+  const [snapshot] = await prisma.$queryRaw<{ worlds: number; dry: number; mean: number }[]>`
     WITH reach AS (
       SELECT p.id, count(a.id) fields FROM "Planet" p
       JOIN "SpaceObject" h ON p.id=h.id
@@ -186,7 +191,8 @@ router.get("/", async (req, res, next) => {
         return {
           id: b.id,
           routine: b.routine,
-          style: b.style,
+          style: strategies[b.style] ?? b.style,
+          skill: (b.memory as Memory).skill ?? "Average",
           due: b.due,
           until: b.until,
           minutes: b.minutes,

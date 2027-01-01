@@ -7,7 +7,6 @@ import { register, setupFields } from "../users/users.service";
 import { botsEnabled } from "./universe";
 import {
   actionKey,
-  assignStyles,
   nextVisit,
   random,
   roster,
@@ -16,6 +15,7 @@ import {
   type Memory,
   type Options,
 } from "./rules";
+import { profiles } from "./profiles";
 import { observe } from "./observe";
 import { plan, controllerVersion, type Decision } from "./planner";
 import { execute } from "./execute";
@@ -109,8 +109,9 @@ export async function admit() {
         } while (timetable(id, routine, now).end - now < 20 * minute);
         return { id, name, routine, playerClass };
       });
-      const styles = assignStyles(pilots);
-      for (const { id, name, routine, playerClass } of pilots) {
+      const assigned = profiles(pilots);
+      for (const { id, name, playerClass } of pilots) {
+        const { style, routine, skill } = assigned.get(id)!;
         const now = Date.now();
         await register(tx, id);
         const base = name.replace(/ /g, "");
@@ -124,7 +125,8 @@ export async function admit() {
         await tx.botPilot.create({
           data: {
             id,
-            style: styles.get(id)!,
+            style,
+            memory: { skill },
             routine,
             due: new Date(now + Math.round(random(id + "/first")() * 270000 + 4000)),
           },
@@ -251,13 +253,23 @@ async function advance(tx: CommandTx, b: BotPilot) {
   }
   // Forecast a launch at the same time that the scheduler will execute it.
   const fleetDelay = 14000 + rand() * 21000;
-  const decision = plan({ ...view, launchAt: +after(fleetDelay) }, seed, version);
+  const decision = plan({ ...view, until: +b.until, launchAt: +after(fleetDelay) }, seed, version);
   const { picked } = decision;
   const cursor = (b.memory as Memory).cursor ?? 0;
   const previous = b.memory as Memory;
   const index = ((previous.index ?? 0) + 1) % view.rows.length;
+  // Retain a short, bounded per-planet baseline. Paid pending hulls count
+  // toward replacements and ships in flight still belong to their origin.
+  const fleets = Object.fromEntries(
+    Object.entries(previous.fleets ?? {})
+      .filter(([, q]) => now - q.at < 6 * 60 * minute)
+      .slice(-31),
+  );
+  if (!fleets[view.p.id] || now - fleets[view.p.id].at >= 2 * 60 * minute)
+    fleets[view.p.id] = { at: now, value: decision.evidence.strategy.inventory };
   const memory = json({
-    recent: previous.recent,
+    ...previous,
+    fleets,
     goal: decision.goal,
     index,
     cursor: index ? cursor : view.license.owned > cursor + 24 ? cursor + 24 : 0,

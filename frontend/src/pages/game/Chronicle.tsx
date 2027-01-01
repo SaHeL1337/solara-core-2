@@ -1,3 +1,4 @@
+import { ModelImage } from "@/components/game/ModelImage";
 import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
@@ -387,7 +388,7 @@ function Hulls({ units }: { units: Hull[] }) {
     <div className="cr-hulls">
       {units.map((h) => (
         <div key={h.type}>
-          <img src={shipArt(h.type)} alt="" />
+          <ModelImage src={shipArt(h.type)} alt="" />
           <span>{name(h.type)}</span>
           <b>{fmt(h.count)}</b>
           <small>{h.lost ? "−" + fmt(h.lost) : "—"}</small>

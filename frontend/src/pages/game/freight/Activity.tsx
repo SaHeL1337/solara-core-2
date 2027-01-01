@@ -103,7 +103,10 @@ function Journey({
       {!!end && !!start && end > start && (
         <progress
           aria-label={returning ? "Return progress" : "Delivery progress"}
-          aria-valuetext={Math.min(100, Math.max(0, Math.floor(100 * (now - start) / (end - start)))) + "% complete"}
+          aria-valuetext={
+            Math.min(100, Math.max(0, Math.floor((100 * (now - start)) / (end - start)))) +
+            "% complete"
+          }
           max={end - start}
           value={Math.max(0, now - start)}
         />
@@ -139,11 +142,21 @@ export function MarketRow({ trade: t, ...props }: RowOptions & { trade: Receipt 
       tab="market"
       returning={returning}
       title={
-        listed ? "Open offer" : [t.partner, t.other].filter(Boolean).join(" · ") || "Market trade"
+        listed
+          ? t.listedAmount
+            ? fmt(t.listedAmount - t.sendAmount) +
+              " of " +
+              fmt(t.listedAmount) +
+              " " +
+              label(t.send) +
+              " sold"
+            : "Open offer"
+          : [t.partner, t.other].filter(Boolean).join(" · ") || "Market trade"
       }
       status={
         listed
-          ? "Up to " +
+          ? (t.listedAmount ? "Remaining · " : "") +
+            "Up to " +
             (t.maxSeconds % 3600 === 0 ? t.maxSeconds / 3600 + "h" : duration(t.maxSeconds)) +
             " · No expiry"
           : returning

@@ -1,3 +1,4 @@
+import { ModelImage } from "@/components/game/ModelImage";
 import { confirmHostility } from "../Commander";
 import { useGame } from "@/context/GameContext";
 import { useState } from "react";
@@ -189,7 +190,7 @@ function Expedition({
                     {Object.entries(w.planet.combat).map(([k, max]) =>
                       review && !w.ships[k] ? null : (
                         <label key={k}>
-                          <img src={shipArt(k)} alt={d.ships[k].name} width="34" />
+                          <ModelImage src={shipArt(k)} alt={d.ships[k].name} width="34" />
                           {review ? (
                             fmt(w.ships[k])
                           ) : (

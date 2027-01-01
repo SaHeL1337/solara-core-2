@@ -1,0 +1,38 @@
+.game-shell dialog.model-viewer {
+  width: min(440px, 94vw);
+  background: radial-gradient(ellipse at 50% 68%, #294048, #09191f 74%);
+}
+.game-shell .model-viewer img {
+  display: block;
+  width: min(94%, 320px, 65dvh);
+  margin: auto;
+  aspect-ratio: 1;
+  object-fit: contain;
+}
+.model-toolbar,
+.model-toolbar button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.model-toolbar {
+  padding: 8px;
+  font-size: 15px;
+}
+.model-toolbar strong {
+  margin-right: auto;
+  padding-left: 6px;
+}
+.model-toolbar button {
+  min-height: 42px;
+  min-width: 42px;
+  padding-inline: 8px;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  border-radius: 5px;
+}
+.model-toolbar button:hover {
+  background: var(--panel);
+  color: var(--primary);
+}

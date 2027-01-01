@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { command, type CommandTx } from "../../lib/command";
 import { activeOffers, receipt } from "./receipts";
 import { reportTrade } from "./reports";
@@ -14,6 +15,8 @@ import {
   maxDeliverySeconds,
   maxAmount,
   maxOffers,
+  portions,
+  type Purchase,
   validateTerms,
   weights,
   type Terms,
@@ -103,7 +106,12 @@ export async function postOffer(
     if (old) {
       if (
         old.sourceId !== sourceId ||
-        Object.entries(terms).some(([k, v]) => old[k as keyof MarketOffer] !== v)
+        old.listingId ||
+        old.give !== give ||
+        old.want !== want ||
+        (old.initialGive ?? old.giveAmount) !== giveAmount ||
+        (old.initialWant ?? old.wantAmount) !== wantAmount ||
+        old.maxSeconds !== maxSeconds
       )
         throw new Error("Order already used.");
       return { id: old.id };
@@ -114,7 +122,7 @@ export async function postOffer(
       throw new Error("Withdraw an offer first. Limit of " + maxOffers + " open offers.");
     if (
       (await tx.marketOffer.count({
-        where: { makerId: userId, createdAt: { gt: new Date(+now - 60000) } },
+        where: { makerId: userId, listingId: null, createdAt: { gt: new Date(+now - 60000) } },
       })) >= 30
     )
       throw new Error("Try again in a minute.");
@@ -139,7 +147,9 @@ export async function cancelOffer(userId: string, id: string, outer?: CommandTx)
     const f = await tx.marketOffer.findFirst({ where: { id, makerId: userId, phase: "OPEN" } });
     if (!f) throw new Error("Offer already closed.");
     await lockHoldings(tx, userId, [f.sourceId]);
-    await withdraw(tx, f, "Withdrawn");
+    const current = await tx.marketOffer.findFirst({ where: { id, phase: "OPEN" } });
+    if (!current) throw new Error("Offer already closed.");
+    await withdraw(tx, current, "Withdrawn");
     return { id };
   });
 }
@@ -153,16 +163,34 @@ function timing(give: string, want: string, a: Point, b: Point) {
 
 export async function acceptOffer(
   userId: string,
-  input: { planetId: string; id: string; seconds: number },
+  input: { planetId: string; id: string; seconds: number; purchase?: Purchase },
   outer?: CommandTx,
 ) {
   const targetId = identifier(input.planetId),
     id = identifier(input.id);
   return command(outer, async (tx) => {
+    const listing = await tx.marketOffer.findUnique({
+      where: { id },
+      select: { sourceId: true, makerId: true },
+    });
+    if (!listing) throw new Error("This offer has already closed.");
+    if (listing.makerId === userId) throw new Error("You cannot accept your own offer.");
+    const locked = await lockPorts(tx, [listing.sourceId, targetId]);
+    // Re-read after the port lock. A prior buyer can change the quantity
+    // without closing the offer. Never silently substitute a smaller order.
     const f = await tx.marketOffer.findUnique({ where: { id } });
     if (!f || f.phase !== "OPEN") throw new Error("This offer has already closed.");
-    if (f.makerId === userId) throw new Error("You cannot accept your own offer.");
-    const locked = await lockPorts(tx, [f.sourceId, targetId]);
+    const q = input.purchase;
+    const selected =
+      q === undefined && f.initialGive === null
+        ? { receive: f.giveAmount, pay: f.wantAmount }
+        : portions(f).find(
+            (part) =>
+              part.remaining === q?.remaining && part.receive === q.receive && part.pay === q.pay,
+          );
+    if (!selected) throw new Error("Offer changed or invalid amount. Review the remaining goods.");
+    const { receive, pay } = selected;
+    const partial = receive < f.giveAmount;
     if (
       !locked.some((p) => p.id === targetId && p.ownerId === userId) ||
       !locked.some((p) => p.id === f.sourceId && p.ownerId === f.makerId)
@@ -183,34 +211,70 @@ export async function acceptOffer(
       where: { id: userId },
       select: { displayName: true },
     });
-    const [taken] = await tx.marketOffer.updateManyAndReturn({
-      where: { id, phase: "OPEN" },
-      data: {
-        phase: "TRANSIT",
-        takerId: userId,
-        takerName: ta.displayName || "Commander",
-        targetId,
-        targetName: b.p.name,
-        acceptedAt: now,
-        arrivesAt,
-        sourceReturn: outbound ? new Date(+arrivesAt + outbound * 1000) : null,
-        targetReturn: inbound ? new Date(+arrivesAt + inbound * 1000) : null,
-      },
+    const flight = {
+      phase: "TRANSIT",
+      takerId: userId,
+      takerName: ta.displayName || "Commander",
+      targetId,
+      targetName: b.p.name,
+      acceptedAt: now,
+      arrivesAt,
+      sourceReturn: outbound ? new Date(+arrivesAt + outbound * 1000) : null,
+      targetReturn: inbound ? new Date(+arrivesAt + inbound * 1000) : null,
+    };
+    const [root] = await tx.marketOffer.updateManyAndReturn({
+      where: { id, phase: "OPEN", giveAmount: f.giveAmount, wantAmount: f.wantAmount },
+      data: partial
+        ? {
+            initialGive: f.initialGive ?? f.giveAmount,
+            initialWant: f.initialWant ?? f.wantAmount,
+            giveAmount: f.giveAmount - receive,
+            wantAmount: f.wantAmount - pay,
+          }
+        : flight,
     });
-    if (!taken) throw new Error("This offer has already closed.");
-    await spend(tx, b, userId, f.want, f.wantAmount, f.give, f.giveAmount, now, false);
+    if (!root) throw new Error("This offer changed. Refresh offers.");
+    // The remainder stays under the same listing ID. Each convoy settles
+    // independently, including its own cargo release and loss on capture.
+    const taken = partial
+      ? await tx.marketOffer.create({
+          data: {
+            listingId: id,
+            requestId: randomUUID(),
+            makerId: f.makerId,
+            makerName: f.makerName,
+            sourceName: f.sourceName,
+            sourceId: f.sourceId,
+            maxSeconds: f.maxSeconds,
+            give: f.give,
+            want: f.want,
+            giveAmount: receive,
+            wantAmount: pay,
+            ...flight,
+          },
+        })
+      : root;
+    await spend(tx, b, userId, f.want, pay, f.give, receive, now, false);
     // The maker already paid and booked incoming space when listing. Its
     // outbound materials now leave the warehouse for the first time.
     await saveStocks(tx, [source], now);
-    await room(tx, source.id, [[f.give, -f.giveAmount]]);
-    await reportTrade(tx, taken, "TRADE_ACCEPTED");
-    return { id, arrivesAt };
+    await room(tx, source.id, [[f.give, -receive]]);
+    await reportTrade(tx, taken, "TRADE_ACCEPTED", undefined, f.giveAmount - receive);
+    return { id: taken.id, arrivesAt };
   });
 }
 
 type PublicOffer = Pick<
   MarketOffer,
-  "id" | "makerName" | "give" | "want" | "giveAmount" | "wantAmount" | "maxSeconds"
+  | "id"
+  | "makerName"
+  | "give"
+  | "want"
+  | "giveAmount"
+  | "wantAmount"
+  | "maxSeconds"
+  | "initialGive"
+  | "initialWant"
 > &
   Point;
 export async function marketState(userId: string, planetId: string) {
@@ -226,7 +290,7 @@ export async function marketState(userId: string, planetId: string) {
   const [user, open, active, recent] = await Promise.all([
     prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { flux: true } }),
     prisma.$queryRaw<PublicOffer[]>`
-      SELECT m.id,m."makerName",m.give,m.want,m."giveAmount",m."wantAmount",m."maxSeconds",s.x,s.y,
+      SELECT m.id,m."makerName",m.give,m.want,m."giveAmount",m."wantAmount",m."maxSeconds",m."initialGive",m."initialWant",s.x,s.y,
         EXISTS(SELECT 1 FROM "ResearchedNode" n WHERE n."userId"=m."makerId" AND n."nodeId"='FAST_FREIGHT') AS "fastFreight"
       FROM "MarketOffer" m JOIN "SpaceObject" s ON s.id=m."sourceId"
       JOIN "Planet" a ON a.id=s.id AND a."ownerId"=m."makerId"
@@ -243,16 +307,21 @@ export async function marketState(userId: string, planetId: string) {
   ]);
   const offers = open.flatMap(({ x, y, fastFreight, ...f }) => {
     const { seconds, inbound } = timing(f.give, f.want, { x, y, fastFreight }, p);
-    return seconds > f.maxSeconds
-      ? []
-      : [
-          {
-            ...f,
-            seconds,
-            returnSeconds: inbound ? seconds + inbound : null,
-            blocked: check(b, f.want, f.wantAmount, f.give, f.giveAmount, user.flux),
-          },
-        ];
+    if (seconds > f.maxSeconds) return [];
+    const quotes = portions(f).filter(
+      (q) => !check(b, f.want, q.pay, f.give, q.receive, user.flux),
+    );
+    return [
+      {
+        ...f,
+        seconds,
+        returnSeconds: inbound ? seconds + inbound : null,
+        quotes,
+        blocked: quotes.length
+          ? null
+          : check(b, f.want, f.wantAmount, f.give, f.giveAmount, user.flux),
+      },
+    ];
   });
   const mine = [...active, ...recent.filter((f) => !active.some((a) => a.id === f.id))].map((f) =>
     receipt(f, userId),

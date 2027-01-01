@@ -1,10 +1,31 @@
 # Autonomous commanders in First Light
 
-The first human to complete setup starts the trial. The private bot worker runs separately from event settlement and waits for that registration. Compose sets SOLARA_ROSTER to 150. The scheduler repeats twelve class and attendance combinations with distinct names and independently seeded schedules. It distributes six play styles evenly within each attendance group, using pilot IDs to shuffle the order. Admission happens once per universe. Setup and the starting grant run through the user service, under the same galaxy lock as human signup. Players and bots share the same starting systems. [Home selection](../map/settlement.ts) reserves neutral worlds and checks for missions and intelligence before assigning a planet. Natural rifts and field maintenance use the same eligibility for all active commanders.
+The first human to complete setup starts the trial. The private bot worker runs separately from event settlement and waits for that registration. Compose sets SOLARA_ROSTER to 150. Fresh rosters of 150 have 50 pilots of each class. The scheduler seeds separate attendance, skill and strategy choices using pilot IDs. Admission happens once per universe. Setup and the starting grant run through the user service, under the same galaxy lock as human signup. Players and bots share the same starting systems. [Home selection](../map/settlement.ts) reserves neutral worlds and checks for missions and intelligence before assigning a planet. Natural rifts and field maintenance use the same eligibility for all active commanders.
 
 Keep `SOLARA_BOTS=1` consistent across the services. Pause decisions through the admin panel or stop just the bots service. Switching the environment flag off would also affect registration, raid eligibility and the legacy market job. Never delete pilot rows to restart a season. A pilot whose last planet falls is permanently retired.
 
 All commanders have the same [48-hour attack protection](../users/protection.ts) regardless of the bot setting. A raid, conquest or offensive reinforcement against another commander ends it for every planet, including protection from wormhole raids.
+
+## Pilot behavior
+
+At 150 pilots the attendance groups have 70 Casual, 55 Regular and 25 Dedicated schedules. Skill is a separate setting in pilot memory. The initial skill mix is 70 Casual, 55 Average, 18 Experienced and 7 Competitive. Better pilots make fewer mistakes, plan larger batches and more often prepare for logout. The worker assigns profiles once to older pilots with no skill. This preserves current classes, inventory, visit times and cooldowns. Group settings follow the new attendance groups.
+
+| Strategy | Stored style | Main decisions |
+| --- | --- | --- |
+| Industrialist | Miner | Expand working cargo capacity, crew and storage |
+| Warlord | Raider | Reinvest raid profits and coordinate profitable waves |
+| Expansionist | Pioneer | Prepare early colonies and supply them by freight |
+| Fortress | Defender | Keep a larger reserve and invest in guns, shields and guards |
+| Economist | Trader | Favor passive production, technology and market orders |
+| Opportunist | Builder | Switch priorities with hauling demand and raid results |
+
+The journal records the evidence used at decision time. Mining compares up to ten local returns within a day with the public ore forecast. Delivery percentage uses actual materials received divided by dispatched capacity. Overflow compares delivered and collected amounts. Raid profit is loaded materials less ship replacement costs from up to ten recent pirate or planet raid reports among the last 24 combat messages in a day. It excludes Flux, uncollected wreckage and delivery overflow. The local six-hour loss estimate uses planetary combat reports. Combat fleet value includes paid orders and ships away. A stronger neighbour counts as a risk for an hour after a matching fleet scan. Incoming warnings alone give no fleet size information.
+
+Before logout a pilot can make several normal decisions, each with its usual delay. Estimated time until the next session guides storage and shipyard planning. Eight hours limits the planned backlog, though a single long hull can exceed it. Retiring a pilot, disabling an action or missing a visit never grants extra turns.
+
+## Market decisions
+
+Pilots use the buyer quotes returned by the regular market. They size purchases against projected need at arrival, with room for planned ships and construction. Normally a trade spends at most 30% of inventory. When a store is projected to reach 88% within half an hour, pilots may spend up to half of that stock or list some at a 10% discount. The price check, local capacity limits, active trade check and empire-wide purchase cooldown still apply.
 
 ## Extending decisions
 

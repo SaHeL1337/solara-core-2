@@ -4,19 +4,16 @@ import { flight } from "../empire/operations";
 import { total } from "../mining/rules";
 import type { Propose } from "./economy";
 import type { View } from "./observe";
+import { assess, deployable } from "./strategy";
 import { random } from "./rules";
 import { estimateConquest, estimateRaid, formations, garrison, units } from "./tactics";
 
 const distance = (a: { x: number; y: number }, b: { x: number; y: number }) =>
   Math.hypot(a.x - b.x, a.y - b.y);
 function available(v: View, p: View["p"]) {
-  const reserve = Math.min(
-    90,
-    v.policy.reserve + (v.style === "Defender" ? 15 : 0) + (p.incoming ? 35 : 0),
-  );
   return Object.fromEntries(
-    Object.entries(p.home).flatMap(([type, count]) => {
-      const n = Math.floor(count * (1 - reserve / 100));
+    Object.keys(p.home).flatMap((type) => {
+      const n = deployable(v, p, type);
       return n && v.hulls[type]?.offense > 0 ? [[type, n]] : [];
     }),
   ) as Record<string, number>;
@@ -28,7 +25,8 @@ const onWay = (v: View, target: string) =>
 export const explore: Propose = (v, out, notes) => {
   const { p, now, style } = v;
   const ships = available(v, p);
-  const raider = style === "Raider",
+  const a = v.strategy ?? assess(v);
+  const raider = a.aggressive,
     pioneer = style === "Pioneer";
   const colony = p.home.COLONY_SHIP > 0 && v.license.free > 0;
   const attacking = v.flights.some(
@@ -41,7 +39,7 @@ export const explore: Propose = (v, out, notes) => {
   const wings = formations(ships);
   const losses = v.battles.filter((b) => b.attacking && !b.won && now - b.at < 6 * 3600000);
   const last = v.memory.recent ?? [];
-  if (p.siege || p.incoming || losses.length >= 3) {
+  if (p.siege || p.incoming || a.recovering || losses.length >= 3) {
     notes.push("Preserve forces until the threat or losing streak passes");
     return;
   }
@@ -57,6 +55,8 @@ export const explore: Propose = (v, out, notes) => {
     const bias = random(v.id + w.id)() * 12;
     if (
       !r?.ships ||
+      !r.fleetAt ||
+      r.fleetAt > now ||
       now - r.fleetAt > (neutral ? 360 : raider ? 90 : 50) * 60000 ||
       (!neutral && now - r.buildingsAt > 90 * 60000) ||
       recent.some((b) => b.at >= r.fleetAt)
@@ -64,8 +64,11 @@ export const explore: Propose = (v, out, notes) => {
       if (probes < 2 || scanning >= (raider ? 2 : 1) || (r && now - r.at < 35 * 60000)) continue;
       if (last.filter((m) => m.key === "SCAN/" + w.id && now - m.at < 6 * 3600000).length >= 2)
         continue;
-      const count = Math.min(probes, Math.max(neutral ? 4 : 6, r?.retry || 0));
-      const mode = count < 5 || r?.failed || (r && !r.ships) ? "DEEP" : "STANDARD";
+      const count = Math.min(probes, Math.max(neutral ? 4 : a.grade >= 2 ? 10 : 6, r?.retry || 0));
+      const mode =
+        count < 5 || (!neutral && a.grade >= 2 && count >= 8) || r?.failed || (r && !r.ships)
+          ? "DEEP"
+          : "STANDARD";
       out.push({
         activity: "Scan",
         subject: w.id,
@@ -75,7 +78,8 @@ export const explore: Propose = (v, out, notes) => {
           (colony ? 14 : 0) +
           bias -
           d * 0.55 +
-          (neutral && !raider ? 5 : 0),
+          (neutral && !raider ? 5 : 0) +
+          (!neutral && d <= 25 && a.grade >= 2 ? 13 : 0),
         reason:
           "Survey " +
           label +
@@ -97,7 +101,8 @@ export const explore: Propose = (v, out, notes) => {
       continue;
     }
     if (attacking || (failed.length && now - failed[0].at < 3 * 3600000)) continue;
-    const risk = (raider ? 1.12 : 1.55) + losses.length * 0.35;
+    const risk = (raider ? 1.12 : 1.55) + losses.length * 0.35 + (a.losing || a.danger ? 0.45 : 0);
+    const launch = v.launchAt ?? now;
     const defense = neutral ? 0 : r.defense;
     const intel = Math.ceil((now - r.fleetAt) / 60000) + "m report · defense " + defense;
     if (colony && (neutral || raider || (pioneer && bias > 8))) {
@@ -106,7 +111,7 @@ export const explore: Propose = (v, out, notes) => {
       const options = neutral ? [{}, ...wings] : wings;
       const settlements = options.flatMap((escorts) => {
         const fleet = { ...escorts, COLONY_SHIP: 1 };
-        const at = now + flight(p, w, fleet) * 1000;
+        const at = launch + flight(p, w, fleet) * 1000;
         const defenders = garrison(r, at);
         const plan = estimateConquest(escorts, defenders, defense, neutral, w.lastStand, at);
         if (!plan || plan.ratio < risk) return [];
@@ -147,6 +152,11 @@ export const explore: Propose = (v, out, notes) => {
     )
       continue;
     const raids = wings.map((group) => [{ originId: p.id, ships: group }]);
+    if (a.grade >= 2 && ships.FIGHTER >= 12) {
+      // A lighter wing can leave a reserve and beat a slow mixed fleet home.
+      for (const share of [0.35, 0.65])
+        raids.push([{ originId: p.id, ships: { FIGHTER: Math.floor(ships.FIGHTER * share) } }]);
+    }
     // Bound the search. Only Raiders coordinate other nearby, safe ports.
     if (raider && v.research.researched.includes("LOGISTICS")) {
       const nearby = v.rows
@@ -172,11 +182,11 @@ export const explore: Propose = (v, out, notes) => {
             ),
           ),
         );
-        const defenders = garrison(r, now + seconds * 1000);
+        const defenders = garrison(r, launch + seconds * 1000);
         const estimate = estimateRaid(waves, defenders, defense, stock, r.shield);
         // A high ratio alone cannot pay for lost ships, especially when
         // civilian cargo is shielded. Preserve the more cautious styles.
-        const gain = estimate.loot - estimate.cost * (raider ? 0.8 : 1.25);
+        const gain = estimate.loot - estimate.cost * (a.losing ? 1.8 : raider ? 1 : 1.25);
         if (estimate.margin < risk || estimate.loot < 350 || gain <= 0) return [];
         return [
           { ...estimate, waves, value: gain / (seconds + 120) / (1 + (waves.length - 1) * 0.4) },
@@ -196,7 +206,7 @@ export const explore: Propose = (v, out, notes) => {
         (raider ? 24 : 0) +
         bias -
         d * 0.52 +
-        Math.min(14, raid.loot / 600) -
+        Math.min(20, raid.value * 3) -
         recent.length * 15,
       reason:
         "Raid " +
@@ -261,6 +271,11 @@ export const respond: Propose = (v, out) => {
   if (!strength || p.incoming || p.siege) return;
   for (const q of v.rows) {
     if (p.id === q.id || onWay(v, q.id)) continue;
+    if (
+      v.memory.recent?.some((m) => m.key === "SUPPORT/" + q.id && v.now - m.at < 30 * 60000) &&
+      !q.siege
+    )
+      continue;
     const siege = alerts.sieges.find((s) => s.spaceObjectId === q.id);
     const occupiers = siege && v.occupations.get(siege.id);
     // Planetary guns only hurt the occupiers. Relief fights the visible
@@ -268,7 +283,7 @@ export const respond: Propose = (v, out) => {
     if (siege && (siege.failing || !occupiers)) continue;
     const response = formations(ships)
       .flatMap((wing) => {
-        const eta = v.now + flight(p, q, wing) * 1000;
+        const eta = (v.launchAt ?? v.now) + flight(p, q, wing) * 1000;
         if (siege) {
           const uponArrival = occupationAt(siege, occupiers!, eta);
           if (!uponArrival) return [];

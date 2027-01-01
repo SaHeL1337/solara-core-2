@@ -9,6 +9,10 @@ datasource db {
 
 // Settlement history must outlive a conquest or a recycled starter planet.
 model MarketOffer {
+  // The root row holds the remaining goods. Each partial convoy has its own row.
+  listingId String?
+  initialGive Int?
+  initialWant Int?
   id String @id @default(uuid())
   requestId String
   makerId String

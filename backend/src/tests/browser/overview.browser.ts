@@ -142,6 +142,14 @@ it("keeps a busy overview readable, filterable and keyboard accessible at phone 
   await fleet.waitFor();
   await page.locator(".colony-stage").waitFor();
   await page.getByText("Storage · Level 7").waitFor();
+  // The test browser requests reduced motion. A player can still opt into
+  // motion, and the pause control must also stop the WebP animations.
+  const mine = page.locator("#art-TITANIUM_MINE");
+  expect(await mine.getAttribute("href")).toBe("/buildings/models/titanium_mine-10.webp");
+  await button(page, "Play activity").click();
+  expect(await mine.getAttribute("href")).toBe("/buildings/models/titanium_mine-10-motion.webp");
+  await button(page, "Pause activity").click();
+  expect(await mine.getAttribute("href")).toBe("/buildings/models/titanium_mine-10.webp");
   await page.waitForFunction(() => document.querySelector(".overview .stat-row"));
   await fits(page);
   const tree = await fleet.ariaSnapshot();
@@ -232,4 +240,24 @@ it("keeps a busy overview readable, filterable and keyboard accessible at phone 
   await fleet.getByLabel("Direction").selectOption("INBOUND");
   expect(await fleet.getByRole("link", { name: /Mining/ }).count()).toBe(0);
   await returning.waitFor();
+});
+
+it("lets players inspect building stages, including a cap between milestones", async () => {
+  await colony("Vega", "Sol", 10, {}, { SHIELD_GENERATOR: 20 });
+  const page = await player("Sol", 390);
+  await page.goto("/wiki/shield-generator");
+  const thumbnail = button(page, "Inspect Shield Generator · Lv. 20–24");
+  await thumbnail.click();
+  const viewer = page.getByRole("dialog", { name: "Model viewer" });
+  const model = viewer.locator("img");
+  expect(await model.getAttribute("src")).toBe("/buildings/models/shield_generator-20.webp");
+  await page.keyboard.press("ArrowRight");
+  expect(await model.getAttribute("src")).toBe("/buildings/models/shield_generator-25.webp");
+  await button(viewer, "Play").click();
+  expect(await model.getAttribute("src")).toBe("/buildings/models/shield_generator-25-motion.webp");
+  await model.evaluate((img: HTMLImageElement) => img.decode());
+  await fits(page);
+  await page.keyboard.press("Escape");
+  await viewer.waitFor({ state: "hidden" });
+  expect(await thumbnail.evaluate((node) => node === document.activeElement)).toBe(true);
 });

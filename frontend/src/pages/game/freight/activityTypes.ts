@@ -9,6 +9,7 @@ export type Receipt = {
   reason: string | null;
   send: Good;
   sendAmount: number;
+  listedAmount?: number | null;
   receive: Good;
   receiveAmount: number;
   acceptedAt: string | null;

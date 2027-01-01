@@ -1,3 +1,4 @@
+import { ModelImage } from "@/components/game/ModelImage";
 import { Discoveries } from "../Expeditions";
 import { Link } from "react-router-dom";
 import { ArrowRight, ArrowRightLeft, Shield, Swords } from "lucide-react";
@@ -213,7 +214,7 @@ function Fleet({
                 <tr key={type}>
                   <td>
                     <span>
-                      <img src={shipArt(type)} alt="" />
+                      <ModelImage src={shipArt(type)} alt="" />
                       {label(type)}
                     </span>
                   </td>

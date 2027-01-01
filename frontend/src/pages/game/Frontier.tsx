@@ -1,3 +1,4 @@
+import { ModelImage } from "@/components/game/ModelImage";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Radio, Swords, X } from "lucide-react";
@@ -215,7 +216,7 @@ export function FrontierPanel({
                   ([k, n, label]) =>
                     n > 0 && (
                       <div className="flex items-center gap-1" key={k}>
-                        <img className="w-10" src={shipArt(k)} alt="" />
+                        <ModelImage className="w-10" src={shipArt(k)} alt="" />
                         {n} × {label}
                       </div>
                     ),

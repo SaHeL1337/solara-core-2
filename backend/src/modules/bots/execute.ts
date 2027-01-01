@@ -55,7 +55,13 @@ export async function execute(tx: CommandTx, id: string, planetId: string, a: In
     case "cancel":
       return (await cancelOffer(id, a.offer, tx)).id;
     case "accept":
-      return (await acceptOffer(id, { planetId, id: a.offer, seconds: a.seconds }, tx)).id;
+      return (
+        await acceptOffer(
+          id,
+          { planetId, id: a.offer, seconds: a.seconds, purchase: a.purchase },
+          tx,
+        )
+      ).id;
     case "withdraw":
       await conquestService.withdraw(id, a.target, a.siege, tx);
       return;

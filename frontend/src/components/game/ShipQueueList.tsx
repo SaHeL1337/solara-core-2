@@ -1,3 +1,4 @@
+import { ModelImage } from "@/components/game/ModelImage";
 import { orderProgress, type ShipOrder } from "@/lib/shipProduction";
 import { shipArt } from "@/lib/shipArt";
 import React, { useState } from "react";
@@ -70,7 +71,7 @@ export default function ShipQueueList({ queue, availableShips, now }: ShipQueueL
             return (
               <React.Fragment key={q.id || idx}>
                 <div className="flex-1 bg-panel border-l-2 border-primary p-4 shadow-lg flex items-center gap-6">
-                  <img
+                  <ModelImage
                     src={imgPath}
                     alt={shipName}
                     className="w-16 h-16 object-cover border border-border"
@@ -126,7 +127,7 @@ export default function ShipQueueList({ queue, availableShips, now }: ShipQueueL
                               key={i}
                               className="flex items-center gap-1.5 bg-panel px-2 py-1 border border-border rounded-sm shrink-0"
                             >
-                              <img
+                              <ModelImage
                                 src={shipArt(waitQ.shipType)}
                                 alt={waitQ.shipType}
                                 className="w-4 h-4 object-cover"
@@ -156,7 +157,7 @@ export default function ShipQueueList({ queue, availableShips, now }: ShipQueueL
               key={q.id || idx}
               className="flex-1 bg-card border border-border p-4 flex items-center gap-6 opacity-70"
             >
-              <img
+              <ModelImage
                 src={imgPath}
                 alt={shipName}
                 className="w-16 h-16 object-cover border border-border"

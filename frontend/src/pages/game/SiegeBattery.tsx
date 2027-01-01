@@ -1,30 +1,25 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { buildingArt, buildingStage } from "@/lib/buildingArt";
+import { buildingArt, buildingModel } from "@/lib/buildingArt";
 import { shipArt } from "@/lib/shipArt";
-import { models } from "@/lib/shipModels";
+import { ModelImage } from "@/components/game/ModelImage";
 import { timeLeft, type ActiveConquest } from "./conquest";
 import "./siegeBattery.css";
 
 type Unit = { type: string; count: number; population: number };
 type Siege = ActiveConquest & { fleets: { ships: Unit[] }[] };
 const interval = 300000;
-// Muzzle centers as percentages of the mirrored building art.
+// Project the muzzle centers at mid-traverse, mirrored toward the fleet.
+// The short training arc stays within the soft glow around each barrel.
 const barrels = [
-  [[89, 7]],
+  [[83.65, 38.96]],
   [
-    [95, 10],
-    [74, 12],
+    [87.16, 31.12],
+    [89.45, 26.67],
   ],
   [
-    [89, 8],
-    [75, 7],
-    [61, 5],
-  ],
-  [
-    [96, 11],
-    [87, 8],
-    [77, 6],
-    [66, 4],
+    [89.47, 25.88],
+    [91.58, 21.77],
+    [93.7, 17.66],
   ],
 ];
 
@@ -40,32 +35,6 @@ function formation(fleets: Siege["fleets"]) {
   // Defense targets the lightest hulls first.
   return [...totals.values()].sort(
     (a, b) => a.population - b.population || a.type.localeCompare(b.type),
-  );
-}
-
-function Hull({ type }: { type: string }) {
-  const model = models[type];
-  if (!model) return <img className="orbit-hull" src={shipArt(type)} alt="" />;
-  const id = "siege-" + type;
-  return (
-    <svg className="orbit-hull" viewBox="0 0 250 250" aria-hidden="true">
-      <defs>
-        <clipPath id={id}>
-          <path d={model.outline} clipRule="evenodd" />
-        </clipPath>
-        <linearGradient id={id + "-jet"}>
-          <stop stopColor="#fffce1" />
-          <stop offset=".23" stopColor="#ffae4d" />
-          <stop offset="1" stopColor="#ff6322" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      {model.engines.map(([x, y]) => (
-        <g key={x + "-" + y} transform={`translate(${x} ${y}) rotate(-34)`}>
-          <path d="M-5 -9 Q34 -5 85 0 Q34 5 -5 9Z" fill={`url(#${id}-jet)`} />
-        </g>
-      ))}
-      <image href={shipArt(type)} width="250" height="250" clipPath={`url(#${id})`} />
-    </svg>
   );
 }
 
@@ -99,7 +68,7 @@ function Salvo({ shots }: { shots: Shot[] }) {
 export function SiegeBattery({ siege, now, failed }: { siege: Siege; now: number; failed: boolean }) {
   const ships = formation(siege.fleets);
   const level = siege.defenseLevel;
-  const stage = buildingStage(level);
+  const { stage } = buildingModel("PLANETARY_DEFENSE", level);
   const deadline = Date.parse(siege.nextTickAt);
   const charge = Math.min(100, Math.max(0, 100 * (1 - (deadline - now) / interval)));
   const [shots, setShots] = useState<Shot[]>([]);
@@ -153,7 +122,7 @@ export function SiegeBattery({ siege, now, failed }: { siege: Siege; now: number
         />
         {level > 0 && (
           <div className="battery-gun">
-            <img
+            <ModelImage
               src={buildingArt("PLANETARY_DEFENSE", level)}
               alt={"Planetary Defense level " + level}
             />
@@ -166,7 +135,7 @@ export function SiegeBattery({ siege, now, failed }: { siege: Siege; now: number
         <div className="orbit-squad" aria-label="Occupying ships">
           {ships.map((s) => (
             <div key={s.type} className="orbit-unit">
-              <Hull type={s.type} />
+              <ModelImage className="orbit-hull" src={shipArt(s.type)} alt="" />
               <div>
                 <span>{s.type.toLowerCase().replaceAll("_", " ")}</span>{" "}
                 <b>{s.count.toLocaleString()}</b>

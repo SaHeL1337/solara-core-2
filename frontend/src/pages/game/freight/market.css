@@ -17,12 +17,16 @@
     grid-template-columns: 1fr 1fr minmax(170px, 0.7fr);
     align-items: start;
   }
+  .mk-form > div > .fr-line {
+    min-height: 32px;
+  }
   .mk-form > label.fr-line {
     grid-template-columns: minmax(0, 1fr);
     display: grid;
-    gap: 5px;
+    gap: 10px;
+    padding-top: 6px;
   }
-  .mk-form > small {
+  .mk-form > .mk-hint {
     grid-column: 1/3;
   }
   .mk-form > button {
@@ -86,7 +90,7 @@
   gap: 10px;
 }
 .mk-action {
-  grid-template-columns: auto 185px;
+  grid-template-columns: minmax(110px, auto) auto auto;
 }
 .mk-trade,
 .mk-action :is(strong, small) {
@@ -112,20 +116,98 @@
 .mk-trade > svg {
   color: var(--muted-foreground);
 }
-.mk-layout .mk-action button.control:enabled {
+.mk-layout .mk-action button.mk-buy:enabled {
   color: var(--primary);
   border-color: color-mix(in srgb, var(--primary) 42%, var(--border));
 }
 .mk-book > .control {
   margin: var(--pad);
 }
-@media (max-width: 1050px) {
+.mk-row.mk-editing {
+  background: color-mix(in srgb, var(--primary) 4%, var(--panel));
+}
+.mk-quote small {
+  margin: 0 0 4px;
+}
+.mk-quote strong + small {
+  margin: 4px 0 0;
+  color: var(--primary);
+}
+.mk-buy {
+  grid-column: -2/-1;
+  min-width: 156px;
+}
+.mk-action > div {
+  grid-column: 1;
+}
+.mk-size,
+.mk-changed {
+  grid-column: 1/-1;
+}
+.mk-size {
+  display: grid;
+  align-items: center;
+  gap: 6px 20px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.mk-size .fr-line {
+  grid-column: 1/-1;
+}
+.mk-row .mk-size input[type="range"] {
+  width: 100%;
+  height: 40px;
+  padding: 0;
+  background: none;
+  border: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+.mk-presets,
+.mk-prices {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mk-presets > button {
+  flex: 1;
+  min-height: 38px;
+}
+.mk-prices {
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.mk-form button.mk-link {
+  color: var(--primary);
+  font-weight: 600;
+  font-size: 14px;
+  padding: 5px 0;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.mk-form .mk-link:hover {
+  text-decoration: underline;
+}
+.mk-form .mk-link:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.mk-form .mk-hint {
+  display: grid;
+  gap: 4px;
+}
+.mk-form .mk-hint strong {
+  font-size: 14px;
+}
+@media (max-width: 1180px) {
   .mk-row {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }
   .mk-action {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
   }
   .mk-action > div {
     display: flex;
@@ -135,9 +217,6 @@
   }
   .mk-action small {
     margin: 0;
-  }
-  .mk-action .control {
-    max-width: 164px;
   }
 }
 @media (max-width: 640px) {
@@ -162,9 +241,36 @@
   .mk-lot {
     font-size: 14px;
   }
+  .mk-action,
+  .mk-size {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    gap: 8px;
+  }
+  .mk-action > div,
+  .mk-size input,
+  .mk-presets {
+    grid-column: 1/-1;
+  }
   .mk-action .control {
-    max-width: 145px;
-    padding: 7px 8px;
+    min-width: 0;
+    min-height: 42px;
+    padding: 7px;
+    white-space: normal;
+  }
+  .mk-action .mk-buy:only-of-type {
+    grid-column: 1/-1;
+  }
+  .mk-form button.mk-link {
+    min-height: 36px;
+  }
+  .mk-row {
+    gap: 12px;
+  }
+  .mk-quote {
+    align-items: start;
+  }
+  .mk-quote > svg {
+    align-self: center;
   }
 }
 @media (max-width: 400px) {

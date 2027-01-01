@@ -14,7 +14,7 @@ import { maintainNpcOffers } from "../npcs/market";
 import { acceptOffer, cancelOffer, marketState, postOffer } from "./market";
 import { interruptOffers, settleMarket } from "./settlement";
 import { current, materialize } from "../../config/balance";
-import { validateTerms, type Terms } from "./rules";
+import { portions, validateTerms, type Terms } from "./rules";
 
 const a = "test-user-buildings",
   b = "other",
@@ -31,8 +31,9 @@ const buy = (id: string) => ({ id, planetId: "bb", seconds: 1830 });
 const stock = (id: string) => prisma.spaceObject.findUniqueOrThrow({ where: { id } });
 const flux = async (id: string) => (await prisma.user.findUniqueOrThrow({ where: { id } })).flux;
 const reports = async (recipientId: string) =>
-  (await prisma.message.findMany({ where: { recipientId, tags: { has: "trade" } } }))
-    .map((m) => JSON.parse(m.body));
+  (await prisma.message.findMany({ where: { recipientId, tags: { has: "trade" } } })).map((m) =>
+    JSON.parse(m.body),
+  );
 
 beforeEach(async () => {
   await prisma.user.createMany({ data: [a, b, c].map((id) => ({ id, displayName: id, flux: 3 })) });
@@ -66,27 +67,44 @@ it("reports both sides of a trade exactly once with public profiles and mapped p
   expect(await prisma.message.count()).toBe(0);
   const { arrivesAt } = await acceptOffer(b, buy(id));
   await expect(acceptOffer(c, { ...buy(id), planetId: "cc" })).rejects.toThrow();
-  expect(await reports(a)).toMatchObject([{
-    type: "TRADE_ACCEPTED", sent: { titanium: 1000 }, expected: { silicate: 900 },
-    origin: { name: "aa", x: 0, y: 0 }, target: { name: "bb", x: 120, y: 0 },
-    partner: { key: profileKey(b), name: b }, arrivesAt: arrivesAt.toISOString(),
-  }]);
+  expect(await reports(a)).toMatchObject([
+    {
+      type: "TRADE_ACCEPTED",
+      sent: { titanium: 1000 },
+      expected: { silicate: 900 },
+      origin: { name: "aa", x: 0, y: 0 },
+      target: { name: "bb", x: 120, y: 0 },
+      partner: { key: profileKey(b), name: b },
+      arrivesAt: arrivesAt.toISOString(),
+    },
+  ]);
   const buyer = await reports(b);
-  expect(buyer).toMatchObject([{
-    type: "TRADE_ACCEPTED", sent: { silicate: 900 }, expected: { titanium: 1000 },
-    origin: { name: "bb", x: 120, y: 0 }, target: { name: "aa", x: 0, y: 0 },
-    partner: { key: profileKey(a), name: "Sunny" },
-  }]);
+  expect(buyer).toMatchObject([
+    {
+      type: "TRADE_ACCEPTED",
+      sent: { silicate: 900 },
+      expected: { titanium: 1000 },
+      origin: { name: "bb", x: 120, y: 0 },
+      target: { name: "aa", x: 0, y: 0 },
+      partner: { key: profileKey(a), name: "Sunny" },
+    },
+  ]);
   expect(JSON.stringify(buyer)).not.toContain(a);
   await Promise.all([settleMarket(arrivesAt), settleMarket(arrivesAt)]);
   expect(await reports(a)).toHaveLength(2);
   expect(await reports(b)).toHaveLength(2);
-  expect(await reports(a)).toContainEqual(expect.objectContaining({
-    type: "TRADE_DELIVERED", received: { silicate: 900 },
-  }));
-  expect(await reports(b)).toContainEqual(expect.objectContaining({
-    type: "TRADE_DELIVERED", received: { titanium: 1000 },
-  }));
+  expect(await reports(a)).toContainEqual(
+    expect.objectContaining({
+      type: "TRADE_DELIVERED",
+      received: { silicate: 900 },
+    }),
+  );
+  expect(await reports(b)).toContainEqual(
+    expect.objectContaining({
+      type: "TRADE_DELIVERED",
+      received: { titanium: 1000 },
+    }),
+  );
   expect(await reports(c)).toEqual([]);
   expect(await prisma.message.findMany({ where: { isRead: false } })).toMatchObject([
     { recipientId: a, title: "Trade accepted", tags: ["trade"] },
@@ -100,9 +118,13 @@ it("groups forced closures per port and skips voluntary withdrawals", async () =
   await postOffer(a, { ...listing, requestId: "again" });
   await postOffer(a, { ...listing, requestId: "another" });
   await prisma.$transaction((tx) => interruptOffers(tx, "aa", "Raided", true));
-  expect(await reports(a)).toMatchObject([{
-    type: "TRADE_CANCELLED", released: { titanium: 2000 }, origin: { x: 0, y: 0 },
-  }]);
+  expect(await reports(a)).toMatchObject([
+    {
+      type: "TRADE_CANCELLED",
+      released: { titanium: 2000 },
+      origin: { x: 0, y: 0 },
+    },
+  ]);
 });
 
 it("shows only local activity, charging the sender until its own return", async () => {
@@ -252,12 +274,19 @@ it("refunds held Flux on conquest and returns surviving goods using freight", as
   expect((await marketState(b, "bb")).free).toBe(8000);
   await settleMarket(arrivesAt);
   await settleFreight(new Date(+arrivesAt + 1900000));
-  expect(await reports(a)).toContainEqual(expect.objectContaining({
-    type: "TRADE_FAILED", refunded: { flux: 1 },
-  }));
-  expect(await reports(b)).toContainEqual(expect.objectContaining({
-    type: "TRADE_FAILED", returning: { isotope: 2000 }, returnsAt: expect.any(String),
-  }));
+  expect(await reports(a)).toContainEqual(
+    expect.objectContaining({
+      type: "TRADE_FAILED",
+      refunded: { flux: 1 },
+    }),
+  );
+  expect(await reports(b)).toContainEqual(
+    expect.objectContaining({
+      type: "TRADE_FAILED",
+      returning: { isotope: 2000 },
+      returnsAt: expect.any(String),
+    }),
+  );
   expect((await stock("bb")).isotope).toBe(5000);
   expect((await marketState(b, "bb")).free).toBe(10000);
   expect((await stock("aa")).isotope).toBe(5000);
@@ -349,7 +378,10 @@ it("closes offers on reset, refunds the other commander and clears their incomin
 it.each([true, false])(
   "resolves a deleted partner's trade once, including worker replay (seller paid Flux = %s)",
   async (sellerPaidFlux) => {
-    await prisma.user.updateMany({ where: { id: { in: [a, b] } }, data: { isSetupComplete: true } });
+    await prisma.user.updateMany({
+      where: { id: { in: [a, b] } },
+      data: { isSetupComplete: true },
+    });
     const terms = sellerPaidFlux
       ? ({ give: "flux", giveAmount: 1, want: "isotope", wantAmount: 1700 } as const)
       : ({ want: "flux", wantAmount: 1, give: "isotope", giveAmount: 1700 } as const);
@@ -365,11 +397,13 @@ it.each([true, false])(
     expect((await stock("bb")).isotope).toBe(5000);
     expect(await reports(a)).toHaveLength(0);
     expect(await reports(b)).toHaveLength(2);
-    expect(await reports(b)).toContainEqual(expect.objectContaining({
-      type: "TRADE_FAILED",
-      ...(sellerPaidFlux ? { returning: { isotope: 1700 } } : { refunded: { flux: 1 } }),
-      target: expect.objectContaining({ name: "aa", x: 0, y: 0 }),
-    }));
+    expect(await reports(b)).toContainEqual(
+      expect.objectContaining({
+        type: "TRADE_FAILED",
+        ...(sellerPaidFlux ? { returning: { isotope: 1700 } } : { refunded: { flux: 1 } }),
+        target: expect.objectContaining({ name: "aa", x: 0, y: 0 }),
+      }),
+    );
     expect(await getMessages(b)).toMatchObject([{ title: "Trade interrupted", isRead: false }]);
     expect(JSON.stringify(await getMessages(b, { folder: "trade" }))).not.toContain(profileKey(a));
   },
@@ -382,4 +416,162 @@ it("credits an overdue shipment before a later ownership change", async () => {
   expect((await stock("bb")).titanium).toBe(6000);
   expect((await stock("aa")).silicate).toBe(5900);
   expect((await marketState(b, "bb")).free).toBe(9100);
+});
+
+it("splits a listing among buyers and refunds only its unfilled balance", async () => {
+  const { id } = await postOffer(a, listing);
+  const order = (remaining: number, receive: number) => ({
+    ...buy(id),
+    purchase: { remaining, receive, pay: receive * 0.9 },
+  });
+  const first = await acceptOffer(b, order(1000, 400));
+  expect(first.id).not.toBe(id);
+  expect(await postOffer(a, listing)).toEqual({ id });
+  await expect(postOffer(a, { ...listing, giveAmount: 600, wantAmount: 540 })).rejects.toThrow(
+    "already",
+  );
+  await expect(acceptOffer(b, order(1000, 400))).rejects.toThrow("changed");
+  await expect(acceptOffer(b, buy(id))).rejects.toThrow("changed");
+  expect((await marketState(a, "aa")).mine).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        id,
+        phase: "OPEN",
+        sendAmount: 600,
+        receiveAmount: 540,
+        listedAmount: 1000,
+      }),
+      expect.objectContaining({
+        id: first.id,
+        phase: "TRANSIT",
+        sendAmount: 400,
+        receiveAmount: 360,
+      }),
+    ]),
+  );
+  expect(await marketState(a, "aa")).toMatchObject({
+    free: 9000,
+    space: { titanium: 5400, silicate: 4100 },
+  });
+  expect((await marketState(c, "cc")).offers[0]).toMatchObject({
+    giveAmount: 600,
+    wantAmount: 540,
+  });
+  const second = await acceptOffer(c, { ...order(600, 200), planetId: "cc" });
+  await cancelOffer(a, id);
+  expect((await stock("aa")).titanium).toBe(4400);
+  expect(await marketState(a, "aa")).toMatchObject({
+    free: 9400,
+    space: { titanium: 5600, silicate: 4460 },
+  });
+  expect((await stock("bb")).silicate).toBe(4640);
+  expect((await stock("cc")).silicate).toBe(4820);
+  await settleMarket(second.arrivesAt);
+  await settleMarket(second.arrivesAt);
+  expect((await stock("bb")).titanium).toBe(5400);
+  expect((await stock("cc")).titanium).toBe(5200);
+  expect((await stock("aa")).silicate).toBe(5540);
+  expect(await reports(a)).toHaveLength(4);
+  expect((await marketState(a, "aa")).free).toBe(9400);
+});
+
+it("limits purchases to the quoted affordable part and serializes stale concurrent requests", async () => {
+  await prisma.spaceObject.update({ where: { id: "bb" }, data: { silicate: 360 } });
+  const { id } = await postOffer(a, listing);
+  const board = await marketState(b, "bb");
+  expect(board.offers[0].blocked).toBeNull();
+  const purchase = board.offers[0].quotes.slice(-1)[0];
+  expect(purchase).toEqual({ receive: 400, pay: 360, remaining: 1000 });
+  for (const change of [
+    { pay: 0 },
+    { receive: -1 },
+    { pay: 1 },
+    { receive: 1.5 },
+    { remaining: 600 },
+    { receive: 1001 },
+  ]) {
+    await expect(
+      acceptOffer(b, { ...buy(id), purchase: { ...purchase, ...change } }),
+    ).rejects.toThrow();
+  }
+  await expect(acceptOffer(b, buy(id))).rejects.toThrow("silicate");
+  const results = await Promise.allSettled([
+    acceptOffer(b, { ...buy(id), purchase }),
+    acceptOffer(c, { ...buy(id), planetId: "cc", purchase }),
+  ]);
+  expect(results.filter((x) => x.status === "fulfilled")).toHaveLength(1);
+  expect((await prisma.marketOffer.findUniqueOrThrow({ where: { id } })).giveAmount).toBe(600);
+  expect(await reports(a)).toHaveLength(1);
+  const final = (await marketState(c, "cc")).offers[0].quotes.slice(-1)[0];
+  expect((await acceptOffer(c, { ...buy(id), planetId: "cc", purchase: final })).id).toBe(id);
+  await settleMarket(new Date(Date.now() + 3600000));
+  expect(
+    await prisma.spaceObject.aggregate({ _sum: { titanium: true, silicate: true } }),
+  ).toMatchObject({ _sum: { titanium: 15000, silicate: 10360 } });
+});
+
+it("splits whole Flux and returns only the unfilled goods on a raid", async () => {
+  const { id } = await postOffer(a, {
+    ...listing,
+    give: "isotope",
+    giveAmount: 3401,
+    want: "flux",
+    wantAmount: 2,
+  });
+  const o = (await marketState(b, "bb")).offers[0];
+  expect(o.quotes).toEqual([
+    { remaining: 3401, receive: 1701, pay: 1 },
+    { remaining: 3401, receive: 3401, pay: 2 },
+  ]);
+  const { arrivesAt } = await acceptOffer(b, { ...buy(id), purchase: o.quotes[0] });
+  await prisma.$transaction((tx) => interruptOffers(tx, "aa", "Raided", true));
+  expect((await stock("aa")).isotope).toBe(3299);
+  await settleMarket(arrivesAt);
+  expect(await flux(a)).toBe(4);
+  expect(await flux(b)).toBe(2);
+  expect((await stock("bb")).isotope).toBe(6701);
+  expect(await prisma.fluxTrade.count()).toBe(0);
+});
+
+it("returns held Flux correctly when a partly sold listing loses its planet", async () => {
+  const { id } = await postOffer(a, {
+    ...listing,
+    give: "flux",
+    giveAmount: 3,
+    want: "isotope",
+    wantAmount: 4800,
+  });
+  const purchase = (await marketState(b, "bb")).offers[0].quotes[0];
+  const { arrivesAt } = await acceptOffer(b, { ...buy(id), purchase });
+  await prisma.$transaction((tx) => losePort(tx, "aa", new Date(+arrivesAt - 1000)));
+  expect(await flux(a)).toBe(3);
+  await settleFreight(new Date(+arrivesAt + 1900000));
+  expect((await stock("bb")).isotope).toBe(5000);
+  expect((await marketState(b, "bb")).free).toBe(10000);
+});
+
+it("quotes the example rate and conserves odd amounts across repeated partial fills", () => {
+  const example = {
+    ...terms,
+    give: "isotope",
+    want: "titanium",
+    giveAmount: 5000,
+    wantAmount: 13000,
+  } as const;
+  expect(portions(example)).toContainEqual({ receive: 400, pay: 1040, remaining: 5000 });
+  for (const wantAmount of [338, 499, 900, 1349, 1350]) {
+    const f = { ...terms, initialGive: 1000, initialWant: wantAmount, wantAmount };
+    let pay = 0,
+      received = 0;
+    for (let i = 0; i < 101 && f.giveAmount; i++) {
+      const [q] = portions(f);
+      validateTerms({ ...terms, giveAmount: q.receive, wantAmount: q.pay });
+      f.giveAmount -= q.receive;
+      f.wantAmount -= q.pay;
+      received += q.receive;
+      pay += q.pay;
+      if (f.giveAmount) validateTerms(f);
+    }
+    expect([received, pay]).toEqual([1000, wantAmount]);
+  }
 });

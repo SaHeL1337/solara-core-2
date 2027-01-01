@@ -130,8 +130,22 @@
   grid-column: 1/-1;
   padding: 8px;
 }
-.order-detail img {
+.ship-inspect {
+  position: relative;
+  cursor: zoom-in;
+  flex: none;
   width: min(30%, 196px);
+  background: radial-gradient(ellipse at 50% 60%, #31444b, #0b1c22 78%);
+}
+.ship-inspect svg {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  color: var(--muted-foreground);
+}
+.ship-inspect img {
+  width: 100%;
+  aspect-ratio: 1;
   border-radius: 5px;
 }
 .order-detail > div {
@@ -217,7 +231,7 @@
   .order-detail {
     flex-direction: column;
   }
-  .order-detail img {
+  .ship-inspect {
     width: min(94%, 240px);
   }
   .order,
