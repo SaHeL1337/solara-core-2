@@ -11,3 +11,9 @@
 !src/
 !src/**
 **/.env*
+**/*.env
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/private_key.json
