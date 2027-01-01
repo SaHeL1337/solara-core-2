@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="name">
+  <title id="name">Solara Core — ringed sun</title>
+  <defs>
+    <radialGradient id="space" cx=".43" cy=".36" r=".61">
+      <stop stop-color="#194650"/>
+      <stop offset=".76" stop-color="#0a222b"/>
+      <stop offset="1" stop-color="#06151d"/>
+    </radialGradient>
+    <linearGradient id="sun" x1=".26" y1="0" x2=".6" y2="1">
+      <stop stop-color="#ffce73"/>
+      <stop offset=".43" stop-color="#ff914a"/>
+      <stop offset="1" stop-color="#fa562a"/>
+    </linearGradient>
+    <clipPath id="sphere">
+      <path d="M-148.28-22.65A150 150 0 0 1 148.28-22.65Q0 3-148.28-22.65Z
+               M-142.5 46.84Q0 98 142.5 46.84A150 150 0 0 1-142.5 46.84Z"/>
+    </clipPath>
+    <path id="star" d="M0-38C5-9 9-5 34 0 9 5 5 9 0 38-5 9-9 5-34 0-9-5-5-9 0-38Z"/>
+  </defs>
+  <path fill="url(#space)" d="M0 0h512v512H0z"/>
+  <g transform="translate(256 258) rotate(-25)">
+    <path fill="#ffc16b" d="M-224 0C-224-60 224-60 224 0L216 1C216-42-216-42-216 1Z"/>
+    <g clip-path="url(#sphere)">
+      <circle r="150" fill="url(#sun)"/>
+      <path fill="#ffb452" d="M-154-88Q-34-40 118-99Q31-41-158-52Z"/>
+      <path fill="#ff8236" d="M-164-43Q-28-4 148-62L165 17H-165Z"/>
+      <path fill="#d53e26" d="M-158 52Q1 144 153 38V151H-158Z"/>
+      <path fill="#ff7431" d="M-140 62Q-4 141 117 71Q38 132-98 116Z"/>
+      <path fill="#fff1a7" d="M-150 0A150 150 0 0 1 124-85C51-164-109-150-150 0"/>
+    </g>
+    <path fill="#fff6da" d="M-224 0C-224-8-213-14-194-18C-204-14-208-10-208-7C-208 24 208 24 208-7C208-10 204-14 194-18C213-14 224-8 224 0C224 71-224 71-224 0Z"/>
+  </g>
+  <use href="#star" x="117" y="126" fill="#fff6da"/>
+  <use href="#star" transform="translate(405 371) scale(.65)" fill="#8adec9"/>
+</svg>
