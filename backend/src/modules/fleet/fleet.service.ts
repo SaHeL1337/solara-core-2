@@ -329,27 +329,67 @@ export class FleetService {
           ],
         },
       },
+      omit: { userId: true },
       include: {
         origin: { select: { id: true, name: true, x: true, y: true, type: true } },
-        target: { select: { id: true, name: true, x: true, y: true, type: true } },
+        target: {
+          select: { id: true, name: true, x: true, y: true, type: true, siteKind: true, siteEnds: true },
+        },
         ships: { select: { type: true, count: true }, orderBy: { type: "asc" } },
         resources: { select: { type: true, amount: true }, orderBy: { type: "asc" } },
       },
       orderBy: arrivalOrder,
     });
-    const forecast = await arrivals(userId, movements.flatMap(f =>
-      f.status === "RETURNING" && f.originId && f.resources.length ? [f.originId] : []));
-    return movements.map(({ expedition, target, ...movement }) => {
+    // Ownership can change mid-flight. Only look up commanders recorded at dispatch.
+    const opponents = new Set<string>();
+    for (const { missionType, targetOwner } of movements) {
+      if (missionType === "ATTACK" && targetOwner && targetOwner !== "SYSTEM")
+        opponents.add(targetOwner);
+    }
+    const [forecast, users] = await Promise.all([
+      arrivals(
+        userId,
+        movements.flatMap((f) =>
+          f.status === "RETURNING" && f.originId && f.resources.length ? [f.originId] : [],
+        ),
+      ),
+      opponents.size
+        ? prisma.user.findMany({
+            where: {
+              id: { in: [...opponents] },
+              OR: [{ isSetupComplete: true }, { isDefeated: true }],
+            },
+            select: { id: true, displayName: true },
+          })
+        : [],
+    ]);
+    const profiles = new Map(
+      users.map(({ id, displayName }) => [id, { key: profileKey(id), name: displayName || "Commander" }]),
+    );
+    return movements.map(({ expedition, target, targetOwner, ...movement }) => {
       // A rival can decode this signal while a probe is still in flight.
       // Keep the original label until the probe has earned access to the site.
       const missed = movement.encounter === "SIGNAL" && !movement.operateAt;
+      const inactive =
+        target?.siteKind === "SPENT" ||
+        (target?.siteEnds && +target.siteEnds <= Date.now()) ||
+        (missed && target?.siteKind !== "SIGNAL");
       const trip = expedition as { mode: string; condition: string } | null;
       return {
         ...movement,
         ...waveDetails(movement.id),
         overflow: forecast.warning(movement.id),
-        target:
-          missed && target ? { ...target, name: "Unknown signal", type: "SITE" as const } : target,
+        targetOwner: targetOwner === "SYSTEM" ? "SYSTEM" : undefined,
+        targetCommander:
+          movement.missionType === "ATTACK" && targetOwner ? profiles.get(targetOwner) : undefined,
+        target: target && {
+          id: target.id,
+          x: target.x,
+          y: target.y,
+          name: missed ? "Unknown signal" : target.name,
+          type: missed ? "SITE" as const : target.type,
+          inactive: inactive || undefined,
+        },
         expedition: trip ? { mode: trip.mode, condition: trip.condition } : undefined,
       };
     });

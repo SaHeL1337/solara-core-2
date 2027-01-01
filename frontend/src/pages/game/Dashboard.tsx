@@ -3,6 +3,8 @@ import { Discoveries } from "./Expeditions";
 import { ChronicleBrief } from "./ChronicleBrief";
 import { flightLeg } from "@/lib/flightLeg";
 import { Rename } from "./Names";
+import { Commander } from "./Commander";
+import { Place, type Point } from "./messages/Links";
 import { TradeActivity } from "./freight/Activity";
 import { useQueueFinish } from "./useQueueFinish";
 import { DefenseAlerts, useDefense } from "@/components/game/DefenseAlerts";
@@ -39,6 +41,8 @@ import { DashboardStats } from "./DashboardStats";
 import { AttackProtection, RiftAlerts, useRifts } from "./RiftStatus";
 // ─── Types ────────────────────────────────────────────────────
 
+type FleetPoint = { id: string; name: string; x: number; y: number };
+
 type FleetMovement = {
   overflow?: Overflow;
   id: string;
@@ -46,7 +50,9 @@ type FleetMovement = {
   waveCount?: number;
   guardUntil?: string;
   siegeId?: string;
-  targetOwner?: string;
+  targetOwner?: "SYSTEM";
+  targetCommander?: { key: string; name: string };
+  encounter?: string | null;
   missionType: "ATTACK" | "MINE" | "EXPLORE" | "CONQUER" | "HOLD" | "SCAN" | "SUPPORT";
   miningRate?: number;
   cargoLimit?: number;
@@ -62,8 +68,8 @@ type FleetMovement = {
   arrivalTime: string;
   returnArrivalTime?: string;
   departedAt?: string;
-  origin?: { id: string; name: string; x: number; y: number } | null;
-  target?: { type?: string; id: string; name: string; x: number; y: number } | null;
+  origin?: FleetPoint | null;
+  target?: (FleetPoint & { type?: string; inactive?: boolean }) | null;
   ships: { type: string; count: number }[];
   resources: { type: string; amount: number }[];
 };
@@ -725,6 +731,21 @@ function MiningRow({ fleets, now }: { fleets: FleetMovement[]; now: number }) {
   );
 }
 
+function FleetLocation({ label, point }: { label: string; point?: Point | null }) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>
+        {point && Number.isFinite(point.x) && Number.isFinite(point.y) ? (
+          <Place point={point} />
+        ) : (
+          "Location unavailable"
+        )}
+      </dd>
+    </div>
+  );
+}
+
 function FleetCard({
   fleet,
   now,
@@ -758,7 +779,14 @@ function FleetCard({
       : (leg?.end ?? Date.parse(deadline ?? ""));
   const timeLeft = Math.max(0, Math.ceil((end - now) / 1000));
   const origin = fleet.origin?.name || "Unknown";
-  const target = fleet.target?.name || "Destroyed";
+  const target = fleet.target?.name || (fleet.encounter === "PIRATE" ? "Pirate site" : "Destroyed");
+  // Return flights reverse only the summary arrow. A vanished site may have been replaced.
+  const { targetX, targetY } = fleet;
+  const destination = fleet.target?.inactive
+    ? { name: target + " (last known)", x: fleet.target.x, y: fleet.target.y }
+    : fleet.target ?? (targetX != null && targetY != null
+      ? { name: "Last known position", x: targetX, y: targetY }
+      : null);
 
   const missionIcon = {
     SCAN: <Crosshair size={16} />,
@@ -915,22 +943,18 @@ function FleetCard({
               </div>
             </div>
           </div>
-          <div className="mt-4 pt-3 border-t border-border text-sm text-muted-foreground">
-            <div className="flex flex-wrap gap-4">
-              <span>
-                Origin:{" "}
-                <span className="text-muted-foreground">
-                  {fleet.origin ? `${fleet.origin.x}, ${fleet.origin.y}` : "Unknown"}
-                </span>
-              </span>
-              <span>
-                Target:{" "}
-                <span className="text-muted-foreground">
-                  {fleet.target ? `${fleet.target.x}, ${fleet.target.y}` : "Destroyed"}
-                </span>
-              </span>
-            </div>
-          </div>
+          <dl className="manifest-route">
+            <FleetLocation label="Origin" point={fleet.origin} />
+            <FleetLocation label="Target" point={destination} />
+            {fleet.missionType === "ATTACK" && fleet.targetCommander && (
+              <div>
+                <dt>Opponent</dt>
+                <dd>
+                  <Commander profile={fleet.targetCommander} />
+                </dd>
+              </div>
+            )}
+          </dl>
         </div>
       )}
     </div>

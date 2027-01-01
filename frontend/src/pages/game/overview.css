@@ -729,6 +729,28 @@ button.fleet-operation {
   overflow-wrap: anywhere;
   text-transform: capitalize;
 }
+.manifest-route {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.manifest-route a {
+  display: inline-block;
+  min-height: 44px;
+  padding: 12px 4px;
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.manifest-route a span {
+  white-space: nowrap;
+}
 .more-operations {
   width: 100%;
   min-height: 46px;

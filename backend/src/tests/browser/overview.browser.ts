@@ -1,7 +1,10 @@
 import { expect, it } from "vitest";
-import { player, button, fits } from "./game";
+import { arrive, player, button, fits } from "./game";
 import { colony } from "./universe";
 import { prisma } from "../../lib/prisma";
+import { fleetService } from "../../modules/fleet/fleet.service";
+import { outpost } from "../../modules/frontier/pirates";
+import { profileKey } from "../../modules/users/names";
 
 it("keeps a busy overview readable, filterable and keyboard accessible at phone and desktop sizes", async () => {
   await colony(
@@ -336,4 +339,119 @@ it("lets players inspect building stages, including a cap between milestones", a
   await page.keyboard.press("Escape");
   await viewer.waitFor({ state: "hidden" });
   expect(await thumbnail.evaluate((node) => node === document.activeElement)).toBe(true);
+});
+
+it("links both legs of a raid to the original locations and the commander at dispatch", async () => {
+  await colony("Helios", "Aster", 10, { FIGHTER: 5 });
+  await colony("Luna", "original-owner", 22);
+  await colony("Terra", "Beryl", 35);
+  await prisma.user.update({ where: { id: "original-owner" }, data: { displayName: "Orion" } });
+  const raid = await fleetService.dispatchFleet("Aster", "Helios", "Luna", "ATTACK", { FIGHTER: 5 });
+  const page = await player("Aster");
+  const fleet = page.getByRole("region", { name: /Fleet activity/ });
+  const details = fleet.locator(".manifest");
+  const panel = page.getByRole("region", { name: "Map details" });
+  for (const returning of [false, true]) {
+    if (returning) {
+      await prisma.planet.update({ where: { id: "Luna" }, data: { ownerId: "Beryl" } });
+      await arrive(raid.id);
+      await page.setViewportSize({ width: 390, height: 844 });
+    }
+    const orders = page.waitForResponse(r => r.url().includes("/api/fleet/movements?"));
+    await page.goto("/dashboard");
+    expect(await (await orders).text()).not.toContain("original-owner");
+    const toggle = fleet.getByRole("button", {
+      name: returning ? /Luna.*Helios.*Returning/ : /Helios.*Luna.*Outbound/,
+    });
+    await toggle.press("Enter");
+    expect(await toggle.getByRole("link").count()).toBe(0);
+    const profile = details.getByRole("link", { name: /Orion/ });
+    expect(await profile.getAttribute("href")).toBe("/profile/" + profileKey("original-owner"));
+    expect(await details.innerText()).not.toContain("Beryl");
+    const origin = details.locator("div").filter({ hasText: "Origin" }).getByRole("link");
+    const target = details.locator("div").filter({ hasText: "Target" }).getByRole("link");
+    expect(await origin.getAttribute("href")).toBe("/map?x=10&y=10&intel=Helios");
+    expect(await target.getAttribute("href")).toBe("/map?x=22&y=10&intel=Luna");
+    await fits(page);
+    await page.keyboard.press("Tab");
+    if (returning) await page.keyboard.press("Tab");
+    const link = returning ? target : origin;
+    expect(await link.evaluate(el =>
+      el.matches(":focus-visible") && getComputedStyle(el).outlineStyle !== "none",
+    )).toBe(true);
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await page.keyboard.press("Enter");
+    await panel.getByRole("heading", { name: returning ? "Luna" : "Helios" }).waitFor();
+    // On mobile the sheet nudges the map to keep the selected marker visible.
+    await panel.getByText(returning ? "[22, 10]" : "[10, 10]").first().waitFor();
+  }
+});
+
+it("keeps a vanished pirate destination separate from its replacement on a phone", async () => {
+  await colony("Helios", "Aster", 10, { FIGHTER: 12 });
+  await prisma.spaceObject.create({
+    data: {
+      ...outpost("camp"), id: "camp", type: "SITE", x: 0, y: -7,
+      siteEnds: new Date(Date.now() + 3600000),
+    },
+  });
+  const raid = await fleetService.dispatchFleet("Aster", "Helios", "camp", "ATTACK", { FIGHTER: 12 });
+  const page = await player("Aster", 390);
+  await arrive(raid.id);
+  await page.goto("/dashboard");
+  const fleet = page.getByRole("region", { name: /Fleet activity/ });
+  const details = fleet.locator(".manifest");
+  await fleet.getByRole("button", { name: /Pirate camp.*Returning/ }).tap();
+  const destination = details.getByRole("link", { name: /last known/i });
+  expect(await destination.getAttribute("href")).toBe("/map?x=0&y=-7");
+  await prisma.spaceObject.delete({ where: { id: "camp" } });
+  await prisma.spaceObject.create({
+    data: {
+      ...outpost("hideout"), id: "replacement", type: "SITE", x: 0, y: -7,
+      name: "Replacement outpost",
+      siteEnds: new Date(Date.now() + 3600000),
+    },
+  });
+  await page.reload();
+  await fleet.getByRole("button", { name: /Pirate site.*Returning/ }).tap();
+  expect(await destination.getAttribute("href")).toBe("/map?x=0&y=-7");
+  await fits(page);
+  await destination.tap();
+  await page.getByLabel("Map center and ships at home").getByText("0, -7").waitFor();
+  await page.getByAltText(/Replacement outpost/).waitFor();
+  expect(await page.getByRole("region", { name: "Map details" }).count()).toBe(0);
+
+  await prisma.fleetMovement.update({ where: { id: raid.id }, data: { targetX: null } });
+  await page.goto("/dashboard");
+  await fleet.getByRole("button", { name: /Pirate site.*Returning/ }).tap();
+  await details.getByText("Location unavailable").waitFor();
+  expect(await details.getByRole("link").count()).toBe(1);
+});
+
+it("links scans, expeditions, guards and colonization without showing an opponent", async () => {
+  await colony("Helios", "Aster", 10, { FIGHTER: 1, SCANNER: 2, COLONY_SHIP: 1 });
+  await colony("Port", "Aster", 14);
+  await colony("Luna", "Orion", 22);
+  await colony("Vega", "SYSTEM", 35);
+  await prisma.spaceObject.create({
+    data: { id: "hole", name: "Black hole", x: 25, y: 10, type: "BLACK_HOLE" },
+  });
+  await fleetService.dispatchFleet("Aster", "Helios", "Port", "SUPPORT", { FIGHTER: 1 });
+  await fleetService.dispatchFleet("Aster", "Helios", "Luna", "SCAN", { SCANNER: 1 });
+  await fleetService.dispatchFleet("Aster", "Helios", "Vega", "CONQUER", { COLONY_SHIP: 1 });
+  await fleetService.dispatchFleet("Aster", "Helios", "hole", "EXPLORE", { SCANNER: 1 });
+  const page = await player("Aster", 390);
+  await page.goto("/dashboard");
+  const fleet = page.getByRole("region", { name: /Fleet activity/ });
+  const links = fleet.locator(".manifest").getByRole("link");
+  for (const [name, id, x] of [
+    [/Guard.*Port/i, "Port", 14],
+    [/scan.*Luna/i, "Luna", 22],
+    [/Colonize.*Vega/i, "Vega", 35],
+    [/Recon.*Black hole/i, "hole", 25],
+  ] as const) {
+    await fleet.getByRole("button", { name }).tap();
+    expect(await links.count()).toBe(2);
+    expect(await links.last().getAttribute("href")).toBe(`/map?x=${x}&y=10&intel=${id}`);
+  }
 });
