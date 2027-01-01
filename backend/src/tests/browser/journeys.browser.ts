@@ -319,6 +319,10 @@ for (const relief of [true, false])
       await colony("Port", "Orion", 25, { FIGHTER: 60 });
       const a = await player("Aster"),
         b = await player("Orion", 390);
+      const start = new Date();
+      // One siege starts two minutes before dusk, the other at noon.
+      start.setUTCHours(relief ? 45 : 36, relief ? 43 : 0, 0, 0);
+      await advance(start);
       await pendingTarget(a, "/fleet?targetX=22&targetY=10&action=CONQUER", async () => {
         expect(await a.getByLabel("Colony Ship quantity", { exact: true }).isDisabled()).toBe(true);
         expect(await button(a, "Dispatch").isDisabled()).toBe(true);
@@ -346,7 +350,16 @@ for (const relief of [true, false])
       await fits(b);
       const tick = async () => {
         const siege = await prisma.conquest.findFirstOrThrow({ where: { isActive: true } });
-        await advance(new Date(+siege.lastTickAt + 300000));
+        if (relief) {
+          const dusk = new Date(siege.lastTickAt);
+          dusk.setUTCHours(22, 0, 0, 0);
+          await advance(dusk);
+          await b.reload();
+          await b.getByText("Night pause", { exact: true }).waitFor();
+          await b.getByText("Paused", { exact: true }).waitFor();
+          await fits(b);
+        }
+        await advance(new Date(+siege.lastTickAt + 300000 + (relief ? 36000000 : 0)));
         await jobService.processConquestTicks();
       };
       await tick();

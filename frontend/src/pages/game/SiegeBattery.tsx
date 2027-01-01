@@ -65,12 +65,16 @@ function Salvo({ shots }: { shots: Shot[] }) {
   );
 }
 
-export function SiegeBattery({ siege, now, failed }: { siege: Siege; now: number; failed: boolean }) {
+export function SiegeBattery({ siege, now, failed, paused }: { paused: boolean; siege: Siege; now: number; failed: boolean }) {
   const ships = formation(siege.fleets);
   const level = siege.defenseLevel;
   const { stage } = buildingModel("PLANETARY_DEFENSE", level);
   const deadline = Date.parse(siege.nextTickAt);
-  const charge = Math.min(100, Math.max(0, 100 * (1 - (deadline - now) / interval)));
+  // Count only daylight remaining in this volley, even just before dusk.
+  const dawn = new Date(deadline);
+  dawn.setUTCHours(8, 0, 0, 0);
+  const rest = paused ? +dawn - now : deadline - now > interval ? 10 * 3600000 : 0;
+  const charge = Math.min(100, Math.max(0, 100 * (1 - (deadline - now - rest) / interval)));
   const [shots, setShots] = useState<Shot[]>([]);
   const scene = useRef<HTMLDivElement>(null);
   const lastDeadline = useRef(deadline);
@@ -81,7 +85,7 @@ export function SiegeBattery({ siege, now, failed }: { siege: Siege; now: number
     const previous = lastDeadline.current;
     lastDeadline.current = deadline;
     if (
-      deadline > previous &&
+      !paused && deadline > previous &&
       Math.abs(now - previous) < 20000 &&
       !failed &&
       !document.hidden &&
@@ -104,7 +108,7 @@ export function SiegeBattery({ siege, now, failed }: { siege: Siege; now: number
         y = gun.top + (gun.height * v) / 100 - box.top;
       return { x, y, tx, ty };
     });
-  }, [deadline, stage, now, failed, siege]);
+  }, [deadline, stage, now, failed, siege, paused]);
   useEffect(() => {
     if (!shots.length) return;
     const timer = setTimeout(() => setShots([]), 1700);
@@ -155,7 +159,7 @@ export function SiegeBattery({ siege, now, failed }: { siege: Siege; now: number
           <div>
             <div className="battery-label">
               <b>
-                {shots.length
+                {paused ? "Paused" : shots.length
                   ? "Firing"
                   : !armed
                     ? "Standby"
@@ -165,7 +169,7 @@ export function SiegeBattery({ siege, now, failed }: { siege: Siege; now: number
                         ? "Charged"
                         : "Charging"}
               </b>
-              {armed && !failed && (
+              {armed && !failed && !paused && (
                 <span>
                   {charge === 100
                     ? "Awaiting update"

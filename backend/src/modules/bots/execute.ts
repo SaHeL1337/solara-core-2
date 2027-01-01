@@ -77,7 +77,7 @@ export async function execute(tx: CommandTx, id: string, planetId: string, a: In
             expectedSiege: a.siege,
             owner: a.owner,
             mission: a.mission,
-            waves: a.waves,
+            waves: a.waves.map((wave) => ({ ...wave, expectedNight: a.expectedNight })),
             sync: !!a.sync,
           },
           tx,
@@ -105,6 +105,7 @@ export async function execute(tx: CommandTx, id: string, planetId: string, a: In
           undefined,
           undefined,
           a.riftLossLimit,
+          a.expectedNight,
         )
       ).id;
     }

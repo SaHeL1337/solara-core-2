@@ -53,6 +53,7 @@ type Data = Queue &
     attackerWon?: boolean;
     draw?: boolean;
     defenseLevel?: number;
+    nightDefense?: boolean;
     defensePercent?: number;
     shieldLevel?: number;
     waveNumber?: number;
@@ -257,8 +258,9 @@ function Battle({ d }: { d: Data }) {
           </>
         )}
       </p>
-      {(!!d.defenseLevel || !!d.shieldLevel) && (
+      {(d.nightDefense || !!d.defenseLevel || !!d.shieldLevel) && (
         <div className="mail-times">
+          {d.nightDefense && <span>Night defense · +100% at impact</span>}
           {!!d.defenseLevel && (
             <span>Planetary defense Lv. {d.defenseLevel} · +{fmt(d.defensePercent ?? 0)}% warship defense</span>
           )}

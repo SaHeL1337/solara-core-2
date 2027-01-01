@@ -4,7 +4,7 @@ import { conquestForecast, occupationAt, siegeDamage } from "../conquest/progres
 import { total } from "../mining/rules";
 import { estimateConquest, estimateRaid, units } from "./tactics";
 
-const now = Date.UTC(2026, 8, 1);
+const now = Date.UTC(2026, 8, 1, 12);
 const stock = { titanium: 2000, silicate: 1000, isotope: 500 };
 
 it("resolves each synced wave against only surviving defenders and remaining goods", () => {
@@ -17,13 +17,13 @@ it("resolves each synced wave against only surviving defenders and remaining goo
   const second = resolveBattle(units(waves[1].ships), units(first.defenderRemaining), 3);
   expect(first.attackerWon).toBe(false);
   expect(second.attackerWon).toBe(true);
-  expect(estimateRaid(waves, defense, 3, stock, 20)).toMatchObject({
+  expect(estimateRaid(waves, defense, 3, stock, 20, now, false)).toMatchObject({
     loot: total(raidLoot(stock, second.cargo, 20)),
     losses: 48 - second.attackerRemaining.FIGHTER,
   });
-  const open = estimateRaid(waves, [], 0, stock, 0);
+  const open = estimateRaid(waves, [], 0, stock, 0, now, false);
   expect(open.loot).toBe(total(stock));
-  expect(estimateRaid(waves, [], 0, stock, 20).loot).toBeLessThan(open.loot);
+  expect(estimateRaid(waves, [], 0, stock, 20, now, false).loot).toBeLessThan(open.loot);
   expect(stock).toEqual({ titanium: 2000, silicate: 1000, isotope: 500 });
 });
 

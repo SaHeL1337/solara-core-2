@@ -1,3 +1,5 @@
+import { ImpactTime, useUniverseTime } from "@/components/game/NightDefense";
+import { isNight } from "@/lib/night";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { TriangleAlert } from "lucide-react";
@@ -8,6 +10,7 @@ import { confirmHostility } from "./Commander";
 import type { Point } from "./messages/Links";
 
 type Plan = {
+  nightDefense?: boolean;
   blocked?: string;
   warnings?: string[];
   commander?: string;
@@ -54,6 +57,11 @@ function RaidOrder({
   const [failed, setFailed] = useState("");
   const [sent, setSent] = useState("");
   const targetId = target.id;
+  const now = useUniverseTime();
+  const stale =
+    plan?.nightDefense != null &&
+    plan.commander !== "SYSTEM" &&
+    plan.nightDefense !== isNight(now + (plan.seconds ?? 0) * 1000);
   const planner = "/fleet?targetX=" + target.x + "&targetY=" + target.y + "&action=ATTACK";
 
   useEffect(() => {
@@ -87,7 +95,7 @@ function RaidOrder({
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", whenVisible);
     };
-  }, [origin.id, targetId, messageId, retry, sent, busy, failed, observed]);
+  }, [origin.id, targetId, messageId, retry, sent, busy, failed, observed, stale]);
 
   async function attack() {
     if (busy || sent || switchingPlanet || !plan?.count || plan.blocked || !plan.commander) return;
@@ -101,6 +109,7 @@ function RaidOrder({
         ships: { FIGHTER: plan.count },
         expectedSiege: null,
         expectedCommander: plan.commander,
+        expectedNight: plan.nightDefense,
       });
       setSent(
         `Dispatched ${fmt(plan.count)} ${plan.count === 1 ? "Fighter" : "Fighters"} from ${origin.name}.`,
@@ -138,13 +147,16 @@ function RaidOrder({
         </button>
       </div>
     );
-  if (!plan) return <small role="status">Checking Fighters on {origin.name}…</small>;
+  if (!plan || stale) return <small role="status">Checking Fighters on {origin.name}…</small>;
   return (
     <section className="scan-raid" aria-label="Raid estimate">
       <div className="scan-raid-line">
         <strong>Raid from {origin.name}</strong>
         {plan.seconds != null && <span>{duration(plan.seconds)} one way</span>}
       </div>
+      {plan.seconds != null && plan.commander !== "SYSTEM" && (
+        <ImpactTime now={now} seconds={plan.seconds} />
+      )}
       {plan.needed != null && (
         <div>
           <strong>

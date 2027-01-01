@@ -1,4 +1,4 @@
-import { it, expect } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import request from "supertest";
 import app from "../../app";
 import { ships } from "../../config/balance";
@@ -6,11 +6,43 @@ import { getCalcAvailableShips } from "../ships/ships.config.service";
 import { fireVolley, siegeDamage } from "../conquest/progress";
 import { resolveBattle, raidLoot } from "./engine";
 import { simulate } from "./simulation";
+import { fighterRaid } from "../scans/raid";
+
+beforeEach(() => {
+  const day = new Date();
+  day.setUTCHours(12, 0, 0, 0);
+  vi.setSystemTime(day);
+});
+afterEach(() => { vi.useRealTimers(); });
 
 const wing = (type: string, count: number) => [{ type, count }];
 const fighters = (n: number) => wing("FIGHTER", n);
 const sentinels = (n: number) => wing("SENTINEL", n);
 const raid = { mission: "ATTACK" as const, defenders: {}, shieldLevel: 0, defenseLevel: 0 };
+it("keeps fortified military resistance in overmatches across raid forecasts and settlement", () => {
+  const defenders = { FIGHTER: 85, SENTINEL: 9, BATTLESHIP: 2, COLONY_SHIP: 1, MINER: 56, SCANNER: 13 };
+  const home = Object.entries(defenders).map(([type, count]) => ({ type, count }));
+  const stock = { titanium: 100000, silicate: 120000, isotope: 90000 };
+  for (const n of [228, 456, 912]) {
+    const result = resolveBattle(fighters(n), home, 3);
+    expect(result.attackerRemaining.FIGHTER).toBe(n - 16);
+    const preview = simulate({ ...raid, defenders, defenseLevel: 3, ships: { FIGHTER: n }, stock });
+    expect(preview.attackerRemaining).toEqual(result.attackerRemaining);
+    expect(fighterRaid({
+      shipsOnPlanet: home, shipsAway: [], buildings: [{ type: "PLANETARY_DEFENSE", level: 3 }],
+      resources: stock,
+    }, false, n, 300, new Date())).toMatchObject({ losses: 16, haul: result.cargo });
+  }
+  const ships = fighters(456);
+  expect(resolveBattle(ships, [...home, ...sentinels(0)], 3).attackerRemaining)
+    .toEqual(resolveBattle(ships, home.slice(0, 3), 3).attackerRemaining);
+  expect(resolveBattle(ships, home.slice(3), 20)).toEqual(resolveBattle(ships, home.slice(3), 0));
+  expect(resolveBattle(ships, sentinels(60), 0).attackerRemaining.FIGHTER).toBe(439);
+  const mixed = [...fighters(200), ...wing("BATTLESHIP", 30)];
+  const combined = resolveBattle(mixed, sentinels(40), 10);
+  expect(combined.attackerRemaining).toEqual(resolveBattle(mixed, [...sentinels(12), ...sentinels(28)], 10).attackerRemaining);
+  expect(combined.attackerWon).toBe(true);
+});
 it("gives Harvesters an answer to both light raiders and Commander heavy weapons", () => {
   const hulls = getCalcAvailableShips(20, [], "Harvester");
   expect(

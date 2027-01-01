@@ -432,7 +432,7 @@ export default function Dashboard() {
                             {op.data.name} · {op.data.progress}%
                           </strong>
                           <small>
-                            {conquestRole(op.data, user?.id)} · {op.data.totalHoldingPopulation}{" "}
+                            {conquestRole(op.data, user?.id)}{op.data.paused && " · Night pause"} · {op.data.totalHoldingPopulation}{" "}
                             strength
                           </small>
                         </div>

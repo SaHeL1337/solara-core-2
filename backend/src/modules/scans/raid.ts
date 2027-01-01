@@ -1,3 +1,4 @@
+import { isNight } from "../combat/night";
 import { ships } from "../../config/balance";
 import { prisma } from "../../lib/prisma";
 import { raidLoot, resolveBattle, suggestedMargin, type Unit } from "../combat/engine";
@@ -71,7 +72,9 @@ export function fighterRaid(
   const level = (type: string) => r.buildings?.find((b) => b.type === type)?.level ?? 0;
   const defense = neutral ? 0 : level("PLANETARY_DEFENSE");
   const loot = total(raidLoot(r.resources, Number.MAX_SAFE_INTEGER, level("SHIELD_GENERATOR")));
-  const fight = (count: number) => resolveBattle([{ type: "FIGHTER", count }], defenders, defense);
+  const nightDefense = !neutral && isNight(+now + seconds * 1000);
+  const fight = (count: number) =>
+    resolveBattle([{ type: "FIGHTER", count }], defenders, defense, undefined, nightDefense);
   const enough = (count: number) => {
     const battle = fight(count);
     return battle.attackerWon && battle.ratio >= suggestedMargin && battle.cargo >= loot;
@@ -103,6 +106,7 @@ export function fighterRaid(
     warnings.push("Replacing projected losses costs more materials than the estimated haul.");
   return {
     warnings,
+    nightDefense,
     available,
     count,
     needed: low,

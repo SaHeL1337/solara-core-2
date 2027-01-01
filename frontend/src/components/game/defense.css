@@ -143,3 +143,41 @@
 .defense-recent:hover {
   background: #40252a;
 }
+
+.night-clock, .planet-clock, .impact-time {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.night-clock {
+  min-height: 40px;
+  line-height: 1.25;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.night-clock b { display: block; }
+.night-clock svg, .impact-time svg, .planet-clock svg { color: #fed68c; flex-shrink: 0; }
+:is(.night-clock, .planet-clock, .impact-time)[data-active="true"],
+:is(.night-clock, .planet-clock, .impact-time)[data-active="true"] svg { color: #a7ceff; }
+.impact-time[data-active="true"] { font-weight: 650; }
+.planet-clock:hover, .night-clock:hover { color: var(--foreground); }
+@media (max-width: 1000px) {
+  .ledger .planet-picker, .ledger:has(.defense-badge) .planet-picker {
+    width: 100%;
+    max-width: 180px;
+    min-width: 0;
+  }
+  .ledger .planet-picker select { min-width: 0; }
+  .ledger-actions { gap: 5px; }
+  .night-clock { gap: 4px; }
+}
+@media (min-width: 701px) and (max-width: 1000px) {
+  .ledger { gap: 8px; }
+  .ledger .planet-picker, .ledger:has(.defense-badge) .planet-picker { width: 14vw; }
+}
+@media (max-width: 700px) {
+  .game-shell .ledger { grid-template-columns: minmax(0, 1fr) auto; }
+}

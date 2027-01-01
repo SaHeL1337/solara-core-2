@@ -14,7 +14,8 @@ import { advanceMining, deliver } from "../mining/mining.service";
 import { resolveScan } from "../scans/scan.service";
 import { lockRift } from "../rifts/events";
 import { closeSiege, release, notice, history, sendHome } from "../conquest/siege";
-import { interval, targets, fireVolley, conquestChange, holdingPopulation, siegeDamage } from "../conquest/progress";
+import { isNight } from "../combat/night";
+import { interval, nextSiegeTick, targets, fireVolley, conquestChange, holdingPopulation, siegeDamage } from "../conquest/progress";
 import { QueueStatus, FleetMovementStatus, MissionType, SpaceObjectType } from "../../generated/prisma";
 import { prisma } from "../../lib/prisma";
 
@@ -371,7 +372,8 @@ export class JobService {
     ];
     const attackerShips = fleet.ships.map(({ type, count }: any) => ({ type, count }));
     const before = defenders.map(({ type, count }: any) => ({ type, count }));
-    const combatResult = resolveBattle(attackerShips, before, defenseLevel);
+    const night = !relief && p.ownerId !== "SYSTEM" && isNight(+fleet.arrivalTime);
+    const combatResult = resolveBattle(attackerShips, before, defenseLevel, undefined, night);
     const wreckage = await wreck(tx, target, attackerShips, before, combatResult);
     const debrisValue = wreckage ? total(debris(attackerShips, before, combatResult).stock) : 0;
     const noEscort = opening && p.ownerId !== "SYSTEM" && !combatResult.occupation;
@@ -456,6 +458,7 @@ export class JobService {
           initiatorId: userId,
           conquestPointsRequired: gameConfig.conquest.conquestPointsRequired,
           defenseCarry: 0,
+          lastTickAt: fleet.arrivalTime,
           lastStand,
           losses,
           history: history({ history: [] }, message),
@@ -642,6 +645,8 @@ export class JobService {
       });
 
       for (const conquest of activeConquests) {
+        const neutral = conquest.spaceObject.planet?.ownerId === "SYSTEM";
+        if ((!neutral && isNight(+now)) || nextSiegeTick(conquest.lastTickAt, neutral) > +now) continue;
         await this.processConquestTick(conquest, now);
       }
     } catch (error) {
@@ -667,10 +672,12 @@ export class JobService {
           },
         },
       });
-      if (!c || !c.spaceObject.planet || +now - Number(c.lastTickAt) < interval * 60000) return;
+      if (!c || !c.spaceObject.planet) return;
       const p = c.spaceObject.planet,
         colonizing = p.ownerId === "SYSTEM",
         fleets = c.spaceObject.incomingFleets;
+      const due = nextSiegeTick(c.lastTickAt, colonizing);
+      if ((!colonizing && isNight(+now)) || due > +now) return;
       const damage = colonizing
         ? 0
         : siegeDamage(p.buildings.find((b) => b.type === "PLANETARY_DEFENSE")?.level ?? 0);
@@ -708,7 +715,7 @@ export class JobService {
         data: {
           conquestPoints: Math.max(0, points),
           defenseCarry: hit.remainder,
-          lastTickAt: new Date(+c.lastTickAt + interval * 60000),
+          lastTickAt: new Date(due),
           losses: updated.losses,
           history: history(
             c,

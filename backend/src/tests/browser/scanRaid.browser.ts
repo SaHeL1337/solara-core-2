@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { player, button, fits, arrive, inventory } from "./game";
+import { advance, player, button, fits, arrive, inventory } from "./game";
 import { colony, launch, movement, reports } from "./universe";
 import { fleetService } from "../../modules/fleet/fleet.service";
 
@@ -13,6 +13,9 @@ it("launches the suggested Fighters from an inbox report and matches real combat
     { PLANETARY_DEFENSE: 3, SHIELD_GENERATOR: 20 },
   );
   const a = await player("Aster", 360);
+  const noon = new Date();
+  noon.setUTCHours(36, 0, 0, 0);
+  await advance(noon);
   const probe = await fleetService.dispatchFleet("Aster", "Helios", "Luna", "SCAN", {
     SCANNER: 10,
   });
@@ -20,19 +23,20 @@ it("launches the suggested Fighters from an inbox report and matches real combat
   await a.goto("/messages?filter=scan");
   await a.locator(".mail-title").first().click();
   const raid = a.getByRole("region", { name: "Raid estimate" });
-  await button(raid, "Attack · 58 Fighters").waitFor();
+  // 48 holds for the exposed stock, plus 11 losses to fortified Sentinels.
+  await button(raid, "Attack · 59 Fighters").waitFor();
   expect(await raid.innerText()).toContain("7.200");
-  expect(await raid.innerText()).toContain("10 Fighters lost");
+  expect(await raid.innerText()).toContain("11 Fighters lost");
   expect(await raid.locator("li").count()).toBe(0);
   await fits(a);
-  const id = await launch(a, "Attack · 58 Fighters");
-  await a.getByText("Dispatched 58 Fighters from Helios.").waitFor();
+  const id = await launch(a, "Attack · 59 Fighters");
+  await a.getByText("Dispatched 59 Fighters from Helios.").waitFor();
   expect(await movement(id)).toMatchObject({
     missionType: "ATTACK",
     originId: "Helios",
     targetId: "Luna",
   });
-  expect(await inventory("Helios", "FIGHTER")).toBe(142);
+  expect(await inventory("Helios", "FIGHTER")).toBe(141);
   await arrive(id);
   expect((await reports("Aster", "combat"))[0]).toMatchObject({
     attackerWon: true,
@@ -89,5 +93,47 @@ it("counts the scanned fleet expected back before impact and warns the raider", 
   expect(await raid.innerText()).not.toContain("not visible");
   expect(await button(raid, "Attack · 60 Fighters").count()).toBe(0);
   await raid.getByRole("button", { name: /Attack · / }).waitFor();
+  await fits(a);
+});
+
+it("recalculates an open raid at dusk and reports the scheduled night defense", async () => {
+  await colony("Helios", "Aster", 10, { FIGHTER: 200, SCANNER: 10 });
+  await colony(
+    "Luna",
+    "Orion",
+    22,
+    { SENTINEL: 20 },
+    { PLANETARY_DEFENSE: 3, SHIELD_GENERATOR: 20 },
+  );
+  const a = await player("Aster", 360);
+  const time = new Date();
+  time.setUTCHours(45, 45, 0, 0);
+  await advance(time);
+  const probe = await fleetService.dispatchFleet("Aster", "Helios", "Luna", "SCAN", {
+    SCANNER: 10,
+  });
+  await arrive(probe.id);
+  await a.goto("/messages?filter=scan");
+  await a.locator(".mail-title").first().click();
+  const raid = a.getByRole("region", { name: "Raid estimate" });
+  await button(raid, "Attack · 59 Fighters").waitFor();
+  time.setUTCMinutes(52);
+  await advance(time);
+  await raid.getByText("Arrives 22:00 UTC · Night defense +100%").waitFor();
+  const attack = raid.getByRole("button", { name: /Attack · / });
+  const label = await attack.innerText();
+  expect(label).not.toContain("59 Fighters");
+  await fits(a);
+  const id = await launch(a, label);
+  await arrive(id);
+  expect((await reports("Aster", "combat"))[0]).toMatchObject({
+    nightDefense: true,
+    attackerWon: true,
+  });
+  await a.goto("/messages?filter=combat");
+  await a.locator(".mail-title").first().click();
+  await a.getByText("Night defense · +100% at impact").waitFor();
+  await a.locator(".night-clock").click();
+  await a.getByRole("heading", { name: /^Night defense/ }).waitFor();
   await fits(a);
 });

@@ -1,3 +1,4 @@
+import { NightClock } from "./NightDefense";
 import { DefenseBadge } from "./DefenseAlerts";
 import WikiLink from "@/wiki/WikiLink";
 import { PlanetSelector } from "./PlanetSelector";
@@ -267,6 +268,7 @@ export default function ResourceHeader() {
         })}
       </div>
       <div className="ledger-actions">
+        <NightClock />
         <DefenseBadge />
         <Link aria-label={`Messages (${unreadCount} unread)`} className="inbox" to="/messages">
           <Mail size={21} />

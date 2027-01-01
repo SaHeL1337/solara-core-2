@@ -21,6 +21,12 @@ At 150 pilots the attendance groups have 70 Casual, 55 Regular and 25 Dedicated 
 
 The journal records the evidence used at decision time. Mining compares up to ten local returns within a day with the public ore forecast. Delivery percentage uses actual materials received divided by dispatched capacity. Overflow compares delivered and collected amounts. Raid profit is loaded materials less ship replacement costs from up to ten recent pirate or planet raid reports among the last 24 combat messages in a day. It excludes Flux, uncollected wreckage and delivery overflow. The local six-hour loss estimate uses planetary combat reports. Combat fleet value includes paid orders and ships away. A stronger neighbour counts as a risk for an hour after a matching fleet scan. Incoming warnings alone give no fleet size information.
 
+### Regional rivals
+
+The [regional rivals plan](../../../../userstories/11-regional-rivals.md) uses up to 64 personal defensive reports over 72 hours, separately from short-term recovery. Reports must name this commander as defender. An attack needs the power of five Fighters to enter this history. A burst within 15 minutes counts once per attacker. Peak observed attack power fades linearly, with up to 50% extra weight for repeat visits. Journal damage includes destroyed defenders and stolen materials. Observed weapons guide local Sentinel and Bulwark goals, bounded by mine development and hull availability. Only the attacked planet shifts to the long-term defensive mix.
+
+Only the public profile key links an opponent to current map targets. A report never supplies current garrison information. Pilots still need their own reconnaissance. Deep intelligence shows openings and expected returns. An unknown return time counts as present. A commander may launch up to two scans and two offensive missions per rival over six hours, separated by at least 35 minutes between scans or an hour between attacks. Successful launches set those limits across origins. A synchronized order counts once. The existing per-target, defeat and admin limits still apply. The journal tracks reasoning for the current planet, including the strongest local threat and the proposed counterraid.
+
 Before logout a pilot can make several normal decisions, each with its usual delay. Estimated time until the next session guides storage and shipyard planning. Eight hours limits the planned backlog, though a single long hull can exceed it. Retiring a pilot, disabling an action or missing a visit never grants extra turns.
 
 ## Market decisions

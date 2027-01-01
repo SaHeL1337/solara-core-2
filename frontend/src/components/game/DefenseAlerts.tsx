@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { isNight } from "@/lib/night";
 import { Link } from "react-router-dom";
 import { ShieldAlert, Radar, Crosshair, Orbit, Swords, ChevronRight } from "lucide-react";
 import { useGame } from "@/context/GameContext";
@@ -128,7 +129,7 @@ export function DefenseAlerts({ now: local }: { now: number }) {
             </strong>
             <small>
               {c.initiatorName} · {c.totalHoldingPopulation} occupation strength · {c.progress}% enemy
-              control
+              control{c.paused && " · Paused until 08:00 UTC"}
             </small>
           </div>
           <div className="defense-time">
@@ -185,6 +186,7 @@ export function DefenseAlerts({ now: local }: { now: number }) {
                 {label} <b>{t.name}</b>
               </strong>
               <small>
+                {!probe && !help && isNight(Date.parse(f.arrivalTime)) && "Night defense +100% · "}
                 {probe
                   ? "Stationed probes resist espionage"
                   : (f.commander || "Unknown commander") + " · [" + t.x + ", " + t.y + "]"}

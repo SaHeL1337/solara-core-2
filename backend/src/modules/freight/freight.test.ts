@@ -155,6 +155,48 @@ it("gates automatic freight, previews without spending and leaves 25% capacity f
   await settleFreight(state.active[0].returnsAt);
   expect(await reports()).toEqual([]);
 });
+it("shares stock below 90% without compounding transfers on each worker check", async () => {
+  await unlock();
+  await prisma.spaceObject.update({
+    where: { id: "a" }, data: { titanium: 6000, silicate: 4200, isotope: 3000 },
+  });
+  await prisma.spaceObject.update({
+    where: { id: "b" }, data: { titanium: 0, silicate: 4000, isotope: 3500 },
+  });
+  const expected = { titanium: 600, silicate: 100, isotope: 0 };
+  const preview = await balance(userId, both, true);
+  expect(preview?.examples).toEqual([{ origin: "a", destination: "b", cargo: expected }]);
+  expect((await stocks("a")).titanium).toBe(6000);
+  await balance(userId, both);
+  await balanceDue();
+  const trip = await prisma.freight.findFirstOrThrow();
+  expect(trip.cargo).toEqual(expected);
+  expect(await stocks("a")).toMatchObject({ titanium: 5400, silicate: 4100, isotope: 3000 });
+  expect((await balance(userId, both, true))?.count).toBe(0);
+  await settleFreight(trip.arrivesAt);
+  expect(await stocks("b")).toMatchObject({ titanium: 600, silicate: 4100, isotope: 3500 });
+  expect((await balance(userId, both, true))?.examples[0].cargo).toMatchObject({ titanium: 540 });
+});
+
+it("protects the local upgrade when sharing and prioritizes a distant build over a refill", async () => {
+  await unlock();
+  const plan = await prisma.planetTemplate.create({
+    data: { userId, name: "Build", buildings: Array(17).fill("TITANIUM_MINE"), ships: {} },
+  });
+  for (const id of ["a", "c"]) {
+    await prisma.planetBuilding.create({ data: { planetId: id, type: "TITANIUM_MINE", level: 16 } });
+    await prisma.planet.update({ where: { id }, data: { planId: plan.id } });
+    await prisma.spaceObject.update({
+      where: { id }, data: { titanium: id === "a" ? 9000 : 6000, updatedAt: new Date() },
+    });
+  }
+  await balance(userId, { ...both, ids: ["b", "c"], role: "receive" });
+  const preview = await balance(userId, { ...both, ids: ["a"], role: "send" }, true);
+  expect(preview?.examples).toEqual([
+    { origin: "a", destination: "c", cargo: { titanium: 289, silicate: 0, isotope: 0 } },
+  ]);
+});
+
 it("subtracts production and incoming freight, respects tags and rejects unrelated planets", async () => {
   await unlock();
   await expect(balance(userId, { ...both, group: "missing" })).rejects.toThrow();

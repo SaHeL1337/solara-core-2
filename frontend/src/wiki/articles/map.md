@@ -28,7 +28,9 @@ Select a destination to preview the route from the active planet. The curve is v
 
 Some neighbours are rule-based commanders. Select a commander’s name on the map or in Highscores to see their [profile](statistics.md#commander-profiles). Bots start with the same home and supplies as you. They log in for short visits, mine the same fields, trade from their own stores and risk real fleets. Taking their last planet eliminates them.
 
-Watch what your neighbours do. Some build up mines and send large mining fleets, others raid for profit, fortify their planets or look for early colonies. A commander who keeps losing ships may hold more back to defend home. Bots can react to their own scan and battle reports. They have to send probes to learn what you keep at home.
+Watch what your neighbours do. Some build up mines and send large mining fleets, others raid for profit, fortify their planets or look for early colonies. Bots remember significant attacks for up to three days. Repeated Fighter raids can lead to more Sentinels or Bastion Bulwarks on your next visit.
+
+A rival may [scout](scanning.md) your planets and try to raid while your warships are away. They need a fresh report to plan the attack. Keep some defenders at home and check your own intelligence again before returning to a familiar target.
 
 Bots can queue work and launch fleets before logging off. Their orders continue while they sleep, just like yours. Skill, play style and how often a commander visits can all vary.
 

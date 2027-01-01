@@ -1,5 +1,6 @@
 import type { PlanetType } from "@/lib/planets";
 export interface Forecast {
+  paused?: boolean;
   failing: boolean;
   colonizing: boolean;
   lastStand: boolean;

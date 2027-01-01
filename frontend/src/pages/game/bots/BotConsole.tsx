@@ -68,6 +68,8 @@ type Entry = {
         change?: number;
         fighters: number;
         guards: number;
+        bulwarks?: number;
+        enemy?: { name: string; runs: number; weapons: string; damage: number; at: number };
         miningGrowth: number;
       };
       x: number;
@@ -660,8 +662,18 @@ export default function BotConsole() {
                             </small>
                             <small>
                               Fleet targets · {v.strategy.fighters} Fighters · {v.strategy.guards}{" "}
-                              Sentinels · {v.strategy.miningGrowth} additional Miner equivalents
+                              Sentinels
+                              {v.strategy.bulwarks ? " · " + v.strategy.bulwarks + " Bulwarks" : ""}{" "}
+                              · {v.strategy.miningGrowth} additional Miner equivalents
                             </small>
+                            {v.strategy.enemy && (
+                              <small>
+                                {v.strategy.enemy.name} · {v.strategy.enemy.runs}{" "}
+                                {v.strategy.enemy.runs === 1 ? "attack" : "attacks"} in 72h · mostly{" "}
+                                {v.strategy.enemy.weapons} weapons ·{" "}
+                                {v.strategy.enemy.damage.toLocaleString()} lost to ships and loot
+                              </small>
+                            )}
                           </>
                         )}
                         <div className="r-fields">

@@ -4,6 +4,8 @@ The active planet supplies the ships and sets the origin. Ships on a mission are
 
 Check [attack protection](map.md#attack-protection) before launching. Attacking another commander, starting a siege on their planet or reinforcing an attacker there ends your 48-hour shield.
 
+[Night defense](combat.md#night-defense) doubles ship defense on inhabited planets from 22:00 to 08:00 UTC. Check each wave’s arrival before sending.
+
 ## Travel time
 
 The slowest ship sets the fleet’s speed. A Fighter takes 8 minutes to fly 12 light years. Send it with a Colony Ship and both take 15 minutes. Double the distance and the flight takes twice as long. Travel uses the straight line between coordinates and rounds up to whole seconds.

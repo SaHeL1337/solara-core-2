@@ -29,7 +29,7 @@ export function formations(ships: Counts) {
 export function garrison(report: Intel, arrival: number) {
   return [
     ...(report.ships ?? []),
-    ...report.returning.flatMap((f) => (f.at > report.fleetAt && f.at <= arrival ? f.ships : [])),
+    ...report.returning.flatMap((f) => (!f.at || f.at <= arrival ? f.ships : [])),
   ];
 }
 
@@ -40,31 +40,42 @@ function counts(rows: Unit[]) {
 }
 
 // Use the player simulator, including its stock and casualty carry between
-// waves. The planner only adds replacement cost and willingness to risk it.
+// waves. The planner adds its own willingness to risk losses.
 export function estimateRaid(
   waves: Wave[],
   defenders: Unit[],
   defenseLevel: number,
   stock: Ore,
   shieldLevel: number,
+  arrival: number,
+  neutral: boolean,
 ) {
-  const result = simulate({
-    mission: "ATTACK",
-    waves: waves.map((wave) => wave.ships),
-    defenders: counts(defenders),
-    defenseLevel,
-    stock,
-    shieldLevel,
-  });
+  const result = simulate(
+    {
+      neutral,
+      mission: "ATTACK",
+      waves: waves.map((wave) => wave.ships),
+      defenders: counts(defenders),
+      defenseLevel,
+      stock,
+      shieldLevel,
+    },
+    new Date(arrival),
+  );
   const launched = counts(waves.flatMap((wave) => units(wave.ships)));
-  let cost = 0,
-    losses = 0;
+  let losses = 0;
   for (const [type, count] of Object.entries(launched)) {
     const lost = count - (result.attackerRemaining[type] ?? 0);
     losses += lost;
-    cost += total(spec(type).cost) * lost;
   }
-  return { loot: result.loot ? total(result.loot) : 0, cost, losses, margin: result.ratio };
+  const loot = result.loot ? total(result.loot) : 0;
+  return {
+    loot,
+    cost: loot - (result.profit ?? 0),
+    losses,
+    margin: result.ratio,
+    nightDefense: result.nightDefense,
+  };
 }
 
 export function estimateConquest(
@@ -89,6 +100,7 @@ export function estimateConquest(
   );
   if (!battle.siege || battle.siege.failing || (!neutral && battle.occupation < minimum)) return;
   return {
+    nightDefense: battle.nightDefense,
     strength: battle.occupation,
     minutes: battle.siege.estimatedMinutesRemaining,
     ratio: battle.ratio,

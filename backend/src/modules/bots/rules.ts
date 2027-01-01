@@ -100,6 +100,7 @@ export type Intent =
       owner: string | null;
       mission: MissionType;
       riftLossLimit?: number;
+      expectedNight?: boolean;
       expectedOutpost?: string;
       expeditionMode?: string;
       ships: Counts;
@@ -117,6 +118,7 @@ export type Choice = {
 };
 export type Memory = {
   skill?: import("./profiles").Skill;
+  contacts?: { key: string; at: number; scan: boolean }[];
   fleets?: Record<string, { at: number; value: number }>;
   recent?: { key: string; at: number }[];
   cursor?: number;

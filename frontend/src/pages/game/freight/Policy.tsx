@@ -134,9 +134,10 @@ export function FreightPolicy({
                 can start empty.
               </p>
               <small>
-                Above 90% stock, keep at least 75% and protect the next upgrade. Supply shortages
-                first, then refill materials below 50% toward 70%. A quarter of cargo space stays
-                free for manual use.
+                Senders protect their next upgrade and share up to 10% of each material with
+                planets that have less. Above 90% full, they can send more and keep at least 75%
+                of storage. Planned upgrades come first, then refills from below 50% toward 70%.
+                A quarter of cargo space stays free for manual use.
               </small>
               <section className="well fr-preview">
                 <strong>

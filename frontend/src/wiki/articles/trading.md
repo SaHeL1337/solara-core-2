@@ -53,7 +53,9 @@ Full storage sends excess materials back. Any returned cargo that no longer fits
 
 After Regional Management, research **Automated Freight**. It starts off. In **Empire → Trading**, select planets and choose **Manage selected → Automatic freight**. Preview the expected trips before saving. Choose send only, receive only or both. Participants must share the same freight pool. Use the empire pool or a group all selected planets belong to. Assign each role separately if you want dedicated suppliers.
 
-Each check runs about once a minute while online or offline. For each material, a sender above 90% keeps at least 75% of storage and reserves enough for its next planned upgrade. A quarter of its cargo space stays available for manual dispatches. Each sender can make one combined trip per check.
+Each check runs about once a minute while online or offline. Senders reserve materials for their next planned upgrade before sharing stock. Above 90% full, a sender can export down to 75% of storage for that material. A quarter of its cargo space stays available for manual dispatches. Each sender can make one combined trip per check.
+
+At or below 90%, a sender can share up to 10% of its current stock of each material. It sends at most half the difference between its stock and the receiver’s expected stock at arrival. For example, a planet with 6,000 titanium can send 600 to an empty colony or 100 to one expecting to have 5,800. It waits for automatic deliveries of that material to arrive before sharing more.
 
 Nearby colonies short of their next planned upgrade take priority. Other materials below 50% are topped up toward 70%, accounting for inbound cargo and production during the trip. The preview is an estimate. Orders and stock changes can affect the next check.
 

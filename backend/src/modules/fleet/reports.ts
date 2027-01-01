@@ -7,6 +7,7 @@ type Tx = Prisma.TransactionClient;
 type Point = { id?: string; name: string; x: number; y: number };
 type Ships = { type: string; count: number };
 type Outcome = {
+  nightDefense?: boolean;
   ratio: number;
   totalAttackerOffense: number;
   totalDefenderDefense: number;
@@ -113,6 +114,7 @@ export async function battleReports(
     draw,
     ratio: combatResult.ratio,
     defenseLevel: battle.defenseLevel,
+    nightDefense: combatResult.nightDefense,
     defensePercent: battle.defenseLevel == null ? undefined : defensePercent(battle.defenseLevel),
     shieldLevel: battle.shieldLevel,
     ended,

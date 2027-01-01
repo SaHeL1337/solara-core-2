@@ -1,3 +1,5 @@
+import { ImpactTime, useUniverseTime } from "@/components/game/NightDefense";
+import { isNight } from "@/lib/night";
 import { ModelImage } from "@/components/game/ModelImage";
 import { useEffect, useState, type ReactNode } from "react";
 import {
@@ -49,6 +51,8 @@ type Props = {
   lastStand?: boolean;
   draft?: Opposition;
   expedition?: (draft?: Opposition) => ReactNode;
+  distance?: number;
+  waveSeconds?: number[];
   waves?: Counts[];
   children?: (result?: Prediction) => ReactNode;
 };
@@ -268,7 +272,8 @@ function Defenses({
 
 // The server owns combat, cargo, occupation and suggestion rules. Send only the
 // visible or explicitly assumed units, never fetch a defender's private roster.
-function useSimulation(body: string, choose?: Props["choose"]) {
+function useSimulation(body: string, choose?: Props["choose"], period = "") {
+  const key = body + period;
   const [answer, setAnswer] = useState<{ key: string; result?: Prediction; error?: string }>();
   useEffect(() => {
     if (!body) return;
@@ -284,15 +289,15 @@ function useSimulation(body: string, choose?: Props["choose"]) {
           const result = data.data;
           if (request.suggest) {
             if (!result.suggestion || !sum(result.suggestion)) {
-              setAnswer({ key: body, error: "No suitable ships are stationed here." });
+              setAnswer({ key, error: "No suitable ships are stationed here." });
               return;
             }
             choose?.(result.suggestion);
           }
-          setAnswer({ key: body, result });
+          setAnswer({ key, result });
         } catch (e: any) {
           if (!controller.signal.aborted)
-            setAnswer({ key: body, error: e.response?.data?.error ?? "Simulation unavailable." });
+            setAnswer({ key, error: e.response?.data?.error ?? "Simulation unavailable." });
         }
       },
       request.suggest ? 0 : 180,
@@ -301,8 +306,8 @@ function useSimulation(body: string, choose?: Props["choose"]) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [body, choose]);
-  return answer?.key === body ? answer : undefined;
+  }, [body, choose, key]);
+  return answer?.key === key ? answer : undefined;
 }
 
 export function PirateForecast({
@@ -413,6 +418,7 @@ function Forecast({
   } else if (mission === "ATTACK") {
     stats.push(["Cargo room", fmt(r.cargo)]);
     if (r.loot) stats.push(["Est. loot", fmt(sum(r.loot))]);
+    if (r.profit != null) stats.push(["Est. profit", fmt(r.profit)]);
   }
   if (mission === "CONQUER" || !battle) stats.push(["Strength", fmt(r.occupation)]);
   if (r.siege && r.siege.damage > 0) stats.push(["After volley", fmt(r.siege.afterVolley)]);
@@ -514,9 +520,13 @@ export function SiegePlanner({
   draft,
   expedition,
   waves,
+  waveSeconds,
+  distance,
   children,
 }: Props) {
   const practice = !target;
+  const universeTime = useUniverseTime();
+  const [practiceHour, setHour] = useState<number>();
   const conquer = mission === "CONQUER";
   const raid = mission === "ATTACK";
   const guard = mission === "SUPPORT" && !active;
@@ -565,8 +575,17 @@ export function SiegePlanner({
       0,
     ) < 10;
   const canEstimate = sum(selected) > 0 && !missingColony;
+  const impactSeconds = waveSeconds ?? [flightSeconds];
+  const period =
+    !neutral && (raid || conquer)
+      ? impactSeconds.map((s) => Number(isNight(universeTime + s * 1000))).join("")
+      : "";
   const setup = {
     mission,
+    flightSeconds,
+    waveSeconds,
+    distance,
+    practiceHour,
     active,
     neutral,
     lastStand: finalPlanet,
@@ -578,7 +597,6 @@ export function SiegePlanner({
     ...(active &&
       orbit && {
         holding: hold ? occupying : undefined,
-        flightSeconds,
         conquestPoints: orbit.conquestPoints ?? undefined,
         conquestPointsRequired: orbit.conquestPointsRequired ?? undefined,
         nextTickAt: orbit.nextTickAt ?? undefined,
@@ -594,13 +612,13 @@ export function SiegePlanner({
       : canEstimate
         ? key
         : "";
-  const reply = useSimulation(payload, choose);
+  const reply = useSimulation(payload, choose, practiceHour == null ? period : "");
   useEffect(() => {
     if (requested && (!suggesting || reply?.result)) request("");
   }, [requested, suggesting, reply]);
   const late =
     reply?.result?.endedBeforeArrival ??
-    (!!orbit && Date.now() + flightSeconds * 1000 >= Date.parse(orbit.resolutionAt));
+    (!!orbit && universeTime + flightSeconds * 1000 >= Date.parse(orbit.resolutionAt));
   const label = guard
     ? "Guard duty"
     : relief
@@ -636,6 +654,31 @@ export function SiegePlanner({
             )}
           </div>
         </div>
+        {practice ? (
+          <label className="bp-row">
+            Impact time
+            <select
+              className="control"
+              value={practiceHour ?? ""}
+              onChange={(e) => setHour(e.target.value === "" ? undefined : Number(e.target.value))}
+            >
+              <option value="">
+                Now · {isNight(universeTime) ? "Night defense +100%" : "Daytime"}
+              </option>
+              <option value="12">12:00 UTC · Daytime</option>
+              <option value="22">22:00 UTC · Night defense +100%</option>
+            </select>
+          </label>
+        ) : (
+          !neutral &&
+          (raid || conquer) &&
+          canEstimate &&
+          (period.includes("1") && period.includes("0") ? (
+            <p>Mixed arrivals · Night defense +100% on marked waves.</p>
+          ) : (
+            <ImpactTime now={universeTime} seconds={flightSeconds} />
+          ))
+        )}
         {guard && <p>Defend for 30 minutes from arrival. Survivors return home automatically.</p>}
         {conquer && (
           <p>

@@ -1,4 +1,4 @@
-import { availableName } from "../users/names";
+import { availableName, profileKey } from "../users/names";
 import { randomUUID } from "node:crypto";
 import { Prisma, type BotPilot, type BotSetting } from "../../generated/prisma";
 import { prisma } from "../../lib/prisma";
@@ -13,6 +13,7 @@ import {
   settings,
   timetable,
   type Memory,
+  type Intent,
   type Options,
 } from "./rules";
 import { profiles } from "./profiles";
@@ -159,10 +160,20 @@ const save = (tx: CommandTx, b: BotPilot, data: Prisma.BotPilotUpdateInput) =>
     data: { pending: Prisma.DbNull, turn: { increment: 1 }, failures: 0, ...data },
   });
 
-function remember(b: BotPilot, key: string, now: number) {
+function remember(b: BotPilot, key: string, now: number, action?: Intent) {
   const m = b.memory as Memory;
+  // Keep the per-opponent limit across planets, logins and unrelated orders.
+  const contacts = (m.contacts ?? []).filter((c) => now - c.at < 6 * 3600000);
+  if (
+    action?.kind === "fleet" &&
+    action.owner &&
+    action.owner !== "SYSTEM" &&
+    ["ATTACK", "CONQUER", "SCAN"].includes(action.mission)
+  )
+    contacts.unshift({ key: profileKey(action.owner), at: now, scan: action.mission === "SCAN" });
   return json({
     ...m,
+    contacts: contacts.slice(0, 64),
     recent: [{ key, at: now }, ...(m.recent ?? []).filter((r) => now - r.at < 86400000)].slice(
       0,
       60,
@@ -242,7 +253,7 @@ async function advance(tx: CommandTx, b: BotPilot) {
     await record(tx, b, activity, reason, { ...pending, receipt }, subject);
     await save(tx, b, {
       due: after(2200 + rand() * 5200),
-      memory: remember(b, action.kind === "accept" ? "purchase" : actionKey(action), now),
+      memory: remember(b, action.kind === "accept" ? "purchase" : actionKey(action), now, action),
     });
     return;
   }

@@ -12,7 +12,9 @@ An uninhabited planet needs just one uncontested five-minute update. A lone Colo
 
 ## Progress
 
-Against a player, bring at least **10 occupation strength**. Only warships count, according to their housing cost. A Fighter contributes 1 and a Battleship 4. Every five minutes, Planetary Defense fires first, then surviving strength determines progress.
+**Night pause** runs from 22:00 to 08:00 UTC. [Night defense](combat.md#night-defense) doubles garrison defense in the opening battle. Control, decay and volleys then freeze until morning. A siege started at 21:58 gets its first update at 08:03. Relief, reinforcement and withdrawal still work. Settlement on uninhabited worlds continues as usual.
+
+Against a player, bring at least **10 occupation strength**. Only warships count, according to their housing cost. A Fighter contributes 1 and a Battleship 4. Every five active minutes, Planetary Defense fires first, then surviving strength determines progress.
 
 - 10–24 strength takes 120 minutes at a steady rate.
 - 25–49 takes 90 minutes.
@@ -23,7 +25,7 @@ A commander’s last planet takes twice as long. Below 10 strength, control fall
 
 ## Defending
 
-Before an attack, send a **Guard** from another planet you own. It fights alongside the local garrison for 30 minutes after arrival. [Planetary Defense](planetary-defense.md) strengthens defending warships during the instant battle. If an occupation begins, the first shot lands five minutes later. Guns hit the smallest ships first. Damage too small to destroy the next ship carries over to the next volley. A level 1 battery deals 2 damage per volley, enough to destroy two Fighters each time or a Battleship every other shot.
+Before an attack, send a **Guard** from another planet you own. It fights alongside the local garrison for 30 minutes after arrival. [Planetary Defense](planetary-defense.md) strengthens defending warships during the instant battle. If an occupation begins, the first shot lands after five active minutes. Guns hit the smallest ships first. Damage too small to destroy the next ship carries over to the next volley. A level 1 battery deals 2 damage per volley, enough to destroy two Fighters each time or a Battleship every other shot.
 
 During a siege the shipyard pauses. Choose **Break siege** to send warships from another planet. Share the siege link so other commanders can choose **Support defender**. Relief fights only the occupiers and never loots. Destroying all occupiers ends the siege immediately, even in a draw. The shipyard resumes. A failed attempt can still weaken the occupiers.
 

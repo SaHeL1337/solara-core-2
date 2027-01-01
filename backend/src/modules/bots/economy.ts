@@ -13,6 +13,7 @@ const developing = (v: View) => {
   const a = v.strategy ?? assess(v);
   if (
     a.danger ||
+    (a.fortify && count(v, "SENTINEL") + 3 * count(v, "BULWARK") < Math.min(stage(v), a.guards)) ||
     v.policy.disabled.includes("Expand") ||
     v.policy.disabled.includes("Ships") ||
     v.rows.some((q) => q.pending.COLONY_SHIP || q.away.COLONY_SHIP || q.home.COLONY_SHIP)
@@ -27,7 +28,8 @@ const developing = (v: View) => {
     )[v.style] ?? 12;
   const young = v.rows.filter((q) => mines.some((m) => (q.buildings[m] || 0) < 4)).length;
   const stretched = young >= (v.style === "Pioneer" ? 3 : 1);
-  return stage(v) >= threshold && !stretched && !v.alerts.sieges.length;
+  const expansionStage = Math.max(7, threshold - (a.grade === 3 ? 3 : a.grade === 2 ? 1 : 0));
+  return stage(v) >= expansionStage && !stretched && !v.alerts.sieges.length;
 };
 const colony = (v: View) => developing(v) && count(v, "COLONY_SHIP") === 0 && v.license.free > 0;
 const roomNeeded = (v: View) =>
@@ -76,7 +78,7 @@ export const build: Propose = (v, out, notes) => {
   const s = stage(v);
   if (p.construction.length >= v.maxBuildQueue) return;
   const a = v.strategy ?? assess(v);
-  const threatened = a.danger;
+  const threatened = a.danger || a.fortify;
   const yardDemand = !!p.yard || a.busy || a.winning || threatened;
   const housing =
     p.population < Math.max(75, Math.min(p.populationCapacity * 0.4, a.crew + 35)) &&
@@ -99,8 +101,11 @@ export const build: Propose = (v, out, notes) => {
     GOVERNMENT_BUILDING: Math.floor(s / 3),
     TRADING_HUB: s >= (style === "Trader" ? 1 : 3) ? 1 + Math.floor(s / 6) : 0,
     PLANETARY_DEFENSE:
-      s >= 3 ? Math.floor(s / (style === "Defender" ? 2 : 5)) + (threatened ? 2 : 0) : 0,
-    SHIELD_GENERATOR: Math.floor(s / (a.defensive ? 3 : threatened ? 5 : 10)),
+      s >= 3
+        ? Math.floor(s / (a.defensive || a.fortify ? 2 : a.grade === 3 ? 3 : 5)) +
+          (threatened ? 2 : 0)
+        : 0,
+    SHIELD_GENERATOR: Math.floor(s / (a.defensive || a.fortify ? 3 : threatened ? 5 : 10)),
   };
   for (const [type, b] of Object.entries(builds)) {
     const { cost: c, targetLevel: n } = b;
@@ -129,7 +134,7 @@ export const build: Propose = (v, out, notes) => {
           ? 113
           : (type === "STORAGE" && storage) || type === "HOUSING_BLOCK"
             ? 111
-            : type === "PLANETARY_DEFENSE" && threatened
+            : type === "PLANETARY_DEFENSE" && a.danger
               ? 106
               : type === "TRADING_HUB" && n === 1
                 ? 96
@@ -202,7 +207,14 @@ export const train: Propose = (v, out) => {
         : 0,
     FIGHTER: s >= 2 ? Math.max(a.fighters, colony(v) ? escort(v) : 0) : 0,
     SENTINEL: s >= 4 ? a.guards : 0,
-    SCANNER: s >= 3 ? Math.ceil(s * (a.aggressive ? 1.5 : 1)) : 0,
+    BULWARK: a.bulwarks,
+    SCANNER:
+      s >= 3
+        ? Math.max(
+            Math.ceil(s * (a.aggressive ? 1.5 : 1)),
+            a.fortify || a.grade >= 2 ? Math.min(12, s * 2) : 0,
+          )
+        : 0,
     COLONY_SHIP: expanding ? 1 : 0,
   };
   for (const [type, h] of Object.entries(v.hulls)) {
@@ -239,6 +251,9 @@ export const train: Propose = (v, out) => {
     else if (type === "MINER" && !owned) value = 113;
     else if (type === "SCANNER" && owned < 3) value = 90;
     else if (a.danger && h.offense) value = guard ? 110 : 103;
+    else if (guard && a.fortify)
+      value = type === "BULWARK" && a.enemy?.weapons === "light" ? 102 : 98;
+    else if (guard && a.grade >= 2 && owned < desired / 2) value = a.grade === 3 ? 94 : 86;
     else if (miner)
       value += (a.busy ? 24 : 0) + (a.industrial ? 9 : 0) + (type === "EXCAVATOR" ? 5 : 0);
     else if (guard && a.defensive) value += 21;
@@ -495,7 +510,7 @@ export const supply: Propose = (v, out) => {
   const a = v.strategy ?? assess(v);
   const next = [...mines].sort((a, b) => level(v, a) - level(v, b))[0];
   const project = p.population < 75 ? "HOUSING_BLOCK" : p.storage >= 85 ? "STORAGE" : next;
-  const type = a.danger ? "SENTINEL" : a.industrial ? "MINER" : "FIGHTER";
+  const type = a.danger || a.fortify ? "SENTINEL" : a.industrial ? "MINER" : "FIGHTER";
   const hull = v.hulls[type];
   const planned =
     type === "MINER"

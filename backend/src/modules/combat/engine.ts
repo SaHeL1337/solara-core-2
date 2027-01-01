@@ -70,11 +70,19 @@ function survivors(rows: Unit[], won: boolean, fraction: number, attacking: bool
   return { remaining, survivors };
 }
 
-export function resolveBattle(attackers: Unit[], defenders: Unit[], defenseLevel = 0, spec = liveSpec) {
+export function resolveBattle(
+  attackers: Unit[],
+  defenders: Unit[],
+  defenseLevel = 0,
+  spec = liveSpec,
+  nightDefense = false,
+) {
   let light = 0,
     heavy = 0,
     vsLight = 0,
-    vsHeavy = 0;
+    vsHeavy = 0,
+    armedLight = 0,
+    armedHeavy = 0;
   for (const { type, count } of attackers) {
     const ship = spec(type);
     if (!ship?.offense || count <= 0) continue;
@@ -84,9 +92,14 @@ export function resolveBattle(attackers: Unit[], defenders: Unit[], defenseLevel
   for (const { type, count } of defenders) {
     const ship = spec(type);
     if (!ship || count <= 0) continue;
-    const multiplier = 100 + (ship.offense ? defensePercent(defenseLevel) : 0);
+    const base = 100 + (ship.offense ? defensePercent(defenseLevel) : 0);
+    const multiplier = nightDefense ? base * 2 : base;
     vsLight += count * ship.defVsFighter * multiplier;
     vsHeavy += count * ship.defVsBattleship * multiplier;
+    if (ship.offense && defenseLevel > 0) {
+      armedLight += count * ship.defVsFighter * multiplier;
+      armedHeavy += count * ship.defVsBattleship * multiplier;
+    }
   }
   vsLight /= 100;
   vsHeavy /= 100;
@@ -101,7 +114,14 @@ export function resolveBattle(attackers: Unit[], defenders: Unit[], defenseLevel
     : light / vsLight + heavy / vsHeavy;
   const draw = Math.abs(ratio - 1) < 1e-10;
   const attackerWon = !draw && ratio > 1;
-  const fraction = undefended ? 0 : (attackerWon ? 1 / ratio : ratio) ** 1.5;
+  let fraction = undefended ? 0 : (attackerWon ? 1 / ratio : ratio) ** 1.5;
+  // Fortified warships get one exchange even against overwhelming numbers.
+  // Re-evaluate the same mixed attack against only those ships. For a fixed
+  // attacking mix the minimum number of casualties is independent of its size.
+  if (attackerWon && armedLight && armedHeavy) {
+    const armedRatio = light / (armedLight / 100) + heavy / (armedHeavy / 100);
+    fraction = Math.max(fraction, 0.65 / armedRatio);
+  }
   const attack = survivors(attackers, attackerWon, fraction, true, spec);
   const defense = survivors(defenders, !draw && !attackerWon, fraction, false, spec);
   let cargo = 0,
@@ -124,6 +144,7 @@ export function resolveBattle(attackers: Unit[], defenders: Unit[], defenseLevel
         : Math.max(totalAttackerOffense + 1, rounded);
   return {
     attackerWon,
+    nightDefense,
     draw,
     ratio,
     totalAttackerOffense,

@@ -1,9 +1,9 @@
+import { isNight } from "./night";
 import { ships, gameConfig } from "../../config/balance";
 import {
   conquestForecast,
   holdingPopulation,
   occupationAt,
-  interval,
   siegeDamage,
 } from "../conquest/progress";
 import { empty, materials, total, type Ore } from "../mining/rules";
@@ -25,7 +25,10 @@ type Plan = {
   active?: boolean;
   neutral?: boolean;
   lastStand?: boolean;
+  practiceHour?: number;
   flightSeconds?: number;
+  waveSeconds?: number[];
+  distance?: number;
   defenseCarry?: number;
   conquestPoints?: number;
   conquestPointsRequired?: number;
@@ -58,7 +61,8 @@ function manifest(v: Counts, mission: Plan["mission"]) {
 export function validPlan(p: Plan) {
   return (
     !!p &&
-    (p.pirate === undefined || (p.pirate === true && p.mission === "ATTACK" && !!p.stock && !p.waves)) &&
+    (p.pirate === undefined ||
+      (p.pirate === true && p.mission === "ATTACK" && !!p.stock && !p.waves)) &&
     ["ATTACK", "CONQUER", "HOLD", "SUPPORT"].includes(p.mission) &&
     [p.suggest, p.active, p.neutral, p.lastStand].every(
       (v) => v === undefined || typeof v === "boolean",
@@ -66,7 +70,14 @@ export function validPlan(p: Plan) {
     bounded(p.defenseLevel, 20) &&
     bounded(p.shieldLevel, 25) &&
     bounded(p.defenseCarry ?? 0, 10000) &&
+    (p.practiceHour === undefined || p.practiceHour === 12 || p.practiceHour === 22) &&
     bounded(p.flightSeconds ?? 0, 1e9) &&
+    (p.distance === undefined ||
+      (Number.isFinite(p.distance) && p.distance >= 0 && p.distance <= 1e6)) &&
+    (p.waveSeconds === undefined ||
+      (Array.isArray(p.waveSeconds) &&
+        p.waveSeconds.length === p.waves?.length &&
+        p.waveSeconds.every((s) => bounded(s, 1e9)))) &&
     (p.conquestPoints === undefined ||
       (Number.isFinite(p.conquestPoints) && p.conquestPoints >= 0 && p.conquestPoints <= 1e7)) &&
     (p.conquestPointsRequired === undefined ||
@@ -95,13 +106,15 @@ function add(a: Counts, b: Counts) {
   for (const [k, v] of Object.entries(b)) a[k] = (a[k] ?? 0) + v;
 }
 function predict(p: Plan, selected: Counts, defenders: Counts, now: Date) {
-  const level = p.neutral ? 0 : p.defenseLevel;
+  const level = p.neutral || p.pirate ? 0 : p.defenseLevel;
   const guard = p.mission === "SUPPORT" && !p.active;
   const hold = p.mission === "HOLD";
   const battle = resolveBattle(
     units(selected),
     guard || hold ? [] : units(defenders),
     p.mission === "SUPPORT" ? 0 : level,
+    undefined,
+    !p.neutral && !p.pirate && (p.mission === "ATTACK" || p.mission === "CONQUER") && isNight(+now),
   );
   const loot =
     p.stock && p.mission === "ATTACK" ? raidLoot(p.stock, battle.cargo, p.shieldLevel) : undefined;
@@ -115,8 +128,8 @@ function predict(p: Plan, selected: Counts, defenders: Counts, now: Date) {
             conquestPoints: hold ? (p.conquestPoints ?? 0) : 0,
             conquestPointsRequired:
               p.conquestPointsRequired ?? gameConfig.conquest.conquestPointsRequired,
-            lastTickAt:
-              hold && p.nextTickAt ? new Date(Date.parse(p.nextTickAt) - interval * 60000) : now,
+            lastTickAt: now,
+            nextTickAt: hold && p.nextTickAt ? new Date(p.nextTickAt) : undefined,
             lastStand: p.lastStand,
             defenseCarry: hold ? p.defenseCarry : 0,
           },
@@ -128,11 +141,29 @@ function predict(p: Plan, selected: Counts, defenders: Counts, now: Date) {
         )
       : undefined;
   if (p.pirate && p.stock) {
-    const { cargo, salvage, replacement, profit, field } =
-      raidReturn(p.stock, units(selected), units(defenders), battle);
-    return { ...battle, loot: cargo, siege, raid: { salvage: total(salvage), replacement, profit, field: field && total(field) } };
+    const { cargo, salvage, replacement, profit, field } = raidReturn(
+      p.stock,
+      units(selected),
+      units(defenders),
+      battle,
+    );
+    return {
+      ...battle,
+      loot: cargo,
+      siege,
+      raid: { salvage: total(salvage), replacement, profit, field: field && total(field) },
+    };
   }
   return { ...battle, loot, siege };
+}
+
+function arrival(p: Plan, launch: Date, candidate?: Counts) {
+  // A suggested formation may be slower than the ships currently selected.
+  if (candidate && p.distance != null) {
+    const speed = Math.min(...units(candidate).map(({ type }) => spec(type).distancePerSecond));
+    return new Date(+launch + Math.ceil(p.distance / speed) * 1000);
+  }
+  return new Date(+launch + (p.flightSeconds ?? 0) * 1000);
 }
 
 // Keep at least a fifth of every warship type home. Use the best available
@@ -161,7 +192,7 @@ function suggest(p: Plan, now: Date) {
     .sort((a, b) => score(b.type) - score(a.type));
   const loot = p.stock ? total(raidLoot(p.stock, Number.MAX_SAFE_INTEGER, p.shieldLevel)) : 0;
   const enough = () => {
-    const r = predict(p, selected, p.defenders, now);
+    const r = predict(p, selected, p.defenders, arrival(p, now, selected));
     if (guard) return false;
     if (p.mission === "HOLD") return !r.siege?.failing && r.occupation >= 10;
     if (!r.attackerWon || r.ratio < suggestedMargin || r.siege?.failing) return false;
@@ -187,13 +218,18 @@ function suggest(p: Plan, now: Date) {
 }
 
 export function simulate(p: Plan, now = new Date()) {
+  if (p.practiceHour !== undefined) {
+    now = new Date(now);
+    now.setUTCHours(p.practiceHour, 0, 0, 0);
+  }
   if (!p.active || !p.nextTickAt || !p.flightSeconds || !["HOLD", "SUPPORT"].includes(p.mission))
     return calculate(p, now);
   const known = units(p.mission === "HOLD" ? (p.holding ?? {}) : p.defenders);
   const c = {
     conquestPoints: p.conquestPoints ?? 0,
     conquestPointsRequired: p.conquestPointsRequired ?? gameConfig.conquest.conquestPointsRequired,
-    lastTickAt: new Date(Date.parse(p.nextTickAt) - interval * 60000),
+    lastTickAt: now,
+    nextTickAt: new Date(p.nextTickAt),
     defenseCarry: p.defenseCarry,
     lastStand: p.lastStand,
   };
@@ -218,12 +254,29 @@ export function simulate(p: Plan, now = new Date()) {
     defenseCarry: projection.defenseCarry,
     ...(p.mission === "HOLD" ? { holding: fleet } : { defenders: fleet }),
   };
-  return { ...calculate(revised, new Date(eta)), projectedDefenders: fleet };
+  return { ...calculate(revised, now), projectedDefenders: fleet };
+}
+
+function raidProfit(sent: Counts, remaining: Counts, loot?: Ore) {
+  if (!loot) return;
+  return (
+    total(loot) -
+    Object.entries(sent).reduce(
+      (sum, [type, count]) => sum + (count - (remaining[type] ?? 0)) * total(spec(type).cost),
+      0,
+    )
+  );
 }
 
 function calculate(p: Plan, now: Date) {
   const suggestion = p.suggest ? suggest(p, now) : undefined;
-  if (!p.waves) return { ...predict(p, suggestion ?? p.ships ?? {}, p.defenders, now), suggestion };
+  const impact = arrival(p, now, suggestion);
+  if (!p.waves) {
+    const sent = suggestion ?? p.ships ?? {};
+    const battle = predict(p, sent, p.defenders, impact);
+    const profit = p.pirate ? undefined : raidProfit(sent, battle.attackerRemaining, battle.loot);
+    return { ...battle, suggestion, profit };
+  }
   const stock = p.stock && { ...p.stock };
   const loot = stock && p.mission === "ATTACK" ? empty() : undefined;
   const attackerRemaining: Counts = {};
@@ -231,10 +284,11 @@ function calculate(p: Plan, now: Date) {
     cargo = 0,
     occupation = 0,
     finished = false;
-  const waves = p.waves.map((selected) => {
+  const waves = p.waves.map((selected, i) => {
+    const at = p.waveSeconds ? new Date(+now + p.waveSeconds[i] * 1000) : impact;
     const wave = finished
-      ? { ...predict({ ...p, active: false }, selected, {}, now), skipped: true }
-      : predict({ ...p, stock }, selected, defenders, now);
+      ? { ...predict({ ...p, active: false }, selected, {}, at), skipped: true }
+      : predict({ ...p, stock }, selected, defenders, at);
     if (wave.loot && stock && loot)
       for (const k of materials) {
         stock[k] -= wave.loot[k];
@@ -250,7 +304,10 @@ function calculate(p: Plan, now: Date) {
   const skipped = waves.findIndex((w) => "skipped" in w);
   const result =
     p.mission === "HOLD"
-      ? predict(p, attackerRemaining, {}, now)
+      ? predict(p, attackerRemaining, {}, impact)
       : waves[skipped < 0 ? waves.length - 1 : skipped - 1];
-  return { ...result, attackerRemaining, occupation, cargo, waves, loot };
+  const sent: Counts = {};
+  for (const wave of p.waves) add(sent, wave);
+  const profit = raidProfit(sent, attackerRemaining, loot);
+  return { ...result, attackerRemaining, occupation, cargo, waves, loot, profit };
 }

@@ -12,6 +12,9 @@ import { profiles, skills, upgradeProfiles } from "./profiles";
 import { assess, deployable } from "./strategy";
 import { startingRoster } from "./scheduler";
 import { conflictStats } from "./admin";
+import { profileKey } from "../users/names";
+import { explore } from "./military";
+import { encounters, historyMs, rivals } from "./rivals";
 import { assignStyles, routines, settings, styles, type Choice } from "./rules";
 
 function actions(fn: Propose, view: View) {
@@ -74,6 +77,210 @@ async function setup() {
     return (await observe(bot, settings([], now), now))!;
   };
 }
+
+const hour = 3600000;
+const hostile = (at: number, count = 180, type = "FIGHTER") => ({
+  createdAt: new Date(at),
+  body: JSON.stringify({
+    type: "COMBAT_REPORT",
+    missionType: "ATTACK",
+    isAttacker: false,
+    attackerWon: true,
+    attacker: { key: profileKey("seller"), name: "OldName" },
+    defender: { key: profileKey("pilot"), name: "pilot" },
+    target: { id: "pilot", x: 0, y: 0 },
+    origin: { id: "seller" },
+    attackerShipsBefore: [{ type, count }],
+    defenderShipsBefore: [{ type: "SENTINEL", count: 10 }],
+    defenderShipsAfter: {},
+    lootedResources: { titanium: 800, silicate: 200, isotope: 0 },
+  }),
+});
+
+it("remembers overnight attacks separately from pirate spam, groups waves and forgets bait", async () => {
+  const read = await setup();
+  const now = Date.now();
+  const hit = hostile(now - 8 * hour);
+  const events = encounters(
+    [
+      hit,
+      hostile(now - historyMs),
+      hostile(now, 1),
+      hostile(now + 60000),
+      hostile(now - 1, 200, "MINER"),
+    ],
+    "pilot",
+    now,
+  );
+  expect(events).toHaveLength(1);
+  expect(encounters([hit], "outsider", now)).toEqual([]);
+  expect(rivals(events, now)[0].pressure).toBeLessThan(rivals(events, now - 7 * hour)[0].pressure);
+  await prisma.message.createMany({
+    data: [
+      ...[hit, hostile(+hit.createdAt + 5000), hostile(now - 20 * hour)].map((report) => ({
+        ...report,
+        senderId: "0",
+        recipientId: "pilot",
+        category: "ATTACK" as const,
+        title: "Raid",
+        tags: ["combat", "defense", "defeat"],
+      })),
+      ...Array.from({ length: 28 }, () => ({
+        senderId: "0",
+        recipientId: "pilot",
+        category: "ATTACK" as const,
+        title: "Pirate",
+        tags: ["combat"],
+        body: JSON.stringify({ type: "FRONTIER", profit: 100 }),
+      })),
+    ],
+  });
+  const v = await read();
+  expect(v.localRival).toMatchObject({
+    runs: 2,
+    weapons: "light",
+    name: "OldName",
+    damage: 3 * (1000 + 10 * total(v.hulls.SENTINEL.cost)),
+  });
+  const a = assess(v);
+  expect(a).toMatchObject({ recovering: false, fortify: true, bulwarks: 0 });
+  expect(a.guards).toBeGreaterThan(assess({ ...v, localRival: undefined }).guards);
+  expect(
+    actions(train, v).some((c) => c.action.kind === "ship" && c.action.type === "SENTINEL"),
+  ).toBe(true);
+  const defense = { ...v.p, home: { SENTINEL: 40 } };
+  expect(deployable(v, defense, "SENTINEL")).toBe(4);
+  expect(deployable(v, defense, "SENTINEL", true)).toBeGreaterThan(4);
+  expect(actions(explore, v).filter((c) => c.subject === "seller")).toHaveLength(0);
+
+  await prisma.planetBuilding.updateMany({
+    where: { planetId: "pilot", type: "SHIPYARD" },
+    data: { level: 6 },
+  });
+  await prisma.user.update({ where: { id: "pilot" }, data: { playerClass: "Bastion" } });
+  const bastion = { ...(await read()), memory: { skill: "Competitive" as const } };
+  const heavy = { ...bastion, localRival: { ...v.localRival!, weapons: "heavy" } };
+  expect(assess(bastion).bulwarks).toBeGreaterThan(assess(heavy).bulwarks);
+  expect(assess(heavy).guards).toBeGreaterThan(assess(bastion).guards);
+  expect(
+    actions(train, bastion).some((c) => c.action.kind === "ship" && c.action.type === "BULWARK"),
+  ).toBe(true);
+});
+
+it("scouts a renamed attacker, waits for an opening and uses a real paid-for fleet", async () => {
+  const read = await setup();
+  await prisma.user.updateMany({ data: { riftJoinedAt: new Date(0), colonyLicenses: 1 } });
+  await prisma.planetShip.create({ data: { type: "SCANNER", count: 10, planetId: "pilot" } });
+  const now = Date.now();
+  await prisma.message.create({
+    data: {
+      ...hostile(now - 9 * hour),
+      title: "Raid",
+      category: "ATTACK",
+      senderId: "0",
+      recipientId: "pilot",
+      tags: ["combat", "defense", "defeat"],
+    },
+  });
+  const v = await read();
+  const target = (v: View) => actions(explore, v).filter((c) => c.subject === "seller");
+  expect(target(v)).toMatchObject([
+    { activity: "Scan", action: { mode: "DEEP", ships: { SCANNER: 10 } } },
+  ]);
+  expect(target(v)[0].reason).toContain("OldName");
+  const key = profileKey("seller");
+  const contacts = [
+    { key, scan: true, at: now - hour },
+    { key, scan: true, at: now - 2 * hour },
+  ];
+  expect(target({ ...v, memory: { contacts } })).toEqual([]);
+  expect(target({ ...v, policy: settings([{ range: 1 }], now) })).toEqual([]);
+  expect(target({ ...v, p: { ...v.p, incoming: 1 } })).toEqual([]);
+  const intel = async (returnAt: number | null, age = 60000) => {
+    const time = new Date(now - age).toISOString();
+    const data = {
+      ownerId: "seller",
+      shipsOnPlanet: [],
+      buildings: [],
+      resources: { titanium: 10000, silicate: 1500, isotope: 1000 },
+      shipsAway: [
+        {
+          ships: [{ type: "SENTINEL", count: 120 }],
+          returnAt: returnAt && new Date(returnAt).toISOString(),
+        },
+      ],
+      times: { shipsAway: time, shipsOnPlanet: time, buildings: time, resources: time },
+    };
+    await prisma.scanReport.upsert({
+      where: { userId_planetId: { userId: "pilot", planetId: "seller" } },
+      create: { userId: "pilot", planetId: "seller", data },
+      update: { data },
+    });
+    return read();
+  };
+  expect(target(await intel(null))).toEqual([]);
+  expect(target(await intel(now + 10000))).toEqual([]);
+  expect(target(await intel(now + hour, 2 * hour)).some((c) => c.activity === "Raid")).toBe(false);
+  const open = await intel(now + hour);
+  const [raid] = target(open);
+  expect(raid.reason).toMatch(/Counterraid .*before warships return/);
+  expect(raid.action).toMatchObject({ mission: "ATTACK", owner: "seller" });
+  expect(target({ ...open, memory: { contacts: [{ key, scan: false, at: now }] } })).toEqual([]);
+  await prisma.$transaction((tx) => execute(tx, "pilot", "pilot", raid.action));
+  const after = await read();
+  expect(after.p.home.FIGHTER).toBeGreaterThan(0);
+  expect(after.p.home.FIGHTER + after.p.away.FIGHTER).toBe(12);
+  expect(target(after)).toEqual([]);
+});
+
+it("lets experienced pilots coordinate profitable waves only with logistics and safe origins", async () => {
+  const read = await setup();
+  await prisma.user.updateMany({ data: { riftJoinedAt: new Date(0) } });
+  await prisma.spaceObject.create({
+    data: {
+      id: "port",
+      type: "PLANET",
+      name: "Port",
+      x: -3,
+      y: 1,
+      planet: { create: { ownerId: "pilot", ships: { create: { type: "FIGHTER", count: 40 } } } },
+    },
+  });
+  const time = new Date().toISOString();
+  await prisma.scanReport.create({
+    data: {
+      userId: "pilot",
+      planetId: "seller",
+      data: {
+        ownerId: "seller",
+        shipsOnPlanet: [],
+        shipsAway: [],
+        buildings: [],
+        resources: { titanium: 10000, silicate: 2000, isotope: 3000 },
+        times: { shipsAway: time, shipsOnPlanet: time, buildings: time, resources: time },
+      },
+    },
+  });
+  const expert = async () => ({ ...(await read()), memory: { skill: "Competitive" as const } });
+  const raid = (v: View) => actions(explore, v).find((c) => c.activity === "Raid")!.action;
+  const alone = await expert();
+  expect(raid(alone)).not.toHaveProperty("waves", expect.any(Array));
+  expect(assess(alone).fighters).toBeGreaterThan(
+    assess({ ...alone, memory: { skill: "Average" } }).fighters,
+  );
+  expect(assess({ ...alone, raids: [8000] }).fighters).toBeGreaterThan(assess(alone).fighters);
+  await prisma.researchedNode.create({ data: { userId: "pilot", nodeId: "LOGISTICS" } });
+  const v = await expert();
+  const order = raid(v);
+  expect(order).toMatchObject({ sync: true, waves: [{ originId: "pilot" }, { originId: "port" }] });
+  expect(
+    raid({ ...v, rows: v.rows.map((q) => (q.id === "port" ? { ...q, incoming: 1 } : q)) }),
+  ).not.toHaveProperty("waves", expect.any(Array));
+  await prisma.$transaction((tx) => execute(tx, v.id, v.p.id, order));
+  const launched = await prisma.fleetMovement.findMany({ where: { userId: "pilot" } });
+  expect(launched).toHaveLength(2);
+  expect(launched[0].arrivalTime).toEqual(launched[1].arrivalTime);
+});
 
 it("spreads every style across all three schedules independently of row order", () => {
   const pilots = startingRoster(150).map(([id, routine]) => ({ id, routine }));

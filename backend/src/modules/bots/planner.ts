@@ -16,12 +16,16 @@ export const capabilities: Record<string, Propose> = {
   respond,
   cooperate,
 };
-export const controllerVersion = 5;
+export const controllerVersion = 6;
 export function plan(v: View, seed: string, version: string) {
   const strategy = assess(v);
   v = { ...v, strategy };
   const candidates: Choice[] = [],
     notes: string[] = [];
+  if (strategy.fortify && strategy.enemy)
+    notes.push(
+      "Preparing for " + strategy.enemy.name + " · " + strategy.enemy.weapons + " weapons",
+    );
   if (strategy.preparing)
     notes.push("Before logout · next visit in ~" + Math.ceil(strategy.horizon / 60) + " min");
   if (strategy.recovering) notes.push("Rebuilding the home fleet before expansion");

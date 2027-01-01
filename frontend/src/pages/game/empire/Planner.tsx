@@ -1,3 +1,5 @@
+import { isNight } from "@/lib/night";
+import { useUniverseTime } from "@/components/game/NightDefense";
 import { ModelImage } from "@/components/game/ModelImage";
 import { confirmHostility } from "../Commander";
 import { useGame } from "@/context/GameContext";
@@ -56,6 +58,7 @@ function Expedition({
   draft,
 }: Props & { close: () => void }) {
   const { user, refreshUser } = useGame();
+  const universeTime = useUniverseTime();
   const view = useSheet(target.id),
     d = view.data;
   const [chosen, setChosen] = useState<Record<string, Wave>>({}),
@@ -77,7 +80,7 @@ function Expedition({
         Math.min(...Object.keys(ships).map((k) => d!.ships[k].speed)),
     );
   const last = Math.max(0, ...waves.map(seconds));
-  const clock = (sec: number) => new Date(Date.now() + sec * 1000).toLocaleTimeString();
+  const clock = (sec: number) => new Date(universeTime + sec * 1000).toLocaleTimeString();
   const count = waves.reduce((n, w) => n + Object.values(w.ships).reduce((a, b) => a + b, 0), 0);
   const selected: Counts = {};
   for (const w of waves)
@@ -136,7 +139,11 @@ function Expedition({
         targetId: target.id,
         owner: target.owner,
         expectedSiege: target.conquest?.id ?? null,
-        waves: waves.map((w) => ({ originId: w.planet.id, ships: w.ships })),
+        waves: waves.map((w) => ({
+          originId: w.planet.id, ships: w.ships,
+          expectedNight: mission === "ATTACK" && target.owner !== "SYSTEM"
+            ? isNight(universeTime + (sync ? last : seconds(w)) * 1000) : undefined,
+        })),
       });
       void refreshUser();
       toast.success(waves.length + " fleets dispatched");
@@ -237,6 +244,7 @@ function Expedition({
                   !result.skipped &&
                   (mission === "ATTACK" || (mission === "SUPPORT" && target.conquest?.id)) && (
                     <small>
+                      {result.nightDefense && "Night defense +100% · "}
                       {result.draw ? "Draw" : result.attackerWon ? "Victory" : "Defeat"} ·{" "}
                       {fmt(sum(w.ships) - sum(result.attackerRemaining))} lost ·{" "}
                       {fmt(sum(result.defenderRemaining))} defenders left
@@ -316,6 +324,7 @@ function Expedition({
             flight={sync ? last : seconds(waves[0])}
             selected={selected}
             waves={waves.map((w) => w.ships)}
+            waveSeconds={waves.map((w) => sync ? last : seconds(w))}
             config={config}
           >
             {origins}

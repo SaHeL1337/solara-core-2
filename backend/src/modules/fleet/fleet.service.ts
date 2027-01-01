@@ -1,3 +1,4 @@
+import { isNight } from "../combat/night";
 import { arrivals } from "../resources/arrivals";
 import { forecast as riftForecast } from "../rifts/planner";
 import { profileKey } from "../users/names";
@@ -33,6 +34,7 @@ export class FleetService {
     expeditionMode?:unknown, expectedCondition?:unknown,
     expectedCommander?: string,
     riftLossLimit?: number,
+    expectedNight?: boolean,
   ) {
     return command(outer, async (tx: any) => {
       await tx.$queryRaw`SELECT id FROM "Planet" WHERE id=${originId} FOR UPDATE`;
@@ -223,6 +225,10 @@ export class FleetService {
 
       const startTime = new Date();
       const arrivalTime = new Date(startTime.getTime() + (travelTimeSec + workSeconds) * 1000);
+      if (expectedNight !== undefined && owner && owner !== "SYSTEM" &&
+          (missionType === "ATTACK" || missionType === "CONQUER") &&
+          expectedNight !== isNight(+arrivalTime))
+        throw new Error("Night defense changed at arrival. Review the new estimate before launching.");
       if (targetObject.siteKind === "PIRATE" && expectedOutpost !== undefined) {
         const next=targetObject.reinforceAt && arrivalTime>=targetObject.reinforceAt ? reinforced(targetObject):undefined;
         if((next?.name??targetObject.name)!==expectedOutpost) throw Error("Pirate reinforcements changed the forecast. Review the raid.");

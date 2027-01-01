@@ -1,3 +1,5 @@
+import { useUniverseTime } from "@/components/game/NightDefense";
+import { isNight } from "@/lib/night";
 import { RiftForecast, useRiftPlan } from "./RiftPlan";
 import { ModelImage } from "@/components/game/ModelImage";
 import { Expedition } from "./Expeditions";
@@ -55,6 +57,7 @@ export default function Fleet({ order }: { order?: MapOrder }) {
 }
 function FleetForm({ order }: { order?: MapOrder }) {
   const { selectedPlanet, user, refreshUser } = useGame();
+  const universeTime = useUniverseTime();
   const selectedPlanetId = selectedPlanet?.id;
 
   const [targetX, setTargetX] = useState<string>("");
@@ -241,6 +244,8 @@ function FleetForm({ order }: { order?: MapOrder }) {
         targetId: targetInfo?.id || "",
         missionType,
         expectedSiege: targetInfo?.conquest?.id ?? null,
+        expectedNight: hostile && !neutral && (missionType === "ATTACK" || missionType === "CONQUER")
+          ? isNight(universeTime + etaSeconds * 1000) : undefined,
         riftLossLimit: operation ? riftOrder.plan?.cost : undefined,
         expectedOutpost: pirate ? arrivalSite?.name : undefined,
         ships: Object.fromEntries(dispatchShips),
@@ -608,6 +613,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
                 selected={Object.fromEntries(dispatchShips)}
                 choose={setSelectedShips}
                 flight={etaSeconds}
+                distance={Math.hypot(targetInfo.x - selectedPlanet.x, targetInfo.y - selectedPlanet.y)}
                 active={active}
                 neutral={neutral}
                 own={!!own}

@@ -1,4 +1,5 @@
 import { ModelImage } from "@/components/game/ModelImage";
+import { isNight } from "@/lib/night";
 import { SiegeBattery } from "./SiegeBattery";
 import { shipArt } from "@/lib/shipArt";
 import WikiLink from "@/wiki/WikiLink";
@@ -129,7 +130,8 @@ function Siege({ id }: { id: string }) {
 
   const { totalHoldingPopulation: population, minimumPopulation: minimum, nextChange: delta } = data;
   const wormhole = data.type === "wormhole";
-  const firing = !data.colonizing && !wormhole && data.damage > 0 && population > 0;
+  const paused = !wormhole && !data.colonizing && isNight(now);
+  const firing = !paused && !data.colonizing && !wormhole && data.damage > 0 && population > 0;
   const leading = user?.id === data.initiatorId;
   const defense = user?.id === data.ownerId;
   const participating = leading || defense || players.some((p) => p.userId === user?.id);
@@ -197,11 +199,12 @@ function Siege({ id }: { id: string }) {
           </div>
         </div>
         {!wormhole && !data.colonizing && (
-          <SiegeBattery key={data.id} siege={data} now={now} failed={failed} />
+          <SiegeBattery key={data.id} siege={data} now={now} failed={failed} paused={paused} />
         )}
         <div className="siege-meter" data-losing={declining}>
+          {paused && <p className="mb-3 text-blue-200">Control and volleys resume at 08:00 UTC. Relief and reinforcements can still land.</p>}
           <div>
-            <strong>{data.progress}%</strong> <b>{trend}</b>
+            <strong>{data.progress}%</strong> <b>{paused ? "Night pause" : trend}</b>
             <span>
               {Math.floor(data.conquestPoints * 10) / 10} / {data.conquestPointsRequired} pts
             </span>

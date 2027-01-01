@@ -4,7 +4,7 @@ import { accountForMarket } from "../market/bookings";
 import { storageLimit } from "../resources/storage";
 import { prisma } from "../../lib/prisma";
 import { holdings, lockHoldings, saveStocks, type Tx } from "../empire/holdings";
-import { materials, total } from "../mining/rules";
+import { materials, total, type Ore } from "../mining/rules";
 import { getTemplates } from "../templates/templates.service";
 import { dispatch, forecast, ore, prepare, travel, type Port } from "./freight";
 import type { Freight, Prisma } from "../../generated/prisma";
@@ -19,9 +19,14 @@ const deficit = (port: Port, k: Key, seconds: number) => {
   const target = cost(port, k);
   return target <= port.p.storageCapacity && stock < target;
 };
-const supply = (port: Port, k: Key) => {
+const overflowing = ({ p }: Port, k: Key) => p[k] > p.storageCapacity * 0.9;
+const supply = (port: Port, k: Key, inTransit: boolean) => {
   const p = port.p;
-  if (p[k] <= p.storageCapacity * 0.9) return 0;
+  if (!overflowing(port, k)) {
+    // Don't take another tenth every minute during a long flight.
+    if (inTransit) return 0;
+    return Math.max(0, Math.min(Math.floor(p[k] / 10), p[k] - cost(port, k)));
+  }
   return Math.max(0, p[k] - Math.max(Math.ceil(0.75 * p.storageCapacity), cost(port, k)));
 };
 function demand(port: Port, k: Key, seconds: number) {
@@ -82,6 +87,13 @@ export function propose(ports: Port[], active: Freight[], now: Date, userId: str
   const groups = new Map<string, Port[]>();
   const status = new Map<string, string>();
   const outgoing: Prisma.FreightCreateManyInput[] = [];
+  const shipping = new Map<string, Set<Key>>();
+  for (const f of active) {
+    if (!f.automatic || f.phase !== "OUTBOUND") continue;
+    const keys = shipping.get(f.originId) ?? new Set<Key>();
+    for (const k of materials) if ((f.cargo as Ore)[k]) keys.add(k);
+    shipping.set(f.originId, keys);
+  }
   const busy = new Set(
     active.filter((f) => f.phase === "OUTBOUND").map((f) => f.originId + "/" + f.destinationId),
   );
@@ -106,7 +118,8 @@ export function propose(ports: Port[], active: Freight[], now: Date, userId: str
         continue;
       }
       const budget = a.free - Math.ceil(a.limit / 4);
-      const surplus = ore((k) => supply(a, k));
+      const inTransit = shipping.get(p.id);
+      const surplus = ore((k) => supply(a, k, !!inTransit?.has(k)));
       const waiting = p.siege
         ? "Exports paused during siege"
         : !a.level
@@ -114,9 +127,11 @@ export function propose(ports: Port[], active: Freight[], now: Date, userId: str
           : budget < 100
             ? "Cargo in use · 25% reserved for manual trips"
             : !total(surplus)
-              ? materials.some((k) => p[k] > 0.9 * p.storageCapacity && cost(a, k) >= p[k])
+              ? materials.some((k) => p[k] > 0 && cost(a, k) >= p[k])
                 ? "Reserved for " + a.next?.name
-                : "No surplus above 90%"
+                : inTransit
+                  ? "Supplies in transit"
+                  : "No stock available to share"
               : null;
       if (waiting) {
         status.set(p.id, waiting);
@@ -130,14 +145,20 @@ export function propose(ports: Port[], active: Freight[], now: Date, userId: str
       const routes = [...nearby]
         .map((b) => {
           const seconds = travel(p, b.p);
-          const priority = materials.some((k) => surplus[k] && deficit(b, k, seconds));
-          return { b, seconds, priority };
+          const wanted = ore((k) => {
+            const amount = Math.min(surplus[k], demand(b, k, seconds));
+            if (!amount || overflowing(a, k)) return amount;
+            // Sharing should never reverse the stock gap and invite a return shipment.
+            const gap = p[k] - forecast(b, k, seconds);
+            return Math.max(0, Math.min(amount, Math.floor(gap / 2)));
+          });
+          const priority = materials.some((k) => wanted[k] && deficit(b, k, seconds));
+          return { b, seconds, priority, wanted };
         })
         .sort((l, r) => Number(r.priority) - Number(l.priority) || l.seconds - r.seconds);
       status.set(p.id, "No matching shortage after incoming cargo and production");
-      for (const { b, seconds } of routes) {
+      for (const { b, seconds, wanted } of routes) {
         if (busy.has(b.p.id + "/" + p.id)) continue;
-        const wanted = ore((k) => Math.min(surplus[k], demand(b, k, seconds)));
         if (!total(wanted)) continue;
         // Proportional shares keep a small hub from repeatedly shipping only titanium.
         const fraction = Math.min(1, budget / total(wanted));

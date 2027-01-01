@@ -2,6 +2,7 @@ import { occupationAt } from "../conquest/progress";
 import { resolveBattle } from "../combat/engine";
 import { flight } from "../empire/operations";
 import { total } from "../mining/rules";
+import { profileKey } from "../users/names";
 import type { Propose } from "./economy";
 import type { View } from "./observe";
 import { assess, deployable } from "./strategy";
@@ -10,10 +11,10 @@ import { estimateConquest, estimateRaid, formations, garrison, units } from "./t
 
 const distance = (a: { x: number; y: number }, b: { x: number; y: number }) =>
   Math.hypot(a.x - b.x, a.y - b.y);
-function available(v: View, p: View["p"]) {
+function available(v: View, p: View["p"], relief = false) {
   return Object.fromEntries(
     Object.keys(p.home).flatMap((type) => {
-      const n = deployable(v, p, type);
+      const n = deployable(v, p, type, relief);
       return n && v.hulls[type]?.offense > 0 ? [[type, n]] : [];
     }),
   ) as Record<string, number>;
@@ -29,7 +30,7 @@ export const explore: Propose = (v, out, notes) => {
   const raider = a.aggressive,
     pioneer = style === "Pioneer";
   const colony = p.home.COLONY_SHIP > 0 && v.license.free > 0;
-  const attacking = v.flights.some(
+  const attacks = v.flights.filter(
     (f) => ["CONQUER", "ATTACK"].includes(f.missionType) && f.status !== "RETURNING",
   );
   const scanning = v.flights.filter(
@@ -37,6 +38,7 @@ export const explore: Propose = (v, out, notes) => {
   ).length;
   const probes = p.home.SCANNER || 0;
   const wings = formations(ships);
+  const contacts = (v.memory.contacts ?? []).filter((c) => now - c.at < 6 * 3600000);
   const losses = v.battles.filter((b) => b.attacking && !b.won && now - b.at < 6 * 3600000);
   const last = v.memory.recent ?? [];
   if (p.siege || p.incoming || a.recovering || losses.length >= 3) {
@@ -48,6 +50,17 @@ export const explore: Propose = (v, out, notes) => {
     if (w.protected || w.siege || d > v.policy.range || onWay(v, w.id)) continue;
     const r = w.report,
       neutral = w.owner === "SYSTEM";
+    const key = neutral ? "" : profileKey(w.owner);
+    const enemy = v.rivals.find((e) => e.key === key && e.pressure >= 5);
+    const history = contacts.filter((q) => q.key === key);
+    const strikes = history.filter((q) => !q.scan);
+    if (strikes.length >= 2 || strikes.some((q) => now - q.at < 3600000)) continue;
+    const interested = !!enemy || (!neutral && (a.grade >= 2 || raider));
+    const priority = enemy
+      ? 24 + Math.min(12, enemy.runs * 4) + (enemy.origin === w.id ? 8 : 0)
+      : interested
+        ? 12
+        : 0;
     const recent = v.battles.filter((b) => b.attacking && b.x === w.x && b.y === w.y);
     const failed = losses.filter((b) => b.x === w.x && b.y === w.y);
     if (failed.length > 1 || recent.some((b) => now - b.at < 3600000)) continue;
@@ -57,23 +70,25 @@ export const explore: Propose = (v, out, notes) => {
       !r?.ships ||
       !r.fleetAt ||
       r.fleetAt > now ||
-      now - r.fleetAt > (neutral ? 360 : raider ? 90 : 50) * 60000 ||
-      (!neutral && now - r.buildingsAt > 90 * 60000) ||
+      now - r.fleetAt > (neutral ? 360 : interested ? 60 : 50) * 60000 ||
+      (!neutral && (!r.buildingsAt || r.buildingsAt > now || now - r.buildingsAt > 90 * 60000)) ||
+      (enemy && r.fleetAt < enemy.at) ||
+      (interested && !r.awayKnown && now - r.at >= 35 * 60000) ||
       recent.some((b) => b.at >= r.fleetAt)
     ) {
       if (probes < 2 || scanning >= (raider ? 2 : 1) || (r && now - r.at < 35 * 60000)) continue;
+      const scans = history.filter((q) => q.scan);
+      if (scans.length >= 2 || scans.some((q) => now - q.at < 35 * 60000)) continue;
       if (last.filter((m) => m.key === "SCAN/" + w.id && now - m.at < 6 * 3600000).length >= 2)
         continue;
-      const count = Math.min(probes, Math.max(neutral ? 4 : a.grade >= 2 ? 10 : 6, r?.retry || 0));
-      const mode =
-        count < 5 || (!neutral && a.grade >= 2 && count >= 8) || r?.failed || (r && !r.ships)
-          ? "DEEP"
-          : "STANDARD";
+      const count = Math.min(probes, Math.max(neutral ? 4 : interested ? 10 : 6, r?.retry || 0));
+      const mode = count < 5 || interested || r?.failed || (r && !r.ships) ? "DEEP" : "STANDARD";
       out.push({
         activity: "Scan",
         subject: w.id,
         value:
           52 +
+          priority +
           (raider ? 15 : 0) +
           (colony ? 14 : 0) +
           bias -
@@ -81,7 +96,13 @@ export const explore: Propose = (v, out, notes) => {
           (neutral && !raider ? 5 : 0) +
           (!neutral && d <= 25 && a.grade >= 2 ? 13 : 0),
         reason:
-          "Survey " +
+          (enemy
+            ? "Scout " +
+              enemy.name +
+              " after " +
+              enemy.runs +
+              (enemy.runs === 1 ? " attack · " : " attacks · ")
+            : "Survey ") +
           label +
           " · " +
           count +
@@ -100,8 +121,18 @@ export const explore: Propose = (v, out, notes) => {
       });
       continue;
     }
-    if (attacking || (failed.length && now - failed[0].at < 3 * 3600000)) continue;
-    const risk = (raider ? 1.12 : 1.55) + losses.length * 0.35 + (a.losing || a.danger ? 0.45 : 0);
+    // A pirate run shouldn't consume a short window against a rival. Count
+    // its deployed ships against the home reserve as usual.
+    if (
+      attacks.some((f) => !interested || !!f.targetOwner || f.missionType === "CONQUER") ||
+      (failed.length && now - failed[0].at < 3 * 3600000)
+    )
+      continue;
+    const risk =
+      (raider ? 1.12 : 1.55) +
+      losses.length * 0.35 +
+      (a.losing || a.danger ? 0.45 : 0) +
+      (!neutral && !r.awayKnown ? 0.5 : 0);
     const launch = v.launchAt ?? now;
     const defense = neutral ? 0 : r.defense;
     const intel = Math.ceil((now - r.fleetAt) / 60000) + "m report · defense " + defense;
@@ -128,6 +159,7 @@ export const explore: Propose = (v, out, notes) => {
             label +
             " · " +
             intel +
+            (best.nightDefense ? " · night defense +100%" : "") +
             (best.strength
               ? " · " + best.strength + " surviving strength · ~" + best.minutes + "m"
               : " · unopposed"),
@@ -138,6 +170,7 @@ export const explore: Propose = (v, out, notes) => {
             owner: w.owner,
             siege: null,
             ships: best.fleet,
+            expectedNight: best.nightDefense,
           },
         });
       else notes.push(label + " · unlikely to win and sustain occupation");
@@ -145,6 +178,8 @@ export const explore: Propose = (v, out, notes) => {
     const stock = r.resources;
     if (
       !stock ||
+      !r.stockAt ||
+      r.stockAt > now ||
       now - r.stockAt > 90 * 60000 ||
       total(stock) < 350 ||
       !Object.keys(ships).length ||
@@ -152,15 +187,25 @@ export const explore: Propose = (v, out, notes) => {
     )
       continue;
     const raids = wings.map((group) => [{ originId: p.id, ships: group }]);
-    if (a.grade >= 2 && ships.FIGHTER >= 12) {
-      // A lighter wing can leave a reserve and beat a slow mixed fleet home.
-      for (const share of [0.35, 0.65])
+    if (interested && ships.FIGHTER >= 4) {
+      // Full speed can beat a returning fleet even when a mixed wing cannot.
+      for (const share of [0.35, 0.65, 1])
         raids.push([{ originId: p.id, ships: { FIGHTER: Math.floor(ships.FIGHTER * share) } }]);
     }
-    // Bound the search. Only Raiders coordinate other nearby, safe ports.
-    if (raider && v.research.researched.includes("LOGISTICS")) {
+    // Keep the search bounded and leave recovering colonies alone.
+    if ((raider || (interested && a.grade >= 2)) && v.research.researched.includes("LOGISTICS")) {
       const nearby = v.rows
-        .filter((q) => q.id !== p.id && !q.siege && !q.incoming && distance(q, w) <= v.policy.range)
+        .filter(
+          (q) =>
+            q.id !== p.id &&
+            !q.siege &&
+            !q.incoming &&
+            distance(q, w) <= v.policy.range &&
+            !v.battles.some(
+              (b) =>
+                !b.attacking && !b.won && b.x === q.x && b.y === q.y && now - b.at < 6 * 3600000,
+            ),
+        )
         .sort((a, b) => distance(a, w) - distance(b, w));
       const waves = [{ originId: p.id, ships }];
       for (const q of nearby) {
@@ -182,14 +227,23 @@ export const explore: Propose = (v, out, notes) => {
             ),
           ),
         );
-        const defenders = garrison(r, launch + seconds * 1000);
-        const estimate = estimateRaid(waves, defenders, defense, stock, r.shield);
+        const arrival = launch + seconds * 1000;
+        const defenders = garrison(r, arrival);
+        const opening = r.returning.some(
+          (f) => f.at > arrival && f.ships.some((s) => s.count > 0 && v.hulls[s.type]?.offense > 0),
+        );
+        const estimate = estimateRaid(waves, defenders, defense, stock, r.shield, arrival, neutral);
         // A high ratio alone cannot pay for lost ships, especially when
         // civilian cargo is shielded. Preserve the more cautious styles.
         const gain = estimate.loot - estimate.cost * (a.losing ? 1.8 : raider ? 1 : 1.25);
         if (estimate.margin < risk || estimate.loot < 350 || gain <= 0) return [];
         return [
-          { ...estimate, waves, value: gain / (seconds + 120) / (1 + (waves.length - 1) * 0.4) },
+          {
+            ...estimate,
+            waves,
+            opening,
+            value: gain / (seconds + 120) / (1 + (waves.length - 1) * 0.4),
+          },
         ];
       })
       .sort((a, b) => b.value - a.value)[0];
@@ -203,18 +257,22 @@ export const explore: Propose = (v, out, notes) => {
       subject: w.id,
       value:
         53 +
+        priority +
+        (raid.opening ? 18 : 0) +
         (raider ? 24 : 0) +
         bias -
         d * 0.52 +
         Math.min(20, raid.value * 3) -
         recent.length * 15,
       reason:
-        "Raid " +
+        (enemy ? "Counterraid " + enemy.name + " · " : "Raid ") +
         label +
+        (raid.opening ? " · before warships return" : "") +
         " · " +
         intel +
         " · shield " +
         r.shield +
+        (raid.nightDefense ? " · night defense +100%" : "") +
         (waves.length > 1 ? " · " + waves.length + " waves" : "") +
         " · ~" +
         raid.loot +
@@ -228,6 +286,7 @@ export const explore: Propose = (v, out, notes) => {
         owner: w.owner,
         siege: null,
         ships: waves[0].ships,
+        expectedNight: raid.nightDefense,
         waves: waves.length > 1 ? waves : undefined,
         sync: waves.length > 1,
       },
@@ -236,7 +295,7 @@ export const explore: Propose = (v, out, notes) => {
 };
 export const respond: Propose = (v, out) => {
   const { p, alerts } = v;
-  const ships = available(v, p);
+  const ships = available(v, p, true);
   const strength = power(v, ships);
   for (const s of alerts.operations) {
     if (!s.ownerId || !s.failing || s.initiatorId !== v.id) continue;

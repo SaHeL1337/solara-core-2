@@ -14,6 +14,7 @@ export type Opposition = {
   stock?: Stock;
 };
 export type WaveResult = {
+  nightDefense?: boolean;
   attackerWon: boolean;
   draw: boolean;
   skipped?: boolean;
@@ -25,6 +26,7 @@ export type WaveResult = {
   cargo: number;
 };
 export type Prediction = WaveResult & {
+  profit?: number;
   projectedDefenders?: Counts;
   endedBeforeArrival?: boolean;
   loot?: Stock;

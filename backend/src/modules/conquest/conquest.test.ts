@@ -2,13 +2,20 @@ import { fleetService } from "../fleet/fleet.service";
 import { jobService } from "../jobs/job.service";
 import request from "supertest";
 import app from "../../app";
-import { expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { prisma } from "../../lib/prisma";
 import { conquestForecast } from "./progress";
 import { conquestService } from "./conquest.service";
 import { getUserState } from "../users/users.service";
 import { profileKey } from "../users/names";
 import { resolveBattle } from "../combat/engine";
+
+beforeEach(() => {
+  const day = new Date();
+  day.setUTCHours(12, 0, 0, 0);
+  vi.setSystemTime(day);
+});
+afterEach(() => { vi.useRealTimers(); });
 
 const lastTickAt = new Date("2026-01-01T10:00:00Z");
 const now = new Date("2026-01-01T10:03:00Z");
@@ -175,7 +182,8 @@ it("warns defenders at launch and gives escorted colony ships the full 15 minute
   expect(incoming.map((f) => f.arrivalTime)).toEqual([raid.arrivalTime, conquest.arrivalTime]);
 });
 
-it("settles an empty world in one tick with no escort and no ship transfer", async () => {
+it("settles an empty world at night in one tick with no escort and no ship transfer", async () => {
+  vi.setSystemTime(new Date("2027-01-02T03:00:00Z"));
   await setup("SYSTEM");
   await prisma.planetBuilding.createMany({
     data:["TITANIUM_MINE","SILICATE_MINE","ISOTOPE_COLLECTOR"].map(type=>({type,level:1,planetId:"world"}))
@@ -627,4 +635,45 @@ it("carries partial battery damage into the next heavy ship volley and its forec
   expect(await prisma.planet.findUnique({ where: { id: "home" } })).toMatchObject({
     population: 54,
   });
+});
+
+it("settles a delayed raid by impact time and records the bonus on both reports", async () => {
+  await setup();
+  vi.setSystemTime(new Date("2027-01-02T07:59:59Z"));
+  await prisma.planetShip.updateMany({where:{planetId:"world",type:"FIGHTER"},data:{count:60}});
+  await fleetService.dispatchFleet("a","home","world","ATTACK",{FIGHTER:15});
+  vi.setSystemTime(new Date("2027-01-02T08:00:01Z"));
+  await jobService.processFleetMovements();
+  const reports = await battles();
+  expect(reports).toHaveLength(2);
+  for (const {report} of reports) expect(report).toMatchObject({
+    nightDefense:true,totalDefenderDefense:1200,attackerWon:false
+  });
+});
+
+it("keeps a siege and its battery frozen overnight and resumes once with leftover time", async () => {
+  await setup();
+  await prisma.planetBuilding.create({data:{planetId:"world",type:"PLANETARY_DEFENSE",level:1}});
+  vi.setSystemTime(new Date("2027-01-02T21:58:00Z"));
+  const f = await send("a","home","CONQUER",100);
+  const check = async (stamp:string) => {
+    vi.setSystemTime(new Date(stamp));
+    await jobService.processConquestTicks();
+    return prisma.fleetShip.findFirstOrThrow({where:{fleetMovementId:f.id,type:"FIGHTER"}});
+  };
+  expect((await check("2027-01-03T03:00:00Z")).count).toBe(100);
+  expect((await check("2027-01-03T08:02:59Z")).count).toBe(100);
+  expect((await check("2027-01-03T08:03:00Z")).count).toBe(98);
+  expect((await check("2027-01-03T08:03:01Z")).count).toBe(98);
+});
+
+it("rejects a stale daylight estimate without committing ships", async () => {
+  await setup();
+  vi.setSystemTime(new Date("2027-01-02T22:00:00Z"));
+  await expect(fleetService.dispatchFleet("a", "home", "world", "ATTACK", { FIGHTER: 25 },
+    undefined, null, undefined, undefined, undefined, undefined, undefined, undefined, false,
+  )).rejects.toThrow("Night defense changed");
+  expect(await prisma.fleetMovement.count()).toBe(0);
+  expect(await prisma.planetShip.findFirst({where:{planetId:"home",type:"FIGHTER"}}))
+    .toMatchObject({count:200});
 });

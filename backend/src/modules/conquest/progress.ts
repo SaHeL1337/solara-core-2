@@ -1,7 +1,10 @@
+import { advanceSiege, isNight } from "../combat/night";
 import { gameConfig } from "../../config/balance";
 import { spec } from "../rifts/rules";
 const rules = gameConfig.conquest;
 export const interval = rules.conquestTickIntervalMinutes;
+export const nextSiegeTick = (last: Date, colonizing: boolean) =>
+  advanceSiege(+last, interval * 60000, colonizing);
 export const minimum = rules.minimumPopulationForConquest;
 // Gentle opening and the original 200 strength per shot at the cap.
 export const siegeDamage = (level: number) => Math.round(1.5 * level + 0.425 * level ** 2);
@@ -61,6 +64,7 @@ export function conquestForecast(
     conquestPoints: number;
     conquestPointsRequired: number;
     lastTickAt: Date;
+    nextTickAt?: Date;
     lastStand?: boolean;
     defenseCarry?: number;
   },
@@ -70,7 +74,9 @@ export function conquestForecast(
   damage = 0,
   ships: Unit[] = [],
 ) {
-  const nextTickAt = new Date(+c.lastTickAt + interval * 60000);
+  const due = c.nextTickAt ? +c.nextTickAt : nextSiegeTick(c.lastTickAt, colonizing);
+  const paused = !colonizing && isNight(+now);
+  const nextTickAt = new Date(paused ? Math.max(due, advanceSiege(+now, 0)) : due);
   const goal = c.conquestPointsRequired;
   let carry = c.defenseCarry ?? 0;
   let points = c.conquestPoints,
@@ -93,7 +99,9 @@ export function conquestForecast(
     if (Math.abs(points) < 1e-8) points = 0;
     ticks++;
   } while (points >= -1e-8 && points < goal - 1e-8 && ticks < 100);
-  const resolutionAt = new Date(Math.max(+now, +nextTickAt) + (ticks - 1) * interval * 60000);
+  const resolutionAt = new Date(
+    Math.max(+now, advanceSiege(+nextTickAt, (ticks - 1) * interval * 60000, colonizing)),
+  );
   const failing = points < 0;
   return {
     progress: conquestPercent(c.conquestPoints, goal),
@@ -101,6 +109,7 @@ export function conquestForecast(
     minimumPopulation: colonizing ? 0 : minimum,
     serverTime: now,
     nextTickAt,
+    paused,
     nextChange,
     resolutionAt,
     estimatedMinutesRemaining: failing ? -1 : Math.ceil((+resolutionAt - +now) / 60000),
@@ -121,6 +130,7 @@ export function occupationAt(
     conquestPoints: number;
     nextTickAt: Date;
     serverTime: Date;
+    colonizing?: boolean;
     defenseCarry?: number;
     conquestPointsRequired: number;
     damage: number;
@@ -141,25 +151,26 @@ export function occupationAt(
       goal,
       holdingPopulation([{ ships }]),
       interval,
-      false,
+      siege.colonizing,
       siege.lastStand,
     );
     if (Math.abs(points) < 1e-8) points = 0;
     if (points < -1e-8 || points >= goal - 1e-8) return;
-    next += interval * 60000;
+    next = advanceSiege(next, interval * 60000, siege.colonizing);
   }
   const forecast = (army: Unit[]) =>
     conquestForecast(
       {
         conquestPoints: points,
         conquestPointsRequired: goal,
-        lastTickAt: new Date(next - interval * 60000),
+        lastTickAt: siege.serverTime,
+        nextTickAt: new Date(next),
         lastStand: siege.lastStand,
         defenseCarry: carry,
       },
       holdingPopulation([{ ships: army }]),
       new Date(eta),
-      false,
+      siege.colonizing,
       siege.damage,
       army,
     );

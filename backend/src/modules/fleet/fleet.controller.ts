@@ -30,6 +30,7 @@ export class FleetController {
         req.body.condition,
         req.body.expectedCommander,
         req.body.riftLossLimit,
+        req.body.expectedNight,
       );
 
       res.status(201).json({

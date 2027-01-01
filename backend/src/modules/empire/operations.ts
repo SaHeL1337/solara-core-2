@@ -1,10 +1,11 @@
+import { isNight } from "../combat/night";
 import { checkProtection } from "../users/protection";
 import { command, type CommandTx } from "../../lib/command";
 import { waveIds } from "../fleet/waves";
 import { spec } from "../rifts/rules";
 import { lockHoldings, type Counts } from "./holdings";
 
-type Wave = { originId: string; ships: Counts };
+type Wave = { originId: string; ships: Counts; expectedNight?: boolean };
 type Mission = "ATTACK" | "HOLD" | "SUPPORT";
 type Campaign = {
   targetId: string;
@@ -98,6 +99,16 @@ export async function launch(userId: string, input: Campaign, outer?: CommandTx)
         throw new Error("Some ships are no longer available. No orders were sent.");
       const slowest = Math.max(...flights.map((f) => f.seconds)),
         startTime = new Date();
+      if (
+        mission === "ATTACK" &&
+        owner !== "SYSTEM" &&
+        flights.some(
+          ({ seconds }, i) =>
+            waves[i].expectedNight !== undefined &&
+            waves[i].expectedNight !== isNight(+startTime + (sync ? slowest : seconds) * 1000),
+        )
+      )
+        throw new Error("Night defense changed at arrival. Review your waves before launching.");
       await tx.fleetMovement.createMany({
         data: flights.map(({ id, originId, seconds }) => ({
           id,

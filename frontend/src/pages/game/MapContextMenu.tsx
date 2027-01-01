@@ -1,4 +1,5 @@
 import { roster } from "./RiftPlan";
+import { NightClock } from "@/components/game/NightDefense";
 import { ScanRaid } from "./ScanRaid";
 import { Expedition } from "./Expeditions";
 import { FrontierPanel, type FrontierSite } from "./Frontier";
@@ -270,6 +271,7 @@ function ObjectPanel({
             {!isSelf && <span>{pending ? <ScanCountdown fleet={pending} /> : intel}</span>}
           </div>
         )}
+        {isPlanet && object.owner && object.owner !== "SYSTEM" && <NightClock planet />}
         {userPlanet && hasPlanning(user) && (
           <div className="colony-tags">
             {userPlanet.tags?.map((tag) => (
