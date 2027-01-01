@@ -19,3 +19,10 @@ src/scripts/*
 src/**/*.test.ts
 src/test_get_user.ts
 **/.env*
+**/*.env
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/private_key.json
+src/**/*.md
