@@ -937,6 +937,22 @@ img.NEUTRON_STAR {
   grid-template-columns: minmax(0,1fr);
   gap: 12px;
 }
+.intel-status, .target-summary small:has(.intel-age), .intel-age {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.intel-status {
+  justify-content: flex-end;
+  flex-shrink: 0;
+  max-width: 62%;
+  text-align: right;
+}
+.intel-age {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .target-summary,.trip-line {
   display: flex;
   align-items: baseline;
@@ -958,6 +974,15 @@ img.NEUTRON_STAR {
 }
 .target-summary strong {
   font-size: clamp(15px,1.15vw,18px);
+}
+.target-summary .estimated-stock {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  flex-basis: 100%;
+  gap: 2px 8px;
+  font-size: 14px;
+  text-transform: capitalize;
 }
 .decision-note {
   padding: 9px 12px;

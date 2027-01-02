@@ -34,6 +34,7 @@ type Props = {
   mission: CombatMission;
   config: Specs;
   draft?: Opposition;
+  mapOrder?: boolean;
   label: string;
   onSent: () => void;
 };
@@ -56,6 +57,7 @@ function Expedition({
   close,
   config,
   draft,
+  mapOrder,
 }: Props & { close: () => void }) {
   const { user, refreshUser } = useGame();
   const universeTime = useUniverseTime();
@@ -244,7 +246,7 @@ function Expedition({
                   !result.skipped &&
                   (mission === "ATTACK" || (mission === "SUPPORT" && target.conquest?.id)) && (
                     <small>
-                      {result.nightDefense && "Night defense +100% · "}
+                      {!mapOrder && result.nightDefense && "Night defense +100% · "}
                       {result.draw ? "Draw" : result.attackerWon ? "Victory" : "Defeat"} ·{" "}
                       {fmt(sum(w.ships) - sum(result.attackerRemaining))} lost ·{" "}
                       {fmt(sum(result.defenderRemaining))} defenders left
@@ -316,6 +318,7 @@ function Expedition({
           </small>
           <SiegePlanner
             target={target.id}
+            mapOrder={mapOrder}
             mission={mission}
             active={!!target.conquest?.id}
             neutral={target.owner === "SYSTEM"}

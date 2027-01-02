@@ -607,6 +607,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
               <SiegePlanner
                 key={targetInfo.id + missionType}
                 target={targetInfo.id}
+                mapOrder={!!order}
                 mission={missionType}
                 config={availableShips}
                 available={counts(choices)}
@@ -621,6 +622,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
                   missionType !== "CONQUER" && hasPlanning(user) && (user?.planets.length ?? 0) > 1
                     ? (draft) => (
                         <Planner
+                          mapOrder={!!order}
                           target={targetInfo}
                           label={String(validMission[1])}
                           mission={missionType}
