@@ -189,6 +189,7 @@ it("settles an empty world at night in one tick with no escort and no ship trans
     data:["TITANIUM_MINE","SILICATE_MINE","ISOTOPE_COLLECTOR"].map(type=>({type,level:1,planetId:"world"}))
   });
   await send("a", "home", "CONQUER", 0);
+  expect(await prisma.scanReport.count()).toBe(0);
   await tick("world");
   expect(await prisma.planet.findUnique({ where: { id: "world" } })).toMatchObject({
     ownerId:"a", population:482, populationCapacity:500
@@ -227,6 +228,9 @@ it("pauses construction, protects the colony ship and lets relief fight only occ
   await send("friend", "ally", "HOLD", 10);
   await send("b", "reserve", "SUPPORT", 100);
   expect((await order()).pausedAt).toBeNull();
+  expect(await prisma.scanReport.findMany()).toMatchObject([
+    { userId: "a", planetId: "world", data: { probeAt: null, ownerId: "b", buildings: [] } },
+  ]);
   expect(await prisma.chronicle.findMany()).toMatchObject([
     { kind: "siege", waves: 3, outcome: "relieved", publish: expect.any(Date) },
   ]);
@@ -544,6 +548,22 @@ it("keeps shielded stock on a neutral planet and awards the exact exposed cargo"
     silicate: 125,
     isotope: 11,
   });
+  await jobService.processFleetMovements();
+  const intel = await prisma.scanReport.findMany();
+  expect(intel).toMatchObject([{
+    userId: "a", planetId: "world",
+    data: {
+      ownerId: "SYSTEM", probeAt: null,
+      resources: { titanium: 250, silicate: 125, isotope: 11 },
+      buildings: expect.arrayContaining([
+        { type: "SHIELD_GENERATOR", level: 25 }, { type: "PLANETARY_DEFENSE", level: 20 },
+      ]),
+    },
+  }]);
+  expect(intel[0].data).not.toHaveProperty("shipsOnPlanet");
+  expect(intel[0].data).not.toHaveProperty("resistance");
+  expect(await prisma.message.count({ where: { tags: { has: "scan" } } })).toBe(0);
+  expect(report).not.toHaveProperty("buildings");
   const cargo = await prisma.fleetResource.findMany({ where: { fleetMovementId: fleet.id } });
   expect(Object.fromEntries(cargo.map((r) => [r.type.toLowerCase(), r.amount]))).toEqual(
     report.lootedResources,
@@ -558,6 +578,7 @@ it("does not start a siege when a tied invasion destroys the whole landing force
   });
   const invasion = await send("a", "home", "CONQUER", 10);
   expect(invasion.status).toBe("COMPLETED");
+  expect(await prisma.scanReport.count()).toBe(0);
   expect(invasion.ships.every((s) => !s.count)).toBe(true);
   expect(await prisma.conquest.count()).toBe(0);
   expect(await prisma.planetShip.count({ where: { planetId: "world", count: { gt: 0 } } })).toBe(0);
@@ -646,6 +667,7 @@ it("settles a delayed raid by impact time and records the bonus on both reports"
   await jobService.processFleetMovements();
   const reports = await battles();
   expect(reports).toHaveLength(2);
+  expect(await prisma.scanReport.count()).toBe(0);
   for (const {report} of reports) expect(report).toMatchObject({
     nightDefense:true,totalDefenderDefense:1200,attackerWon:false
   });

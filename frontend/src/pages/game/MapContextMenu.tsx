@@ -124,7 +124,10 @@ function ObjectPanel({
 
   const scannersAvailable = inventory ? (inventory.counts.SCANNER ?? 0) : null;
   const [readingScan, setReadingScan] = useState(false);
-  const [scanReport, setScanReport] = useState<Intel>();
+  const [report, setReport] = useState<{ target: string; owner?: string; intel: Intel }>();
+  const scanReport = report?.target === object.id && report.owner === object.owner
+    ? report.intel
+    : undefined;
 
   const distance = selectedPlanet
     ? Math.sqrt(Math.pow(object.x - selectedPlanet.x, 2) + Math.pow(object.y - selectedPlanet.y, 2))
@@ -138,10 +141,12 @@ function ObjectPanel({
       .then(({ data }) => {
         if (controller.signal.aborted) return;
         const r = data.data;
-        setScanReport(r?.data ? { ...r.data, createdAt: r.createdAt } : undefined);
+        setReport(r?.data ? {
+          target: object.id, owner: object.owner, intel: { ...r.data, createdAt: r.createdAt },
+        } : undefined);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setScanReport(undefined);
+        if (!controller.signal.aborted) setReport(undefined);
       });
     return () => controller.abort();
   }, [
@@ -200,9 +205,11 @@ function ObjectPanel({
     ? isSelf
       ? "Your colony"
       : scanReport
-        ? scanReport.failed
-          ? "Scan intercepted"
-          : "Scanned " + formatScanAge(scanReport.createdAt)
+        ? scanReport.probeAt !== undefined
+          ? "Battle intel " + formatScanAge(scanReport.createdAt)
+          : scanReport.failed
+            ? "Scan intercepted"
+            : "Scanned " + formatScanAge(scanReport.createdAt)
         : "No scan report"
     : object.wormhole
       ? closed
@@ -393,7 +400,9 @@ function ObjectPanel({
                 onToggle={(e) => setReadingScan(e.currentTarget.open)}
               >
                 <summary>
-                  Full scan report · {scanReport.resistance ?? "Unknown"} resistance
+                  {scanReport.probeAt !== undefined
+                    ? "Battle intel"
+                    : "Full scan report · " + (scanReport.resistance ?? "Unknown") + " resistance"}
                 </summary>
                 {readingScan && !object.protected && !object.conquest?.isActive && (
                   <ScanRaid target={object} observed={scanReport.createdAt} onSent={onDispatched} />

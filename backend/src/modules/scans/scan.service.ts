@@ -13,6 +13,7 @@ type Snapshot = Partial<Record<(typeof sections)[number], Prisma.InputJsonValue>
 type Report = Snapshot & {
   ownerId?: string;
   times?: Record<string, string>;
+  probeAt?: string | null;
   resistance?: string;
   failed?: boolean;
 };
@@ -39,16 +40,64 @@ export function mergeReport(
   const saved: Snapshot = {};
   const times: Record<string, string> = {};
   for (const key of sections) {
-    if (fresh[key] != null) {
+    const known = previous?.ownerId === ownerId ? previous[key] : undefined;
+    const at = previous?.times?.[key] ?? old?.createdAt.toISOString();
+    if (known != null && at && (fresh[key] == null || Date.parse(at) > +now)) {
+      saved[key] = known;
+      times[key] = at;
+    } else if (fresh[key] != null) {
       saved[key] = fresh[key];
       times[key] = now.toISOString();
-    } else if (previous?.ownerId === ownerId && previous[key] != null && old) {
-      saved[key] = previous[key];
-      times[key] = previous.times?.[key] ?? old.createdAt.toISOString();
     }
   }
   return { ...saved, times, ownerId };
 }
+
+type Economy = {
+  spaceObject: { titanium: number; silicate: number; isotope: number };
+  buildings: { type: string; level: number }[];
+};
+
+export function economySnapshot({ spaceObject, buildings }: Economy) {
+  const { titanium, silicate, isotope } = spaceObject;
+  return {
+    resources: { titanium, silicate, isotope },
+    buildings: buildings.map(({ type, level }) => ({ type, level })),
+  };
+}
+
+// Both arrival paths hold the target Planet lock until settlement commits.
+// createdAt versions the whole report for raid previews. A battle retains the
+// last probe's outcome and timestamp (null if there has never been a probe).
+export async function recordIntel(
+  tx: Tx,
+  userId: string,
+  planetId: string,
+  ownerId: string,
+  fresh: Snapshot,
+  now: Date,
+  probe?: ReturnType<typeof resolve> & { failed: boolean },
+) {
+  const key = { userId, planetId };
+  const where = { userId_planetId: key };
+  const old = await tx.scanReport.findUnique({ where });
+  if (old && old.createdAt > now) return;
+  const previous = old?.data as Report | null;
+  const same = previous?.ownerId === ownerId ? previous : null;
+  const outcome = probe ?? {
+    ...same,
+    probeAt: same && old
+      ? (same.probeAt === undefined ? old.createdAt.toISOString() : same.probeAt)
+      : null,
+  };
+  const data = { ...outcome, ...mergeReport(old, ownerId, fresh, now) };
+  await tx.scanReport.upsert({
+    where,
+    create: { ...key, data, createdAt: now },
+    update: { data, createdAt: now },
+  });
+}
+
 export async function resolveScan(tx: Tx, id: string) {
   const fleet = await tx.fleetMovement.findUniqueOrThrow({
     where: { id },
@@ -95,13 +144,9 @@ export async function resolveScan(tx: Tx, id: string) {
   const fresh: Snapshot = {};
   const now = new Date();
   if (result.level >= 1) {
-    const { spaceObject: s, buildings } = await ResourceService.sync(planet.id, tx);
-    fresh.resources = { titanium: s.titanium, silicate: s.silicate, isotope: s.isotope };
-    if (result.level >= 2)
-      fresh.buildings = buildings.map(({ type, level }: { type: string; level: number }) => ({
-        type,
-        level,
-      }));
+    const snapshot = economySnapshot(await ResourceService.sync(planet.id, tx));
+    fresh.resources = snapshot.resources;
+    if (result.level >= 2) fresh.buildings = snapshot.buildings;
   }
   if (result.level >= 3) fresh.shipsOnPlanet = planet.ships;
   if (result.level >= 4) {
@@ -131,17 +176,9 @@ export async function resolveScan(tx: Tx, id: string) {
           : null),
     }));
   }
-  const key = { userId, planetId: planet.id };
-  const where = { userId_planetId: key };
-  const old = await tx.scanReport.findUnique({ where });
   const target = planet.spaceObject;
   const outcome = { ...result, failed: result.level === 0 };
-  const data = { ...mergeReport(old, planet.ownerId, fresh, now), ...outcome };
-  await tx.scanReport.upsert({
-    where,
-    create: { ...key, data, createdAt: now },
-    update: { data, createdAt: now },
-  });
+  await recordIntel(tx, userId, planet.id, planet.ownerId, fresh, now, outcome);
   await release(tx,fleet.originId,"SCANNER",result.losses);
   if (result.losses)
     await tx.fleetShip.update({

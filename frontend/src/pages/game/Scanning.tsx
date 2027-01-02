@@ -16,6 +16,7 @@ type Units = { type: string; count: number }[];
 export type Intel = {
   createdAt: string;
   times?: Record<string, string>;
+  probeAt?: string | null;
   resistance?: string;
   failed?: boolean;
   count?: number;
@@ -105,7 +106,7 @@ export function Intelligence({ report: r, archive = false }: { report: Intel; ar
       {r.resistance && (
         <div className="scan-line">
           <strong>{r.resistance} resistance</strong>
-          <Age now={now} date={r.createdAt} />
+          <Age now={now} date={r.probeAt ?? r.createdAt} />
         </div>
       )}
       {r.label && (
@@ -119,7 +120,7 @@ export function Intelligence({ report: r, archive = false }: { report: Intel; ar
           {r.retry
             ? "Try " + r.retry + " probes" + (r.mode !== "DEEP" ? " or a longer scan" : "") + "."
             : "Scan intercepted."}{" "}
-          {!archive && r.resources && "Earlier observations retained."}
+          {!archive && r.resources && r.probeAt === undefined && "Earlier observations retained."}
         </p>
       )}
       {r.resources &&
@@ -450,7 +451,7 @@ export function ScanDialog({
           </div>
           <small>
             {report?.resistance
-              ? "Based on " + calendar(report.createdAt) + ". Defenses may have changed."
+              ? "Based on " + calendar(report.probeAt ?? report.createdAt) + ". Defenses may have changed."
               : "The first scan reveals resistance. You may lose every probe."}
           </small>
         </div>

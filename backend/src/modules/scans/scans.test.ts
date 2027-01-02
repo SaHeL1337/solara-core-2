@@ -5,7 +5,7 @@ import { prisma } from "../../lib/prisma";
 import { fleetService } from "../fleet/fleet.service";
 import { jobService } from "../jobs/job.service";
 import { forecast, resolve, defense, assessment } from "./rules";
-import { mergeReport } from "./scan.service";
+import { mergeReport, recordIntel } from "./scan.service";
 import { getSpaceObjectReport } from "../map/map.service";
 import { profileKey } from "../users/names";
 
@@ -192,4 +192,41 @@ it("reveals a detected origin only on identification and predicts the return of 
     returnAt: new Date(+other.arrivalTime + 120000).toISOString(),
   });
   expect(report.shipsOnPlanet[0].count).toBe(97);
+});
+
+it("keeps probe history and military ages separate when raids and partial scans alternate", async () => {
+  await setup();
+  await finish(await send(30, "DEEP"));
+  await finish(await send(5, "QUICK"));
+  const old = (await getSpaceObjectReport("alice", "bob"))!;
+  const probe = old.data as any;
+  const before = await prisma.message.count({ where: { tags: { has: "scan" } } });
+  await prisma.planetShip.create({ data: { planetId: "alice", type: "FIGHTER", count: 100 } });
+  await finish(await fleetService.dispatchFleet("alice", "alice", "bob", "ATTACK", { FIGHTER: 100 }));
+  const battle = (await getSpaceObjectReport("alice", "bob"))!;
+  const saved = battle.data as any;
+  expect(saved).toMatchObject({
+    failed: true, resistance: "High", count: 5, probeAt: old.createdAt.toISOString(),
+    shipsOnPlanet: probe.shipsOnPlanet, shipsAway: probe.shipsAway,
+    times: {
+      resources: battle.createdAt.toISOString(), buildings: battle.createdAt.toISOString(),
+      shipsOnPlanet: probe.times.shipsOnPlanet, shipsAway: probe.times.shipsAway,
+    },
+    resources: { titanium: 0 }, buildings: [{ type: "HOUSING_BLOCK", level: 1 }],
+  });
+  expect(await prisma.message.count({ where: { tags: { has: "scan" } } })).toBe(before);
+  expect(await getSpaceObjectReport("bob", "bob")).toBeNull();
+  await prisma.spaceObject.update({ where: { id: "bob" }, data: { titanium: 99 } });
+  await finish(await send(2, "QUICK"));
+  const later = (await getSpaceObjectReport("alice", "bob"))!;
+  expect(later.data).toMatchObject({
+    level: 1, resources: { titanium: 99 }, buildings: saved.buildings,
+    times: { buildings: saved.times.buildings, shipsOnPlanet: saved.times.shipsOnPlanet },
+  });
+  await prisma.$transaction(tx =>
+    recordIntel(tx, "alice", "bob", "bob", { resources: { titanium: 1 } }, old.createdAt),
+  );
+  expect((await getSpaceObjectReport("alice", "bob"))!.data).toEqual(later.data);
+  await prisma.planet.update({ where: { id: "bob" }, data: { ownerId: "alice" } });
+  expect(await getSpaceObjectReport("alice", "bob")).toBeNull();
 });

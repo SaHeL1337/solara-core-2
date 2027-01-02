@@ -13,6 +13,7 @@ type Observations = {
   shipsAway?: { ships: Unit[]; returnAt?: string | null }[];
   times?: Record<string, string>;
   failed?: boolean;
+  probeAt?: string | null;
 };
 
 // Use only observations the commander can read. An absent section and an
@@ -29,10 +30,12 @@ export function fighterRaid(
   const warnings: string[] = [];
   if (!r.shipsOnPlanet) warnings.push("Garrison not visible. Combat losses are unknown.");
   else if (sectionTime("shipsOnPlanet") < +observed)
-    warnings.push("Garrison not visible on the latest scan. Using the earlier count.");
+    warnings.push(r.probeAt !== undefined
+      ? "Garrison count predates the battle. Scan again to check survivors."
+      : "Garrison not visible on the latest scan. Using the earlier count.");
   if (!r.shipsAway) warnings.push("Fleets away not visible. Ships could return before arrival.");
   else if (sectionTime("shipsAway") < +observed && !r.shipsAway.length)
-    warnings.push("Fleets away not visible on the latest scan. Ships could return before arrival.");
+    warnings.push("Fleets away were last checked earlier. Ships could return before arrival.");
   const defenders = [...(r.shipsOnPlanet ?? [])];
   if (r.shipsAway?.length) {
     const away = r.shipsAway;
@@ -59,11 +62,11 @@ export function fighterRaid(
     }
   }
   if (
-    (r.failed && r.resources) ||
+    (r.probeAt === undefined && r.failed && r.resources) ||
     (r.resources && sectionTime("resources") < +observed) ||
     (r.buildings && sectionTime("buildings") < +observed)
   )
-    warnings.push("Some observations are from earlier scans. Scan again for a current picture.");
+    warnings.push("Some observations are from earlier reports. Scan again for a current picture.");
   else if (+now - +observed >= 3600000)
     warnings.push("This report is over an hour old. Defenses and stock may have changed.");
   if (!r.resources)

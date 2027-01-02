@@ -137,3 +137,22 @@ it("recalculates an open raid at dusk and reports the scheduled night defense", 
   await a.getByRole("heading", { name: /^Night defense/ }).waitFor();
   await fits(a);
 });
+
+it("shows post-raid stock without granting a probe or a garrison observation", async () => {
+  await colony("Helios", "Aster", 10, { FIGHTER: 60, SCANNER: 10 });
+  await colony("Luna", "Orion", 22, {}, { SHIELD_GENERATOR: 20 });
+  const a = await player("Aster");
+  const fleet = await fleetService.dispatchFleet("Aster", "Helios", "Luna", "ATTACK", {
+    FIGHTER: 60,
+  });
+  await arrive(fleet.id);
+  for (const width of [1366, 390]) {
+    await a.setViewportSize({ width, height: width === 390 ? 844 : 960 });
+    await a.goto("/map?x=22&y=10&intel=Luna");
+    await a.locator(".target-summary").getByText("1.800").waitFor();
+    await a.locator(".target-summary").getByText("Unknown").waitFor();
+    await a.locator("summary").filter({ hasText: "Battle intel" }).waitFor();
+    await fits(a);
+  }
+  expect(await reports("Aster", "scan")).toHaveLength(0);
+});
