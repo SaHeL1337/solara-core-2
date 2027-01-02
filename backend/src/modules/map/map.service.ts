@@ -1,3 +1,4 @@
+import { resourceEstimate, type Observations } from "./resourceEstimate";
 import { fieldFleets, fieldInfo, visibleStock } from "../mining/mining.service";
 import { protectedOwners } from "../users/protection";
 import { visibleTo } from "../frontier/visibility";
@@ -166,25 +167,18 @@ export const getSpaceObjectResources = async (id: string, viewer?: string) => {
 };
 
 export const getSpaceObjectReport = async (userId: string, targetId: string) => {
-  const planet = await prisma.planet.findFirst({
-    where: { spaceObject: { id: targetId } },
+  const row = await prisma.scanReport.findUnique({
+    where: { userId_planetId: { userId, planetId: targetId } },
+    include: { planet: { select: { ownerId: true } } },
   });
-
-  if (!planet) {
-    return null;
-  }
-
-  const report = await prisma.scanReport.findUnique({
-    where: {
-      userId_planetId: {
-        userId,
-        planetId: planet.id,
-      },
-    },
-  });
-
-  const owner = (report?.data as { ownerId?: string } | null)?.ownerId;
-  return owner && owner !== planet.ownerId ? null : report;
+  if (!row) return null;
+  const { planet, ...report } = row;
+  const data = report.data as Observations | null;
+  if (data?.ownerId && data.ownerId !== planet.ownerId) return null;
+  return {
+    ...report,
+    estimate: data?.ownerId === planet.ownerId ? resourceEstimate(data, report.createdAt) : undefined,
+  };
 };
 
 export async function lastPlanet(id: string) {

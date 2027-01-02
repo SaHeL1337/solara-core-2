@@ -156,3 +156,28 @@ it("shows post-raid stock without granting a probe or a garrison observation", a
   }
   expect(await reports("Aster", "scan")).toHaveLength(0);
 });
+
+it("projects post-raid mines on reopening and keeps the original resources in the report", async () => {
+  await colony("Helios", "Aster", 10, { FIGHTER: 100, SCANNER: 10 });
+  await colony("Luna", "Orion", 22, {}, { TITANIUM_MINE: 1, SILICATE_MINE: 1 });
+  const a = await player("Aster");
+  const fleet = await fleetService.dispatchFleet("Aster", "Helios", "Luna", "ATTACK", {
+    FIGHTER: 100,
+  });
+  await arrive(fleet.id);
+  const at = Date.now();
+  for (const [width, minutes] of [[1366, 12], [390, 24]]) {
+    await advance(new Date(at + minutes * 60000));
+    await a.setViewportSize({ width, height: width === 390 ? 844 : 960 });
+    await a.goto("/map?x=22&y=10&intel=Luna");
+    const estimate = a.getByRole("group", { name: "Estimated resources" });
+    await estimate.waitFor();
+    expect(await estimate.innerText()).toMatch(minutes === 12 ? /91|92/ : /182|183/);
+    expect(await estimate.innerText()).toMatch(minutes === 12 ? /61|62/ : /122|123/);
+    expect(await a.locator(".target-summary").innerText()).toContain("≈");
+    await fits(a);
+    await a.locator("summary").filter({ hasText: "Battle intel" }).click();
+    await a.locator(".scan-intel .scan-line").filter({ hasText: "Titanium" }).first()
+      .getByText("0", { exact: true }).waitFor();
+  }
+});

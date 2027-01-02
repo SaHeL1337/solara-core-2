@@ -124,7 +124,12 @@ function ObjectPanel({
 
   const scannersAvailable = inventory ? (inventory.counts.SCANNER ?? 0) : null;
   const [readingScan, setReadingScan] = useState(false);
-  const [report, setReport] = useState<{ target: string; owner?: string; intel: Intel }>();
+  const [report, setReport] = useState<{
+    target: string;
+    owner?: string;
+    intel: Intel;
+    estimate?: Record<string, number>;
+  }>();
   const scanReport = report?.target === object.id && report.owner === object.owner
     ? report.intel
     : undefined;
@@ -142,7 +147,10 @@ function ObjectPanel({
         if (controller.signal.aborted) return;
         const r = data.data;
         setReport(r?.data ? {
-          target: object.id, owner: object.owner, intel: { ...r.data, createdAt: r.createdAt },
+          target: object.id,
+          owner: object.owner,
+          intel: { ...r.data, createdAt: r.createdAt },
+          estimate: r.estimate,
         } : undefined);
       })
       .catch(() => {
@@ -194,7 +202,8 @@ function ObjectPanel({
     (scanReport?.times?.shipsOnPlanet &&
       Date.now() - Date.parse(scanReport.times.shipsOnPlanet) > 3600000);
   const scanFirst = !military || outdated;
-  const observed = scanReport?.resources;
+  const estimate = scanReport && report?.estimate;
+  const stock = estimate ?? scanReport?.resources;
   const warships = Object.entries(inventory?.counts ?? {}).reduce(
     (sum, [type, n]) => sum + ((inventory?.available[type]?.offense ?? 0) > 0 ? n : 0),
     0,
@@ -360,13 +369,21 @@ function ObjectPanel({
                           : "last report"}
                       </small>
                       <strong>
-                        {observed
-                          ? formatNumber(
-                              Math.floor(Object.values(observed).reduce((a, b) => a + b, 0)),
-                            )
+                        {estimate && <><span aria-hidden>≈ </span><span className="sr-only">Estimated total </span></>}
+                        {stock
+                          ? formatNumber(Object.values(stock).reduce((a, b) => a + Math.floor(b), 0))
                           : "Unknown"}
                       </strong>
                     </div>
+                    {estimate && (
+                      <div className="estimated-stock" role="group" aria-label="Estimated resources">
+                        {Object.entries(estimate).map(([name, amount]) => (
+                          <span key={name}>
+                            <small>{name}</small> {formatNumber(Math.floor(amount))}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
                 {!pending && !object.conquest?.isActive && scanFirst && (
