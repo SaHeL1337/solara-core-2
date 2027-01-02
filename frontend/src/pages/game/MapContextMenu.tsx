@@ -85,6 +85,8 @@ export interface MapDetailPanelProps {
   object: SpaceObject;
   movements: Movement[];
   refreshTrigger: number;
+  miningBusy: boolean;
+  setMiningBusy: (busy: boolean) => void;
   onDispatched: () => void;
   onClose: () => void;
 }

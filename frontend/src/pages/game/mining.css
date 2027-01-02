@@ -133,7 +133,7 @@
 }
 @media (max-width: 700px) and (min-height: 601px) {
   .map-selection:not([data-expanded="true"]):has(.mine-sheet) {
-    max-height: min(65%, 420px);
+    max-height: min(74%, 465px);
   }
   .mine-sheet input {
     font-size: 16px;
@@ -229,4 +229,59 @@
     align-items: center;
     justify-content: space-between;
   }
+}
+
+.mine-sheet .target-summary {
+  align-items: center;
+}
+.mine-sheet .target-summary strong {
+  font-size: 19px;
+  line-height: 1.25;
+}
+.mine-sheet .target-summary a {
+  color: var(--primary);
+  padding-block: 10px;
+}
+.mine-sheet .ore-counts {
+  justify-content: flex-start;
+  column-gap: 14px;
+}
+.mine-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.mine-status strong {
+  color: #87e2c7;
+}
+.mine-status .mine-rivals,
+.mine-limit {
+  color: #ffd39b;
+}
+.mine-sheet .mine-run,
+.mine-sheet > .intel-row {
+  border-inline-start: 3px solid #87e2c7;
+  background: #87e2c70c;
+  padding: 9px 10px;
+}
+.mine-sheet .map-options summary,
+.mine-sheet :is(input, select, button) {
+  min-height: 40px;
+}
+.mine-sheet .map-options .main-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  border-radius: 5px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 600;
+  min-height: 44px;
+}
+.mine-sheet :is(input, select):focus-visible {
+  outline: 2px solid var(--primary);
 }
