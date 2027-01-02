@@ -84,9 +84,24 @@ Use the deploy shell function above. The timer checks roughly every minute. A ne
 - For operator rollback, pause and run `deploy rollback`. This backs up again, restores the prior images and silently resets the notifier baseline under its lock. A different previous fingerprint requires manual compatibility review and explicit approval first. Rollback stays paused and preserves the forward commit boundary. Check status and health before resuming. Avoid plain Compose up or rebuilds outside this controller while automation owns the services.
 - To disable, finish any pending recovery, pause, disable and stop solara-deploy.timer and remove the enabled marker. Keep the reviewed configuration and image history for recovery.
 
+## Node 26 rollout
+
+The Dockerfiles rebuild both components. The API, worker and bots share the slim
+runtime. The frontend still serves static files with nginx. No database migration
+is needed for the runtime change.
+
+Changing `ops/images.py` requires manual fingerprint review. Allow space for both
+new base images and the deployment reserve. Follow the hold procedure above,
+keeping the previous images available for rollback. On the reviewed host, cache
+`node:26-bookworm` and `node:26-bookworm-slim` for the image checker and install
+the reviewed `ops/images.py` as `/usr/local/sbin/solara-images` per the
+[host guide](README.md). After the switch, run the image check and confirm
+`node --version` reports v26 in the backend, worker and bots containers. If
+rolling back to Node 22, restore the matching checker as well.
+
 ## Disposable verification
 
-Run `python3 -B -m unittest discover -s ops` and the publisher tests in .github/release. On an ARM64 Docker test host with postgres:15, node:22-bookworm and node:22-bookworm-slim cached, run `SOLARA_TEST_COMPOSE=1 python3 -B -m unittest discover -s ops -p test_rollout.py`. The random test project uses disposable PostgreSQL data and stand-in application containers. It substitutes registry, public HTTP and notifier calls. Verify real attestations and the host-specific notifier contract separately during operator setup.
+Run `python3 -B -m unittest discover -s ops` and the publisher tests in .github/release. On an ARM64 Docker test host with postgres:15, node:26-bookworm and node:26-bookworm-slim cached, run `SOLARA_TEST_COMPOSE=1 python3 -B -m unittest discover -s ops -p test_rollout.py`. The random test project uses disposable PostgreSQL data and stand-in application containers. It substitutes registry, public HTTP and notifier calls. Verify real attestations and the host-specific notifier contract separately during operator setup.
 
 ## Manual upgrade for the Admin deployments view
 
