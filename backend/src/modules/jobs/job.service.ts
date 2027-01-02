@@ -11,7 +11,7 @@ import { finishShips, finishBuildings } from "./production";
 import { holdings, lockHoldings, saveStocks } from "../empire/holdings";
 import { affectsProduction } from "../resources/production";
 import { advanceMining, deliver } from "../mining/mining.service";
-import { resolveScan } from "../scans/scan.service";
+import { economySnapshot, recordIntel, resolveScan } from "../scans/scan.service";
 import { lockRift } from "../rifts/events";
 import { closeSiege, release, notice, history, sendHome } from "../conquest/siege";
 import { isNight } from "../combat/night";
@@ -475,15 +475,18 @@ export class JobService {
       await fight(tx, target, p.ownerId, fleet, attackerShips, before, combatResult, { siege, debris: debrisValue });
       if (colonizing && !before.length)
         return notice(tx, userId, target, message, { origin, missionType });
+      const snapshot = economySnapshot(await ResourceService.sync(targetId, tx));
+      await recordIntel(tx, userId, targetId, p.ownerId, snapshot, new Date());
       return battleReports(tx, fleet, target, { ...battle, message });
     }
     let lootedResources = empty();
-    if (attackerWon && combatResult.cargo > 0) {
-      await interruptOffers(tx, targetId, "Raided", true);
-      const { spaceObject } = await ResourceService.sync(targetId, tx);
-      lootedResources = raidLoot(spaceObject, combatResult.cargo, shieldLevel);
+    if (attackerWon) {
+      if (combatResult.cargo > 0) await interruptOffers(tx, targetId, "Raided", true);
+      const planet = await ResourceService.sync(targetId, tx);
+      if (combatResult.cargo > 0)
+        lootedResources = raidLoot(planet.spaceObject, combatResult.cargo, shieldLevel);
       if (total(lootedResources) > 0) {
-        await tx.spaceObject.update({
+        planet.spaceObject = await tx.spaceObject.update({
           where: { id: targetId },
           data: {
             titanium: { decrement: lootedResources.titanium },
@@ -501,6 +504,7 @@ export class JobService {
             })),
         });
       }
+      await recordIntel(tx, userId, targetId, p.ownerId, economySnapshot(planet), new Date());
     }
     await fight(tx, target, p.ownerId, fleet, attackerShips, before, combatResult, { loot: lootedResources, debris: debrisValue });
     await battleReports(tx, fleet, target, { ...battle, lootedResources });
