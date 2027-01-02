@@ -1,9 +1,10 @@
+import { useMiningSite } from "./useMiningSite";
 import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { Pickaxe, X } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/lib/api";
-import { forecast, ores, type Site } from "@/lib/miningForecast";
+import { forecast, ores } from "@/lib/miningForecast";
 import { useGame } from "@/context/GameContext";
 import { TitaniumIcon, SilicateIcon, IsotopeIcon } from "@/components/ui/icons";
 import { duration, formatNumber as fmt } from "@/lib/utils";
@@ -101,41 +102,16 @@ export function MiningPanel({
   shipError,
 }: MapDetailPanelProps) {
   const { selectedPlanet: p, user } = useGame();
-  const [site, setSite] = useState<Site>();
+  const { site, error } = useMiningSite(object.id, refreshTrigger);
   const [now, setNow] = useState(Date.now);
   const [manual, setManual] = useState<number | null>(null);
   const [type, setType] = useState("");
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState(false);
-  const [error, setError] = useState(false);
   useEffect(() => {
     const clock = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(clock);
   }, []);
-  useEffect(() => {
-    const controller = new AbortController();
-    let timer: number;
-    async function refresh() {
-      try {
-        const { data } = await api.get("/map/objects/" + object.id + "/resources", {
-          signal: controller.signal,
-        });
-        if (!controller.signal.aborted) {
-          setSite(data.data);
-          setError(false);
-        }
-      } catch {
-        if (!controller.signal.aborted) setError(true);
-      } finally {
-        if (!controller.signal.aborted) timer = window.setTimeout(refresh, 5000);
-      }
-    }
-    void refresh();
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
-  }, [object.id, refreshTrigger]);
   const f = site?.field ?? object.field;
   const countOf = (id: string) => hangar?.counts[id] ?? 0;
   const ship =
@@ -165,7 +141,7 @@ export function MiningPanel({
       : !plan
         ? "Checking flight…"
         : plan.late
-          ? "Too late · Disperses before arrival"
+          ? plan.lateReason
           : !maximum
             ? "No mining ships at home"
             : !plan.count
@@ -185,7 +161,8 @@ export function MiningPanel({
       toast.success("Mining fleet dispatched");
       onDispatched();
     } catch {
-      // The API client shows the failure. Keep the chosen fleet for retry.
+      // Keep the selection and recheck inventory and field after a stale order.
+      onDispatched();
     } finally {
       setBusy(false);
     }
@@ -236,7 +213,7 @@ export function MiningPanel({
                 </small>
                 <strong>{f.depletedAt ? "Debris" : fmt(f.available) + " ore"}</strong>
               </div>
-              {plan && !!f.available && (
+              {plan && !plan.late && !!f.available && (
                 <div>
                   <small>Estimated haul</small>
                   <strong className="text-chart-4">~{fmt(plan.cargo)} ore</strong>
@@ -244,7 +221,7 @@ export function MiningPanel({
               )}
             </div>
             {f.depletedAt && <p>Only fleets already inbound can recover debris.</p>}
-            {plan && !!f.available && (
+            {plan && !plan.late && !!f.available && (
               <>
                 <div className="trip-line">
                   <span>
@@ -252,53 +229,44 @@ export function MiningPanel({
                   </span>
                   {Number.isFinite(stop) && <span>~{duration((stop - now) / 1000)} left</span>}
                 </div>
-                {plan.late ? null : plan.onArrival === 0 ? (
-                  <p className="decision-note">
-                    Likely depleted before arrival.{" "}
-                    {object.site ? "No debris reserve." : "You may only get a share of the debris."}
+                {!!f.demand.length && (
+                  <p className={shared ? "decision-note" : "trip-line"}>
+                    {shared
+                      ? "Other commanders are mining here. "
+                      : "Your fleets are committed here. "}
+                    ~{fmt(plan.onArrival)} ore at arrival.
                   </p>
-                ) : (
-                  <>
-                    {!!f.demand.length && (
-                      <p className={shared ? "decision-note" : "trip-line"}>
-                        {shared
-                          ? "Other commanders are mining here. "
-                          : "Your fleets are committed here. "}
-                        ~{fmt(plan.onArrival)} ore at arrival.
-                      </p>
-                    )}
-                    {maximum > 0 && (
-                      <p className={short ? "decision-note" : "trip-line"}>
-                        {short ? (
-                          <>
-                            {fmt(maximum)} of {fmt(plan.needed)} {noun}s available
-                          </>
-                        ) : (
-                          <>
-                            {manual !== null
-                              ? "Custom fleet"
-                              : plan.storageLimited
-                                ? "Limited by storage"
-                                : "Recommended"}{" "}
-                            · {fmt(plan.count)} of {fmt(maximum)} {noun}
-                            {maximum !== 1 ? "s" : ""}
-                          </>
-                        )}
-                        {plan.left > 0 && (
-                          <>
-                            {" "}
-                            · ~{fmt(plan.left)} ore left{" "}
-                            {f.expiresAt &&
-                            now + (plan.roundTrip - plan.travel) * 1000 >= Date.parse(f.expiresAt)
-                              ? "at expiry"
-                              : "when you leave"}
-                          </>
-                        )}
-                      </p>
-                    )}
-                    {plan.warning && <p className="decision-note">{plan.warning}</p>}
-                  </>
                 )}
+                {maximum > 0 && (
+                  <p className={short ? "decision-note" : "trip-line"}>
+                    {short ? (
+                      <>
+                        {fmt(maximum)} of {fmt(plan.needed)} {noun}s available
+                      </>
+                    ) : (
+                      <>
+                        {manual !== null
+                          ? "Custom fleet"
+                          : plan.storageLimited
+                            ? "Limited by storage"
+                            : "Recommended"}{" "}
+                        · {fmt(plan.count)} of {fmt(maximum)} {noun}
+                        {maximum !== 1 ? "s" : ""}
+                      </>
+                    )}
+                    {plan.left > 0 && (
+                      <>
+                        {" "}
+                        · ~{fmt(plan.left)} ore left{" "}
+                        {f.expiresAt &&
+                        now + (plan.roundTrip - plan.travel) * 1000 >= Date.parse(f.expiresAt)
+                          ? "at expiry"
+                          : "when you leave"}
+                      </>
+                    )}
+                  </p>
+                )}
+                {plan.warning && <p className="decision-note">{plan.warning}</p>}
               </>
             )}
             {site && !!f.available && (

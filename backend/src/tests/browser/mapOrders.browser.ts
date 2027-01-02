@@ -158,3 +158,35 @@ it("explains timing and inventory limits, and launches the displayed raid from t
     .waitFor();
   await panel.getByText(/already on the way/).waitFor();
 });
+
+it("blocks depleted-on-arrival mining from the map and manual planner", async () => {
+  await colony("Helios", "Aster", 10, { MINER: 5, EXCAVATOR: 1 });
+  await colony("Orion", "Beryl", 19, { MINER: 5 });
+  await prisma.spaceObject.create({
+    data: {
+      id: "ore",
+      type: "ASTEROID",
+      x: 22,
+      y: 10,
+      name: "Metallic Asteroid",
+      titanium: 200,
+      silicate: 0,
+      isotope: 0,
+      asteroid: { create: { composition: "Metallic", rarity: 2, initial: 200, reserve: 20 } },
+    },
+  });
+  const rival = await fleetService.dispatchFleet("Beryl", "Orion", "ore", "MINE", { MINER: 5 });
+  await advanceMining(rival.arrivalTime);
+  const page = await player("Aster");
+  const reason = "Too late · Depleted before arrival";
+  await page.goto("/map?x=22&y=10&field=ore");
+  await page.getByText(reason).waitFor();
+  expect(await button(page, "Too late").isDisabled()).toBe(true);
+  await page.setViewportSize({ width: 320, height: 760 });
+  await fits(page);
+  await page.goto("/fleet?targetX=22&targetY=10");
+  await page.getByLabel("Miner quantity", { exact: true }).fill("1");
+  await page.getByText(reason).waitFor();
+  expect(await button(page, "Too late").isDisabled()).toBe(true);
+  expect(await prisma.fleetMovement.count({ where: { userId: "Aster" } })).toBe(0);
+});
