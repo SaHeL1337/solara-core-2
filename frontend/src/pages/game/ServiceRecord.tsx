@@ -27,7 +27,6 @@ const titles = {
 };
 type Honor = { id: string; name: string; ranks: { category: keyof typeof titles; rank: number }[] };
 export type Records = {
-  voyages?:{count:number;materials:number;flux:number;best:number;bestFlux:number};
   captures: number;
   eliminations: number;
   closures: number;
@@ -101,7 +100,7 @@ export function Crest({ identity, role }: { identity: string; role: string }) {
 }
 export function ServiceTotals({ data }: { data: Records }) {
   return (
-    <><div className="career-totals">
+    <div className="career-totals">
       {(
         [
           ["Planets taken", data.captures, data.best.capture, Flag],
@@ -136,11 +135,6 @@ export function ServiceTotals({ data }: { data: Records }) {
         );
       })}
     </div>
-    {!!data.voyages?.count&&<div className="flex flex-wrap gap-x-4 gap-y-1 items-center px-4 py-3 text-sm border border-border rounded bg-card">
-     <strong className="text-cyan-200">Expeditions · {fmt(data.voyages.count)}</strong>
-     <span>{fmt(data.voyages.materials)} materials · {fmt(data.voyages.flux)} Flux</span>
-     <span className="text-muted-foreground">Best haul {fmt(data.voyages.best)} · Best Flux {fmt(data.voyages.bestFlux)}</span>
-    </div>}</>
   );
 }
 

@@ -34,7 +34,12 @@ it("launches one Scanner from the map, shows a busy flight and reports the retur
   await page.getByText(/Personal best/).waitFor();
   await fits(page);
   await page.goto("/profile");
-  await page.getByText(/Expeditions · 1/).waitFor();
+  await page.getByText("Planets taken", { exact: true }).waitFor();
+  expect(await page.getByText(/Expeditions ·|Best haul/).count()).toBe(0);
+  await fits(page);
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await fits(page);
+  await page.setViewportSize({ width: 390, height: 844 });
   const report = await prisma.chronicle.findFirstOrThrow();
   await prisma.chronicle.update({ where: { id: report.id }, data: { publish: new Date() } });
   await page.goto("/chronicle/" + report.id);

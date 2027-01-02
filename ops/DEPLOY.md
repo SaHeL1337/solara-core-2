@@ -15,7 +15,7 @@ From the reviewed source directory as the operator, with the timer still disable
 ```sh
 install -d -m700 /opt/solara-deploy /etc/solara-deploy/backend /var/lib/solara-deploy
 install -m600 docker-compose.yml /etc/solara-deploy/
-install -m600 ops/deploy.py ops/verify_release.py ops/monitor.py .github/release/release.py /opt/solara-deploy/
+install -m600 ops/deploy.py ops/verify_release.py ops/release_status.py ops/patch_notes.py ops/monitor.py .github/release/release.py /opt/solara-deploy/
 install -m700 ops/backup /opt/solara-deploy/
 install -m700 ops/cleanup.py /usr/local/sbin/solara-image-cleanup
 install -m700 ops/monitor.py /usr/local/sbin/solara-monitor
@@ -63,3 +63,47 @@ Use the deploy shell function above. The timer checks roughly every minute. A ne
 ## Disposable verification
 
 Run `python3 -B -m unittest discover -s ops` and the publisher tests in .github/release. On an ARM64 Docker test host with postgres:15, node:22-bookworm and node:22-bookworm-slim cached, run `SOLARA_TEST_COMPOSE=1 python3 -B -m unittest discover -s ops -p test_rollout.py`. The random test project uses disposable PostgreSQL data and stand-in application containers. It substitutes registry, public HTTP and notifier calls. Verify real attestations and the host-specific notifier contract separately during operator setup.
+
+## Manual upgrade for the Admin deployments view
+
+This is a manual fingerprint change. Review the diff, pause deployments and finish any pending recovery before installation. Back up the private state directory. Keep the existing read-only GitHub identity and ensure it can also read public PRs, closing issue references via GraphQL and Actions jobs. The optional observer never runs in the game or on the deployment path.
+
+From the trusted source tree as root, update the controller and monitor together. Install the optional Compose overlay only after verifying that the new backend and the rollback backend can run with the read-only mount.
+
+```sh
+install -m600 ops/deploy.py ops/verify_release.py ops/release_status.py ops/patch_notes.py ops/monitor.py .github/release/release.py /opt/solara-deploy/
+install -m700 ops/monitor.py /usr/local/sbin/solara-monitor
+install -d -m755 /var/lib/solara-deploy/report
+install -m600 ops/deployment-status.yml /etc/solara-deploy/
+install -m644 ops/systemd/solara-release-status.* /etc/systemd/system/
+systemctl daemon-reload
+deploy pause
+systemctl enable --now solara-release-status.timer
+```
+
+On a fresh install, run the pause command only after initialization. Keep the parent state directory mode 0700. Mount only its dedicated report subdirectory. Never mount the deployment state, Docker socket, monitor files or credentials. The bind takes effect on the next authorized backend recreation. Follow the normal approval, dry-run, staging and activation steps separately. Removing the overlay and disabling the observer on the next planned recreation leaves deployment and gameplay operational.
+
+The controller saves the latest 20 events alongside the private state, independently of rollback images. Only successful image changes update the live release. Records predating this controller may have a commit but no build or time. The observer refreshes workflow and monitor observations about once a minute, pages the comparison from the last healthy commit and caches numeric PR and issue links. Missing metadata is retried on later ticks. Health data over three minutes old is stale. A green run alone never becomes an awaiting or live release. The controller reports waiting tags during verification and identifies manual holds after verification.
+
+Check Admin → Deployments against the controller status and the monitor. Verify that a non-admin receives 403 on `/api/admin/deployments` and that `/api/version` returns only the active build number, deployment time (Unix seconds, UTC) and public release notes. On installations without the mount the build and time are null and the notes list is empty. No database migration or GitHub write access is needed.
+
+## Manual upgrade for public notes and Discord
+
+Install the deployments view first. This change requires separate operator review of the private, host-local notifier. The repository supplies the shared adapter in `ops/patch_notes.py`. Installing it alone does not modify the existing notifier. Pause deployment and finish any pending switch or delivery before updating the controller, adapter and notifier together. Retain the deployment lock drop-in, existing notifier lock, health probes, grouping, two healthy observations, nonce, retry logic and durable image baseline.
+
+1. Install the controller files listed above, including `/opt/solara-deploy/patch_notes.py` as root, mode 0600. In the trusted notifier, import that installed module from the root-owned directory. Keep all notifier settings outside the game.
+2. In the existing operator-only staging path used by both the MCP tool and CLI, call `patch_notes.stage(approved_summary, commit=None)` under the notifier lock. Use this adapter as the source for delivery. Replace the draft on edits and call `patch_notes.clear()` on explicit cancellation. Support an optional full commit SHA for a release-specific draft. Leave it unset for a single combined summary covering the next healthy rollout. Restage any existing approved draft after the upgrade. Never feed unreviewed content or issue text to this function.
+3. At the point where the notifier would build its outbound payload for a healthy group, use the following adapter while holding both normal tick locks. Supply the observed Docker image ID map and the previous confirmed notifier baseline, including frontend, backend, worker and bots. The controller handles rollback baseline resets separately.
+
+   ```python
+   message = patch_notes.announcement(images, previous_live)
+   if message is None:
+       return  # Keep the existing baseline and retry on the next observation.
+   heading = message["heading"]
+   summary = message["summary"]
+   ```
+
+   Use these strings in the existing heading and body with mentions disabled. Keep the existing send and acknowledgement path. Never clear a newer draft on delivery. The controller tracks which draft was used by ID. An unconfirmed group cannot advance the baseline. For an independently reviewed proxy-only change, resynchronize the proxy baseline silently under the notifier lock before resuming.
+4. Verify with a mock sender before enabling either timer. Run `python3 -B -m unittest discover -s ops -p test_patch_notes.py`. Confirm one delivery after a delayed retry, no send on rollback or failure, and identical copy in the game and mock payload. Never send test messages to the community. Resume only through the normal authorized rollout procedure.
+
+The approved plain-text draft lasts two hours and supports up to 500 characters. It is bound just before switching. A failed switch retires that draft to avoid carrying its text to a later build. Expired, unrelated or absent drafts use the same short generic update for both destinations. The host stores ten recent healthy releases, newest first. Rolling back changes the active marker without rewriting their original dates or generating a new announcement. The game reads the confirmed snapshot independently of Discord delivery.

@@ -18,6 +18,7 @@ import Shipyard from "@/pages/game/Shipyard";
 import Fleet from "@/pages/game/Fleet";
 import Map from "@/pages/game/Map";
 import Messages from "@/pages/game/Messages";
+import Deployments from "@/pages/game/Deployments";
 import AdminPanel from "@/pages/game/AdminPanel";
 import Planets from "@/pages/game/Planets";
 import Templates from "@/pages/game/Templates";
@@ -104,6 +105,7 @@ export default function App() {
           </Route>
           <Route path="/techtree" element={<Techtree />} />
           <Route path="/admin/bots" element={<Suspense fallback={<p>Loading commanders…</p>}><BotConsole /></Suspense>} />
+          <Route path="/admin/deployments" element={<Deployments />} />
           <Route path="/admin" element={<AdminPanel />} />
           <Route path="/admin/balance" element={<Suspense fallback={<p>Loading Balance Lab…</p>}><BalanceLab /></Suspense>} />
           <Route path="/mining/:fieldId" element={<MiningOverview />} />

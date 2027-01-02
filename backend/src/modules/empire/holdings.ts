@@ -53,7 +53,14 @@ export async function holdings(userId: string, tx: Tx = prisma, ids?: string[], 
   const owner = await tx.user.findUniqueOrThrow({ where: { id: userId }, ...productionOwner });
   const rows = await tx.$queryRaw<Holding[]>`
     SELECT p.id,p."planetType"::text,p.population,p."populationCapacity",p."storageCapacity",p."marketRoom",
-      p."freightRole",p."freightGroup",p."freightStatus",p."planId",p."autoBuild",p."autoShips",s.name,s.x,s.y,s.titanium,s.silicate,s.isotope,s."updatedAt",
+      p."freightRole",p."freightGroup",
+      CASE WHEN p."freightStatus" LIKE 'Sent to %' THEN COALESCE((
+        SELECT 'Sent to ' || COALESCE(dest.name, f.destination)
+        FROM "Freight" f LEFT JOIN "SpaceObject" dest ON dest.id=f."destinationId"
+        WHERE f."originId"=p.id AND f."userId"=p."ownerId" AND f.automatic AND f."dueAt" IS NOT NULL
+        ORDER BY f."launchedAt" DESC, f.id LIMIT 1
+      ), p."freightStatus") ELSE p."freightStatus" END AS "freightStatus",
+      p."planId",p."autoBuild",p."autoShips",s.name,s.x,s.y,s.titanium,s.silicate,s.isotope,s."updatedAt",
       ARRAY(SELECT t."B" FROM "_PlanetTags" t WHERE t."A"=p.id) AS "tagIds",
       COALESCE((SELECT jsonb_object_agg(b.type,b.level) FROM "PlanetBuilding" b WHERE b."planetId"=p.id),'{}') buildings,
       COALESCE((SELECT jsonb_object_agg(h.type,h.count) FROM "PlanetShip" h WHERE h."planetId"=p.id),'{}') home,

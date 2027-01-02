@@ -102,7 +102,8 @@ export default function AdminPanel() {
             {formatNumber(planets)} {planets === 1 ? "planet" : "planets"} under command
           </small>
         </div>
-        <nav>
+        <nav className="flex-wrap">
+          <Link to="/admin/deployments">Deployments <ArrowRight /></Link>
           <Link to="/admin/bots">Bot commanders <ArrowRight /></Link>
           <Link to="/admin/balance">
             Balance Lab <ArrowRight />

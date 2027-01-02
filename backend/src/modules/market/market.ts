@@ -1,3 +1,4 @@
+import { activeRouteNames } from "../freight/routeNames";
 import { randomUUID } from "node:crypto";
 import { command, type CommandTx } from "../../lib/command";
 import { activeOffers, receipt } from "./receipts";
@@ -213,6 +214,7 @@ export async function acceptOffer(
       takerId: userId,
       takerName: ta.displayName || "Commander",
       targetId,
+      sourceName: source.name,
       targetName: b.p.name,
       acceptedAt: now,
       arrivesAt,
@@ -240,7 +242,6 @@ export async function acceptOffer(
             requestId: randomUUID(),
             makerId: f.makerId,
             makerName: f.makerName,
-            sourceName: f.sourceName,
             sourceId: f.sourceId,
             maxSeconds: f.maxSeconds,
             give: f.give,
@@ -301,6 +302,7 @@ export async function marketState(userId: string, planetId: string) {
       take: 10,
     }),
   ]);
+  await activeRouteNames([], active);
   const forecast = await arrivals(userId, open.length || active.length ? [planetId] : [], now);
   const offers = open.flatMap(({ x, y, fastFreight, ...f }) => {
     const { seconds, inbound } = timing(f.give, f.want, { x, y, fastFreight }, p);

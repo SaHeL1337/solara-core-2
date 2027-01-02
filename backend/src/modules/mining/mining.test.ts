@@ -1,4 +1,4 @@
-import { it, expect } from "vitest";
+import { it, expect, vi } from "vitest";
 import { project } from "../bots/observe";
 import { getObjectsInBounds, getSpaceObjectResources } from "../map/map.service";
 import { colony } from "../../tests/colony";
@@ -14,6 +14,7 @@ import { maintainFields } from "./spawn";
 import {
   empty,
   extract,
+  forecastDepletion,
   minute,
   total,
   equipment,
@@ -285,6 +286,69 @@ it("rejects orders after actual exhaustion even before the next worker tick", as
   await send(user, 10, Date.now() - minute);
   await expect(send("rival", 1, Date.now())).rejects.toThrow("depleted");
 });
+it("uses credited ore, staggered starts and finite holds to find the last mineable millisecond", () => {
+  const rigs = [
+    { start: 15000, rate: 60, carry: 300000, room: 20 },
+    { start: 40000, rate: 30, carry: 0, room: 15 },
+  ];
+  expect(forecastDepletion(30, rigs, 0, 15000)).toBe(60000);
+  expect(forecastDepletion(36, rigs, 0, 15000)).toBeNull();
+  expect(forecastDepletion(21, rigs, 2, 15000)).toBe(30000);
+});
+
+it("checks actual speed and exact arrival against visible depletion and expiry before charging", async () => {
+  const now = Date.now();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(now);
+  try {
+    await world(200); // 180 mineable at 48/min, exhausted 225s after arrival.
+    await prisma.spaceObject.update({ where: { id: "field" }, data: { x: 10 } });
+    await prisma.planetShip.create({ data: { planetId: user, type: "EXCAVATOR", count: 2 } });
+    const dispatch = (ships: Record<string, number> = { MINER: 1 }) =>
+      request(app).post("/api/fleet/dispatch").send({ originId: user, targetId: "field", missionType: "MINE", ships });
+    const info = async () => (await getSpaceObjectResources("field", user)).field!;
+    const rival = await send("rival", 2, now + 1000);
+    expect((await info()).depletion).toBeNull();
+    await prisma.fleetMovement.update({
+      where: { id: rival.id }, data: { arrivalTime: new Date(now - 25000) },
+    });
+    await advanceMining();
+    expect((await info()).depletion).toBe(now + 200000);
+    const stats = await statisticsService.getDailyStatistics(user);
+    for (const ms of [0, 1]) {
+      vi.setSystemTime(now + ms);
+      const rejected = await dispatch().expect(400);
+      expect(rejected.body.error).toBe("Too late · Depleted before arrival");
+    }
+    await dispatch({ MINER: 1, EXCAVATOR: 1 }).expect(400);
+    expect(await prisma.fleetMovement.count({ where: { userId: user } })).toBe(0);
+    expect((await prisma.planetShip.findFirstOrThrow({ where: { planetId: user, type: "MINER" } })).count).toBe(50);
+    expect((await statisticsService.getDailyStatistics(user)).days).toEqual(stats.days);
+    const fast = await dispatch({ EXCAVATOR: 1 }).expect(201);
+    expect(Date.parse(fast.body.data.arrivalTime)).toBe(now + 160001);
+    expect(await recallMining("rival", rival.id)).toBe(true);
+    // The viewer's own inbound Excavator now determines depletion.
+    const expiry = (await info()).depletion!;
+    expect(expiry).toBe(now + 160001 + 80000);
+    vi.setSystemTime(expiry - 200000);
+    await dispatch().expect(400);
+    vi.setSystemTime(expiry - 200001);
+    await dispatch().expect(201);
+    await prisma.fleetMovement.updateMany({ data: { status: "RETURNING" } });
+    await prisma.asteroid.update({ where: { id: "field" }, data: { expiresAt: new Date(expiry) } });
+    expect((await info()).expiresAt).toBeNull();
+    await prisma.asteroid.update({ where: { id: "field" }, data: { rarity: 5 } });
+    for (const ms of [0, 1]) {
+      vi.setSystemTime(expiry - 200000 + ms);
+      expect((await dispatch().expect(400)).body.error).toBe("Too late · Expires before arrival");
+    }
+    vi.setSystemTime(expiry - 200001);
+    await dispatch().expect(201);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("returns a mixed fleet when its belt expires and rejects flights beyond expiry", async () => {
   await world(100000);
   await prisma.spaceObject.update({ where: { id: "field" }, data: { x: 12 } });
@@ -297,7 +361,7 @@ it("returns a mixed fleet when its belt expires and rejects flights beyond expir
   const dispatch = () =>
     fleetService.dispatchFleet(user, user, "field", "MINE", { MINER: 1, EXCAVATOR: 1 });
   await expireAt(Date.now() + 3 * minute);
-  await expect(dispatch()).rejects.toThrow("disperses");
+  await expect(dispatch()).rejects.toThrow("Too late · Expires before arrival");
   await expireAt(Date.now() + 7 * minute);
   const f = await dispatch();
   expect(+f.arrivalTime - +f.startTime).toBe(4 * minute);

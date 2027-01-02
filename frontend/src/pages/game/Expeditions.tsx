@@ -1,3 +1,4 @@
+import { miningDeadline } from "@/lib/miningForecast";
 import { ModelImage } from "@/components/game/ModelImage";
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
@@ -278,6 +279,7 @@ type Lead = {
   pirate: boolean;
   expectedLosses: number;
   underway: boolean;
+  depletion: number | null;
   ships: Fleet;
   seconds: number;
   expires: string;
@@ -365,7 +367,7 @@ export function Discoveries({
       {active.slice(0, all ? undefined : 2).map((l) => {
         const exclusive = Date.parse(l.publicAt) > now;
         const until = Date.parse(exclusive ? l.publicAt : l.expires);
-        const late = now + l.seconds * 1000 >= Date.parse(l.expires);
+        const late = miningDeadline(l.expires, l.depletion, now + l.seconds * 1000);
         const icon = l.pirate ? <Swords size={16} /> : <Pickaxe size={16} />;
         const label = Object.entries(l.ships)
           .map(([k, n]) => n + " " + names[k] + (n === 1 ? "" : "s"))
@@ -394,7 +396,7 @@ export function Discoveries({
               <strong className="text-teal-300">Fleet dispatched</strong>
             ) : !label || late ? (
               <span className="text-muted-foreground">
-                {late ? "Too far away" : l.pirate ? "More Fighters needed" : "No idle miners"}
+                {late ? (l.pirate ? "Too far away" : late) : l.pirate ? "More Fighters needed" : "No idle miners"}
               </span>
             ) : (
               <div className="space-y-1">
