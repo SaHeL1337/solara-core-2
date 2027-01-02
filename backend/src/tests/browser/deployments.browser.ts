@@ -53,7 +53,7 @@ it("shows overdue orders immediately and drops stale game health on refresh", as
       const sample = {
         at: now - 20,
         botsEnabled: true,
-        lastSuccess: { ...lastSuccess, arrivals: now - 292, buildings: now - 225 },
+        lastSuccess: { ...lastSuccess, arrivals: now - 60, buildings: now - 45 },
         incidents: { arrivals: "warning", buildings: "warning" },
         overdue: { arrivals: { count: 7, oldestSeconds: 244 }, buildings: { count: 2, oldestSeconds: 138 } },
       };
@@ -84,7 +84,7 @@ it("shows overdue orders immediately and drops stale game health on refresh", as
       await summary.click();
       await section.getByText("disabled").waitFor();
       await fits(page);
-      Object.assign(sample, { incidents: {}, overdue: {}, lastSuccess: { ...sample.lastSuccess, arrivals: now, buildings: now } });
+      Object.assign(sample, { incidents: {}, overdue: {} });
       await page.getByRole("button", { name: "Refresh", exact: true }).click();
       await section.getByRole("status").getByText("healthy").waitFor();
       await section.getByText("Processing checks", { exact: false }).waitFor();
