@@ -38,7 +38,7 @@ export async function reportTrade(
         acceptedByYou: !maker,
         message: maker
           ? remaining
-            ? "Part of your offer sold. " + remaining + " " + f.give + " remains on the market."
+            ? `Part of your offer sold. ${remaining.toLocaleString("de-DE")} ${f.give} remains on the market.`
             : "Your offer was accepted. Delivery is underway."
           : "You accepted this offer. Delivery is underway.",
         sent,
