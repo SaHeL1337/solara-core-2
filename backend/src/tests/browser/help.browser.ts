@@ -18,14 +18,29 @@ it("keeps statistics and map help icon-only and keyboard accessible", async () =
     const link = page.getByRole("link", { name: "Wiki · " + name, exact: true });
     expect(await link.innerText()).toBe("");
     expect(await link.getAttribute("title")).toBe("Wiki · " + name);
-    await link.focus();
     if (view === "dashboard") {
       for (const width of [1366, 390]) {
         await page.setViewportSize({ width, height: 844 });
         await link.evaluate((e) => e.scrollIntoView({ block: "center" }));
         await fits(page);
+        const metrics = await link.evaluate((icon) => {
+          const heading = icon.closest("h2")!;
+          const text = document.createRange();
+          text.selectNodeContents(heading.firstChild!);
+          const title = text.getBoundingClientRect();
+          const control = icon.getBoundingClientRect();
+          return {
+            gap: control.left - title.right,
+            color: getComputedStyle(icon).color,
+            headingColor: getComputedStyle(heading).color,
+          };
+        });
+        expect(metrics.gap).toBeGreaterThanOrEqual(0);
+        expect(metrics.gap).toBeLessThan(8);
+        expect(metrics.color).toBe(metrics.headingColor);
       }
     }
+    await link.focus();
     await link.press("Enter");
     await page.waitForURL("**/wiki/" + topic);
   }
