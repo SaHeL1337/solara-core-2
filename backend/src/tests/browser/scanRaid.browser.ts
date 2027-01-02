@@ -1,3 +1,4 @@
+import { prisma } from "../../lib/prisma";
 import { expect, it } from "vitest";
 import { advance, player, button, fits, arrive, inventory } from "./game";
 import { colony, launch, movement, reports } from "./universe";
@@ -71,7 +72,7 @@ it("warns before a cargo-only attack in a partial message and on the map", async
   };
   await check();
   await a.goto("/map?x=22&y=10&intel=Luna");
-  await a.getByText(/Full scan report/).click();
+  await a.getByText("Report", { exact: true }).click();
   await check();
   expect(await inventory("Helios", "FIGHTER")).toBe(12);
 });
@@ -151,7 +152,7 @@ it("shows post-raid stock without granting a probe or a garrison observation", a
     await a.goto("/map?x=22&y=10&intel=Luna");
     await a.locator(".target-summary").getByText("1.800").waitFor();
     await a.locator(".target-summary").getByText("Unknown").waitFor();
-    await a.locator("summary").filter({ hasText: "Battle intel" }).waitFor();
+    await a.locator("summary").filter({ hasText: /^Report$/ }).waitFor();
     await fits(a);
   }
   expect(await reports("Aster", "scan")).toHaveLength(0);
@@ -176,7 +177,7 @@ it("projects post-raid mines on reopening and keeps the original resources in th
     expect(await estimate.innerText()).toMatch(minutes === 12 ? /61|62/ : /122|123/);
     expect(await a.locator(".target-summary").innerText()).toContain("≈");
     await fits(a);
-    await a.locator("summary").filter({ hasText: "Battle intel" }).click();
+    await a.locator("summary").filter({ hasText: /^Report$/ }).click();
     await a.locator(".scan-intel .scan-line").filter({ hasText: "Titanium" }).first()
       .getByText("0", { exact: true }).waitFor();
   }
@@ -239,4 +240,49 @@ it("shows only relevant night arrivals and follows the selected plan through daw
   await clock(8, 0);
   await dialog.locator(".planet-clock").waitFor({ state: "hidden" });
   await fits(a);
+});
+
+it("shows one shared intel age, then distinct ages after a partial scan and an interception", async () => {
+  await colony("Helios", "Aster", 10, { SCANNER: 10 });
+  await colony("Luna", "Orion", 22);
+  const a = await player("Aster");
+  const now = new Date();
+  now.setUTCHours(37, 0, 0, 0);
+  await advance(now);
+  const at = (hours: number) => new Date(+now - hours * 3600000).toISOString();
+  const data = {
+    ownerId: "Orion", resistance: "Low", shipsOnPlanet: [],
+    resources: { titanium: 3250, silicate: 1200, isotope: 500 },
+    times: { resources: at(23), shipsOnPlanet: at(23) },
+  };
+  await prisma.scanReport.create({ data: {
+    userId: "Aster", planetId: "Luna", data, createdAt: new Date(at(23)),
+  } });
+  const panel = a.getByRole("region", { name: "Map details" });
+  const open = async () => {
+    await a.goto("/map?x=22&y=10&intel=Luna");
+    await panel.getByText("Report", { exact: true }).waitFor();
+    await button(panel, "Scan now").waitFor();
+    await button(panel, "Customize scan").waitFor();
+    await panel.getByText("0 ships").waitFor();
+    await fits(a);
+  };
+  await open();
+  expect(await panel.locator(".intel-age").count()).toBe(1);
+  await panel.getByLabel("Garrison and resources observed 23h ago").waitFor();
+  expect(await panel.innerText()).not.toContain("resistance");
+  await panel.getByText("Report", { exact: true }).click();
+  await panel.getByText("Low resistance").waitFor();
+  await prisma.scanReport.updateMany({
+    data: { createdAt: now, data: { ...data, failed: true, times: { ...data.times, resources: at(2) } } },
+  });
+  await a.setViewportSize({ width: 390, height: 844 });
+  await open();
+  expect(await panel.locator(".intel-age").count()).toBe(2);
+  await panel.getByLabel("Garrison observed 23h ago").waitFor();
+  await panel.getByLabel("Resources observed 2h ago").waitFor();
+  await panel.getByText("Scan intercepted", { exact: true }).waitFor();
+  await a.setViewportSize({ width: 320, height: 760 });
+  await fits(a);
+  expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
 });

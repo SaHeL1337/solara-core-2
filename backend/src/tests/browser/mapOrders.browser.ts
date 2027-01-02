@@ -24,13 +24,15 @@ it("keeps the selected commander’s public standing beside scan controls on des
   const standing = panel.locator(".commander-standing");
   await page.goto("/map?x=19&y=10&intel=Orion");
   await panel.getByText("No scan report").waitFor();
-  await panel.getByText(/Scan first ·/).waitFor({ timeout: 15_000 });
+  await button(panel, "Scan now").waitFor();
+  expect(await panel.innerText()).not.toContain("Scan first");
+  expect(await panel.innerText()).not.toContain("From Helios");
   expect(await standing.innerText()).toContain("2 planets · Rank #1");
   expect(await standing.innerText()).toContain("8.000.000.000.000.000 points");
   const pointsFit = () => standing.evaluate((el) => el.scrollHeight <= el.clientHeight + 1);
   expect(await pointsFit()).toBe(true);
   await page.setViewportSize({ width: 320, height: 760 });
-  await button(panel, "Scan").click();
+  await button(panel, "Customize scan").click();
   await launch(page, "Dispatch probes");
   await panel.getByText(/(Inbound|Scanning) · /).waitFor();
   await panel.getByRole("link", { name: /View WWWW/ }).waitFor();
@@ -128,7 +130,7 @@ it("explains timing and inventory limits, and launches the displayed raid from t
   await panel.getByText("Contested · 1 commander").waitFor();
   await panel.getByText(/Haul ~/).waitFor();
   await page.goto("/map?x=19&y=10&intel=Orion");
-  await button(page, "Scan").click();
+  await button(page, "Customize scan").click();
   await dialog.getByText(/Recommended · 5 Standard probes/).waitFor();
   await dialog.getByText(/Adjust scan mode/).click();
   await dialog.getByRole("button", { name: /Deep/ }).click();
