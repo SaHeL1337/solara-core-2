@@ -180,6 +180,22 @@ it("keeps a busy overview readable, filterable and keyboard accessible at phone 
   await fleet.waitFor();
   await page.locator(".colony-stage").waitFor();
   await page.getByText("Storage · Level 7").waitFor();
+  const scenePanel = page.locator(".colony-stage");
+  const storageSite = page.locator('.colony-site[data-site="STORAGE"]');
+  expect(await scenePanel.getAttribute("data-labels")).toBe("levels");
+  expect(await storageSite.locator("em").isVisible()).toBe(false);
+  await storageSite.locator("svg").waitFor();
+  await storageSite.focus();
+  expect(await storageSite.locator("em").isVisible()).toBe(true);
+  await page.waitForFunction(() => document.querySelector(".overview .stat-row"));
+  await button(page, "Show names on buildings").click();
+  expect(await scenePanel.getAttribute("data-labels")).toBe("on");
+  await button(page, "Hide labels on buildings").click();
+  await storageSite.hover();
+  await storageSite.locator("em").waitFor();
+  await button(page, "Show levels on buildings").click();
+  await page.locator(".preview-world").click();
+  await button(page, "Reset terrain preview").click();
   // The test browser requests reduced motion. A player can still opt into
   // motion, and the pause control must also stop the WebP animations.
   const mine = page.locator("#art-TITANIUM_MINE");
@@ -239,7 +255,7 @@ it("keeps a busy overview readable, filterable and keyboard accessible at phone 
   await stock.getByText("Level 16", { exact: true }).waitFor();
   await page.keyboard.press("Escape");
   await stock.waitFor({ state: "hidden" });
-  await page.getByText("Hide colony", { exact: true }).click();
+  await button(page, "Hide colony").click();
   expect(await protection.isVisible()).toBe(true);
   await button(page, "Show colony").click();
   await page.locator(".colony-stage").waitFor();
