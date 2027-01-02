@@ -959,6 +959,15 @@ img.NEUTRON_STAR {
 .target-summary strong {
   font-size: clamp(15px,1.15vw,18px);
 }
+.target-summary .estimated-stock {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  flex-basis: 100%;
+  gap: 2px 8px;
+  font-size: 14px;
+  text-transform: capitalize;
+}
 .decision-note {
   padding: 9px 12px;
   border-left: 3px solid #ffc678;
