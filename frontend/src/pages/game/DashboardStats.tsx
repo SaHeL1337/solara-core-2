@@ -116,7 +116,7 @@ export function DashboardStats() {
   return (
     <section className="module empire-stats">
       <h2>
-        Empire today <WikiLink topic="statistics" label="Guide" /> <span>Resets 00:00 UTC</span>
+        Statistics <WikiLink topic="statistics" label="Statistics" /> <span>Resets 00:00 UTC</span>
       </h2>
       {failed ? (
         <button className="stats-retry" onClick={() => setRetry((r) => r + 1)}>

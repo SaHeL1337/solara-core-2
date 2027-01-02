@@ -181,6 +181,16 @@
   container-type: inline-size;
   font-variant-numeric: tabular-nums;
 }
+.empire-stats h2 {
+  justify-content: flex-start;
+  column-gap: 2px;
+}
+.empire-stats h2 .wiki-help:not(:hover, :focus-visible) {
+  color: inherit;
+}
+.empire-stats h2 > span {
+  margin-left: auto;
+}
 .empire-stats > p,
 .stats-retry {
   padding: 16px;
@@ -280,7 +290,7 @@
   }
   .empire-stats h2 {
     padding-inline: 14px;
-    gap: 5px;
+    row-gap: 5px;
     flex-wrap: wrap;
   }
 }
