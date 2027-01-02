@@ -150,8 +150,8 @@ export function MiningPanel({
   const plan =
     site?.field && model && p ? forecast(site, p, model, maximum, manual, distance, now) : null;
   const runs = movements.filter((m) => m.targetId === object.id && m.missionType === "MINE");
-  const ownRuns = runs.filter((m) => m.status === "EN_ROUTE" || m.status === "OPERATING");
-  const shared = !!f && f.demand.length > ownRuns.length;
+  const ownRuns = runs.filter((m) => !m.recovery && (m.status === "EN_ROUTE" || m.status === "OPERATING"));
+  const shared = f?.contested;
   const short = plan && manual === null && !plan.storageLimited && plan.needed > maximum;
   const stop = Math.min(
     f?.depletion ?? Infinity,
@@ -262,8 +262,8 @@ export function MiningPanel({
                     {!!f.demand.length && (
                       <p className={shared ? "decision-note" : "trip-line"}>
                         {shared
-                          ? "Other fleets are mining or inbound. "
-                          : "Your other fleets are collecting here. "}
+                          ? "Other commanders are mining here. "
+                          : "Your fleets are committed here. "}
                         ~{fmt(plan.onArrival)} ore at arrival.
                       </p>
                     )}
@@ -330,12 +330,12 @@ export function MiningPanel({
             {!!f.available && (
               <details className="map-options">
                 <summary>
-                  Field details · {f.demand.length} {f.demand.length === 1 ? "fleet" : "fleets"}
+                  Field details · {f.fleets} working {f.fleets === 1 ? "fleet" : "fleets"}
                 </summary>
                 <progress aria-label="Ore remaining" max={f.initial || 1} value={f.available} />
                 <div className="intel-row">
                   <span>
-                    {f.miners} mining · {f.commanders} commanders
+                    {f.miners} mining · {f.commanders} {f.commanders === 1 ? "commander" : "commanders"}
                   </span>
                   <strong>{fmt(f.rate)}/min</strong>
                 </div>

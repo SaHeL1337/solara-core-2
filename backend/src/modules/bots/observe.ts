@@ -63,7 +63,7 @@ export function project(
       fields.push({
         ...pos,
         stock: visibleStock(o, o.asteroid),
-        ...fieldInfo(o.asteroid, o, o.incomingFleets, now),
+        ...fieldInfo(o.asteroid, o, o.incomingFleets, id, now),
       });
     if (!o.planet || o.planet.ownerId === id) continue;
     const report = o.planet.scanReports.find((r) => r.userId === id);

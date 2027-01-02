@@ -425,7 +425,7 @@ export default function GalaxyMap() {
           !f ||
           ((!filter.kind || filter.kind === f.composition) &&
             f.rarity >= filter.grade &&
-            (!filter.quiet || (!f.depletedAt && !f.demand.length)) &&
+            (!filter.quiet || (!f.depletedAt && !f.fleets)) &&
             (!filter.safe ||
               (!f.depletedAt &&
                 Math.min(
