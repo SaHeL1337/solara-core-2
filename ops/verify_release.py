@@ -162,5 +162,8 @@ def verify(raw, floor):
         info = json.loads(command("docker", "manifest", "inspect", "--verbose", ref))
         for digest, size in arm_layers(info):
             require(layers.setdefault(digest, size) == size, "conflicting image layer sizes")
-    return dict(commit=sha, manual=release["manual"], layer_bytes=sum(layers.values()), refs=dict(
-        refs, worker=refs["backend"], bots=refs["backend"]))
+    number = run.get("run_number")
+    return dict(commit=sha, manual=release["manual"], run=release["run"], attempt=release["attempt"],
+                build=number if type(number) is int and number > 0 else None,
+                layer_bytes=sum(layers.values()),
+                refs=dict(refs, worker=refs["backend"], bots=refs["backend"]))

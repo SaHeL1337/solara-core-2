@@ -15,7 +15,7 @@ From the reviewed source directory as the operator, with the timer still disable
 ```sh
 install -d -m700 /opt/solara-deploy /etc/solara-deploy/backend /var/lib/solara-deploy
 install -m600 docker-compose.yml /etc/solara-deploy/
-install -m600 ops/deploy.py ops/verify_release.py ops/monitor.py .github/release/release.py /opt/solara-deploy/
+install -m600 ops/deploy.py ops/verify_release.py ops/release_status.py ops/monitor.py .github/release/release.py /opt/solara-deploy/
 install -m700 ops/backup /opt/solara-deploy/
 install -m700 ops/cleanup.py /usr/local/sbin/solara-image-cleanup
 install -m700 ops/monitor.py /usr/local/sbin/solara-monitor
@@ -63,3 +63,26 @@ Use the deploy shell function above. The timer checks roughly every minute. A ne
 ## Disposable verification
 
 Run `python3 -B -m unittest discover -s ops` and the publisher tests in .github/release. On an ARM64 Docker test host with postgres:15, node:22-bookworm and node:22-bookworm-slim cached, run `SOLARA_TEST_COMPOSE=1 python3 -B -m unittest discover -s ops -p test_rollout.py`. The random test project uses disposable PostgreSQL data and stand-in application containers. It substitutes registry, public HTTP and notifier calls. Verify real attestations and the host-specific notifier contract separately during operator setup.
+
+## Manual upgrade for the Admin deployments view
+
+This is a manual fingerprint change. Review the diff, pause deployments and finish any pending recovery before installation. Back up the private state directory. Keep the existing read-only GitHub identity and ensure it can also read public PRs, closing issue references via GraphQL and Actions jobs. The optional observer never runs in the game or on the deployment path.
+
+From the trusted source tree as root, update the controller and monitor together. Install the optional Compose overlay only after verifying that the new backend and the rollback backend can run with the read-only mount.
+
+```sh
+install -m600 ops/deploy.py ops/verify_release.py ops/release_status.py ops/monitor.py .github/release/release.py /opt/solara-deploy/
+install -m700 ops/monitor.py /usr/local/sbin/solara-monitor
+install -d -m755 /var/lib/solara-deploy/report
+install -m600 ops/deployment-status.yml /etc/solara-deploy/
+install -m644 ops/systemd/solara-release-status.* /etc/systemd/system/
+systemctl daemon-reload
+deploy pause
+systemctl enable --now solara-release-status.timer
+```
+
+On a fresh install, run the pause command only after initialization. Keep the parent state directory mode 0700. Mount only its dedicated report subdirectory. Never mount the deployment state, Docker socket, monitor files or credentials. The bind takes effect on the next authorized backend recreation. Follow the normal approval, dry-run, staging and activation steps separately. Removing the overlay and disabling the observer on the next planned recreation leaves deployment and gameplay operational.
+
+The controller saves the latest 20 events alongside the private state, independently of rollback images. Only successful image changes update the live release. Records predating this controller may have a commit but no build or time. The observer refreshes workflow and monitor observations about once a minute, pages the comparison from the last healthy commit and caches numeric PR and issue links. Missing metadata is retried on later ticks. Health data over three minutes old is stale. A green run alone never becomes an awaiting or live release. The controller reports waiting tags during verification and identifies manual holds after verification.
+
+Check Admin → Deployments against the controller status and the monitor. Verify that a non-admin receives 403 on `/api/admin/deployments` and that `/api/version` returns only the active build number and deployment time (Unix seconds, UTC). On installations without the mount these fields are null. No database migration or GitHub write access is needed.
