@@ -164,7 +164,9 @@ function FieldDetails({ id }: { id: string }) {
             <h2>
               On site
               <span>
-                {f.miners} {f.miners === 1 ? "ship" : "ships"}
+                {f.fleets} {f.fleets === 1 ? "fleet" : "fleets"} ·{" "}
+                {f.miners} {f.miners === 1 ? "ship" : "ships"} ·{" "}
+                {f.commanders} {f.commanders === 1 ? "commander" : "commanders"}
               </span>
             </h2>
             {!site.players.length && <p className="p-4 text-muted-foreground">No fleets on site.</p>}
@@ -182,7 +184,7 @@ function FieldDetails({ id }: { id: string }) {
                       .join(" · ")}
                   </small>
                 </div>
-                <span>{p.rate ? fmt(p.rate) + "/min" : "Recovering debris"}</span>
+                <span>{fmt(p.rate)}/min</span>
               </div>
             ))}
           </section>

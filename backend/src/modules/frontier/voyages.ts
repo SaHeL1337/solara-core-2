@@ -1,3 +1,4 @@
+import { fieldInfo, visibleFieldFleets } from "../mining/mining.service";
 import type { FleetMovement, FleetShip, SpaceObject } from "../../generated/prisma";
 import type { CommandTx } from "../../lib/command";
 import { prisma } from "../../lib/prisma";
@@ -306,13 +307,15 @@ export async function discoveries(userId: string, id?: string) {
     orderBy: { siteEnds: "asc" },
     take: 8,
     include: {
+      asteroid: true,
       incomingFleets: {
         where: {
-          userId,
-          status: { in: ["EN_ROUTE", "OPERATING"] },
-          missionType: { in: ["ATTACK", "MINE"] },
+          OR: [
+            visibleFieldFleets(userId).where,
+            { userId, status: { in: ["EN_ROUTE", "OPERATING"] }, missionType: "ATTACK" },
+          ],
         },
-        select: { id: true },
+        select: visibleFieldFleets(userId).select,
       },
     },
   });
@@ -365,7 +368,10 @@ export async function discoveries(userId: string, id?: string) {
         originId: origin.id,
         ships,
         seconds,
-        underway: !!site.incomingFleets.length,
+        underway: site.incomingFleets.some((f) => f.userId === userId),
+        depletion: site.asteroid
+          ? fieldInfo(site.asteroid, site, site.incomingFleets, userId, +now).depletion
+          : null,
         pirate,
         expectedLosses,
         expires: site.siteEnds,

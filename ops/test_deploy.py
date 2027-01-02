@@ -22,7 +22,7 @@ BASE = FIXTURE["manual"]
 class Verification(unittest.TestCase):
     def setUp(self):
         run = dict(repository=dict(full_name=v.REPO), head_repository=dict(full_name=v.REPO),
-                   id=100, run_attempt=1, path=v.WORKFLOW, head_branch="main", event="push",
+                   id=100, run_attempt=1, run_number=33, path=v.WORKFLOW, head_branch="main", event="push",
                    head_sha=SHA, status="completed", conclusion="success")
         self.run = run
         self.api = patch.object(v, "api", side_effect=lambda path:
@@ -41,6 +41,7 @@ class Verification(unittest.TestCase):
             layers=layers + [dict(digest="sha256:" + "1" * 64, size=200)]))
         self.command.side_effect = [json.dumps([other, self.manifest]), json.dumps(second)]
         target = v.verify(RAW, OLD)
+        self.assertEqual((target["build"], target["run"], target["attempt"]), (33, 100, 1))
         self.assertEqual(self.attest.call_count, 3)
         self.assertEqual(target["layer_bytes"], 300)
         for service, ref in target["refs"].items():
@@ -100,6 +101,7 @@ class Deployment(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.addCleanup(patch.stopall)
         patch.object(d, "STATE", Path(directory.name)).start()
+        patch.object(d, "DISCORD", Path(directory.name)).start()
         ids = dict.fromkeys(d.SERVICES, OLD)
         self.state = dict(live=dict(ids=ids, refs=ids, manual=BASE, commit=OLD), history=[],
                           baseline=BASE, managed=[], floor=OLD, paused=False)

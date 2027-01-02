@@ -139,3 +139,5 @@ systemd-run --quiet --wait --collect --pipe -p 'InaccessiblePaths=-/usr/local/li
 ```
 
 Recheck the interpreter path and unit names on distribution upgrades. Once the unisolated schema check works, remove only those four drop-ins and run `systemctl daemon-reload`. Verify `cloud-init status --long` after the next planned boot.
+
+For hosts using the verified release controller, follow the [manual public-notes adapter upgrade](DEPLOY.md#manual-upgrade-for-public-notes-and-discord) before activating versioned announcements. Stage one approved summary for all changes shipping together. The game and Discord use the same snapshot, including for backend-only updates.
