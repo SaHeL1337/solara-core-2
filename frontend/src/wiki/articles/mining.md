@@ -38,7 +38,7 @@ The displayed ore excludes a 10% debris reserve. Fleets still travelling at depl
 
 ## Regional belts
 
-Massive belts appear near player-settled systems independently of wormholes. Follow the coordinates in the [activity log](management.md#messages) to a shared deposit with 57,600–143,976 ore before the reserve. Belts disperse after 90 minutes or at depletion. Miners take their cargo home. The region then rests for 12 hours. A new belt can appear at different coordinates.
+Massive belts appear near player-settled systems independently of rifts. Follow the coordinates in the [activity log](management.md#messages) to a shared deposit with 57,600–143,976 ore before the reserve. Belts disperse after 90 minutes or at depletion. Miners take their cargo home. The region then rests for 12 hours. A new belt can appear at different coordinates.
 
 ## Discoveries
 

@@ -14,7 +14,7 @@ const buildingTopics = [
   ["housing-block", "Population cap and new residents"],
   ["trading-hub", "Cargo space and Flux exchange slots"],
   ["shipyard", "Ship unlocks and construction times"],
-  ["planetary-defense", "Garrison bonuses, siege volleys and wormhole defense"],
+  ["planetary-defense", "Garrison bonuses, siege volleys and rift defense"],
   ["shield-generator", "Passive stock protection during fleet raids"],
   ["government-building", "Colony headquarters and upgrade costs"],
 ] as const;
@@ -74,7 +74,7 @@ const topics = [
     "Threat levels, raids and rewards",
     "/assets/map/wormhole.svg",
     "/wormholes",
-    "rifts cooperation pve beginner shield",
+    "wormhole wormholes cooperation pve beginner shield",
   ],
   [
     "Fleet",

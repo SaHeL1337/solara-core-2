@@ -10,7 +10,7 @@ export default function WikiLink({
   section?: string;
   label?: string;
 }) {
-  const title = "Wiki · " + (label ?? topic);
+  const title = "Wiki · " + (label ?? (topic === "wormholes" ? "Rifts" : topic));
   return (
     <Link
       className="wiki-help"

@@ -1,3 +1,4 @@
+import { riftLabel } from "../rifts/labels";
 import { isNight } from "../combat/night";
 import { arrivals } from "../resources/arrivals";
 import { forecast as riftForecast } from "../rifts/planner";
@@ -100,8 +101,8 @@ export class FleetService {
       }
       if (targetObject.type === SpaceObjectType.WORMHOLE) {
         const rift = await lockRift(tx, targetId);
-        if (!rift || rift.isClosed) throw new Error("This wormhole is closed.");
-        if (missionType !== "HOLD") throw new Error("Use Join operation to close a wormhole.");
+        if (!rift || rift.isClosed) throw new Error("This rift is closed.");
+        if (missionType !== "HOLD") throw new Error("Use Join operation to close a rift.");
         const entries = Object.entries(ships);
         if (
           !entries.some(([, n]) => n > 0) ||
@@ -391,7 +392,7 @@ export class FleetService {
           id: target.id,
           x: target.x,
           y: target.y,
-          name: missed ? "Unknown signal" : target.name,
+          name: missed ? "Unknown signal" : target.type === "WORMHOLE" ? riftLabel(target.name) : target.name,
           type: missed ? "SITE" as const : target.type,
           inactive: inactive || undefined,
         },

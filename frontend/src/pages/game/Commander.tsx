@@ -22,6 +22,6 @@ export function confirmHostility(until?: string | null, mission?: string | null,
   )
     return true;
   return window.confirm(
-    "Launching this mission immediately ends attack protection on all your planets. Players, bots and wormholes can then attack you. Launch anyway?",
+    "Launching this mission immediately ends attack protection on all your planets. Players, bots and rifts can then attack you. Launch anyway?",
   );
 }

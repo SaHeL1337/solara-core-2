@@ -208,7 +208,7 @@ export function DefenseAlerts({ now: local }: { now: number }) {
           <Orbit />
           <div>
             <strong>
-              Wormhole raid <b>{r.target.name}</b>
+              Rift raid <b>{r.target.name}</b>
             </strong>
             <small>
               {r.strength} incoming strength · {Math.floor(r.defense)} defense ·{" "}

@@ -24,7 +24,7 @@ const categories = {
   raids: "Biggest raids",
   pirates: "Pirate hunters",
   sieges: "Greatest sieges",
-  wormholes: "Wormhole closures",
+  wormholes: "Rift closures",
 };
 type Category = keyof typeof categories;
 const criteria: Record<Category, string> = {
@@ -40,7 +40,7 @@ const sections = {
   battles: "Battles",
   conquests: "Conquests",
   pirates: "Pirates",
-  wormholes: "Wormholes",
+  wormholes: "Rifts",
 };
 const periods = { today: "Today", yesterday: "Yesterday", week: "Last 7 days", all: "All time" };
 type Hull = { type: string; count: number; lost: number };
@@ -280,7 +280,7 @@ function Board() {
                 ["Ships destroyed", s.ships],
                 ["Planets taken", s.captures],
                 ["Commanders eliminated", s.eliminations],
-                ["Wormholes sealed", s.closures],
+                ["Rifts sealed", s.closures],
               ]}
             />
           </div>
@@ -509,7 +509,7 @@ function Detail({ id }: { id: string }) {
               {r.kind === "expedition"
                 ? "Black hole expedition"
                 : r.kind === "rift"
-                  ? "Level " + r.tier + " wormhole"
+                  ? "Level " + r.tier + " rift"
                   : r.kind === "colony"
                     ? r.name + " settled"
                     : "Battle of " + r.name}

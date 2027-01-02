@@ -13,7 +13,7 @@ Building articles use the lowercase, hyphenated building type as their slug. Reg
 | [Ships](articles/ships.md), [fleet](articles/fleet.md) | config/balance/index.ts, config/ships.json, modules/ships, modules/fleet |
 | [Map](articles/map.md), [mining](articles/mining.md), [scanning](articles/scanning.md) | modules/map, modules/scans, modules/jobs/job.service.ts |
 | [Combat](articles/combat.md), [conquest](articles/conquest.md) | modules/combat, modules/jobs/job.service.ts, modules/conquest/progress.ts, modules/conquest/conquest.service.ts |
-| [Wormholes](articles/wormholes.md) | modules/rifts/rules.ts, modules/rifts/events.ts |
+| [Rifts](articles/wormholes.md) | modules/rifts/rules.ts, modules/rifts/events.ts |
 | [Statistics](articles/statistics.md), [management](articles/management.md) | modules/statistics, modules/templates, modules/tags, modules/messages |
 
 ## Editing

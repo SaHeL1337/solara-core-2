@@ -33,7 +33,7 @@ export type Story = {
 export function headline(r: Story) {
   const { kind, outcome, eliminated } = r;
   if(kind==="expedition") return "Ancient vault discovered";
-  if (kind === "rift") return "Wormhole sealed";
+  if (kind === "rift") return "Rift sealed";
   if (kind === "colony") return "Colony established";
   if (eliminated) return "Last planet lost";
   if (outcome === "captured") return "Planet conquered";

@@ -28,7 +28,7 @@ Open **Battle simulator** to practice a raid or conquest. **Attack** sends warsh
 
 ## Rift operations
 
-**Join operation** stations warships at a [wormhole](wormholes.md). They contribute until you recall them, the operation succeeds or the rift expires. Recall brings back all your fleets assigned to that rift.
+**Join operation** stations warships at a [rift](wormholes.md). They contribute until you recall them, the operation succeeds or the rift expires. Recall brings back all your fleets assigned to that rift.
 
 ## Multiple origins
 

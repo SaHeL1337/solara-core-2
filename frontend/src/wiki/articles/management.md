@@ -51,7 +51,7 @@ Automation checks roughly once a minute, including while offline. It pins the cu
 
 Use **Browse** to see unread mail, all messages or a topic across both views. Choose **Older messages** to go further back. Opening a report marks it read. **Mark folder read** covers older pages too.
 
-Select coordinates to visit the map or a linked commander to open their profile. Reports show what happened at the time. For live threats and deadlines, check your dashboard, [conquest](conquest.md) or [wormhole](wormholes.md).
+Select coordinates to visit the map or a linked commander to open their profile. Reports show what happened at the time. For live threats and deadlines, check your dashboard, [conquest](conquest.md) or [rift](wormholes.md).
 
 - **Empire defense** collects detected probes, attacks on your colonies and siege updates. An unidentified scanner stays anonymous.
 - **Combat** shows what each side brought, lost and had left. A cancelled attack gets a notice explaining why the ships turned back.

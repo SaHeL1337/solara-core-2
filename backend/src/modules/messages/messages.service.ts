@@ -1,3 +1,4 @@
+import { riftLabel } from "../rifts/labels";
 import { prisma } from "../../lib/prisma";
 import { profileKey } from "../users/names";
 import { MessageCategory, Prisma } from "../../generated/prisma";
@@ -148,6 +149,27 @@ export const getMessages = async (
       return matches.length === 1 ? profile(matches[0]) : name;
     };
     const data = bodies[i];
+    // Preserve player mail and planet names. Do not replace tokens in raw JSON,
+    // where identifiers, links and tags still use the original terminology.
+    if (row.category !== "PLAYER" && (senderId === "0" || senderId === "SYSTEM")) {
+      const rift = row.tags.includes("wormhole") || (typeof data?.type === "string" && data.type.startsWith("WORMHOLE_"));
+      if (rift) {
+        const site = data?.origin ?? data?.target;
+        if (site && data.wormholeId && site.id === data.wormholeId && typeof site.name === "string")
+          site.name = riftLabel(site.name);
+        const planet = data?.origin && data.target?.name;
+        if (typeof planet === "string" && row.title.includes(planet)) {
+          row.title = row.title.split(planet).map(riftLabel).join(planet);
+        } else {
+          row.title = riftLabel(row.title);
+        }
+        if (!data) row.body = riftLabel(row.body);
+      }
+      if (data && (rift || data.type === "TRADE_CANCELLED")) {
+        if (typeof data.message === "string") data.message = riftLabel(data.message);
+        row.body = JSON.stringify(data);
+      }
+    }
     if ((legacy.size || keys.size || legacyAttackers.size) && data) {
       if (data.type === "PLANET_UNDER_SIEGE" && data.attackerId) {
         const attacker = users.find((u) => u.id === data.attackerId);

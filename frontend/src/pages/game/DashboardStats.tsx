@@ -354,7 +354,7 @@ function Breakdown({ day, metric }: { day: Day; metric: Metric }) {
           Largest exchange<strong>{fmt(day.flux.largest)} Flux</strong>
         </div>
         <div>
-          Wormhole rewards<strong>{fmt(day.flux.rifts ?? 0)} Flux</strong>
+          Rift rewards<strong>{fmt(day.flux.rifts ?? 0)} Flux</strong>
         </div>
         <div>
           Mineral discoveries<strong>{fmt(day.flux.mining ?? 0)} Flux</strong>

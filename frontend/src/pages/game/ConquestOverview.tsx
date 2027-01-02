@@ -171,7 +171,7 @@ function Siege({ id }: { id: string }) {
     <div className="command conquest">
       <div className="page-title">
         <h1>
-          {wormhole ? "Wormhole closure" : data.colonizing ? "Colonization" : "Planetary conquest"}
+          {wormhole ? "Rift closure" : data.colonizing ? "Colonization" : "Planetary conquest"}
           <WikiLink topic={wormhole ? "wormholes" : "conquest"} />
         </h1>
         <Link to={"/map?x=" + data.x + "&y=" + data.y}>
@@ -188,7 +188,7 @@ function Siege({ id }: { id: string }) {
             <p>
               {attacker} {leading ? "are" : "is"}{" "}
               {wormhole
-                ? "closing the wormhole · Threat level " + data.threatLevel
+                ? "closing the rift · Threat level " + data.threatLevel
                 : defense
                   ? "attacking your colony"
                   : hasOwner

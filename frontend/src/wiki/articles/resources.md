@@ -26,8 +26,8 @@ The first [Storage upgrade](storage.md#levels-and-costs) adds 2,200 space per ma
 
 Buildings and ships draw from the available population on their home planet when an order is placed. A completed Housing Block adds both capacity and available population.
 
-The population cost of ships also determines their contribution to a [planetary siege](conquest.md#progress). Wormholes use military strength instead.
+The population cost of ships also determines their contribution to a [planetary siege](conquest.md#progress). Rifts use military strength instead.
 
 ## Flux
 
-A [Trading Hub](trading.md) converts local stock into Flux. [Mineral discoveries](mining.md#discoveries) and [wormhole rewards](wormholes.md#rewards) also add to the same balance. You can spend it on research and upgrades that list a Flux cost.
+A [Trading Hub](trading.md) converts local stock into Flux. [Mineral discoveries](mining.md#discoveries) and [rift rewards](wormholes.md#rewards) also add to the same balance. You can spend it on research and upgrades that list a Flux cost.

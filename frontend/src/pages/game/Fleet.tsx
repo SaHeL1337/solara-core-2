@@ -498,7 +498,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
                       ) : targetInfo.wormhole?.isClosed ? (
                         "Closed"
                       ) : (
-                        targetInfo.type
+                        operation ? "rift" : targetInfo.type
                       )}{" "}
                       · {targetInfo.distance} ly
                     </small>

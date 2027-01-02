@@ -49,7 +49,7 @@ const groups = [
       { icon: Orbit, label: "Fleet", path: "/fleet" },
       { icon: Map, label: "Map", path: "/map" },
       { icon: Globe, label: "Empire", path: "/planets" },
-      { icon: Radio, label: "Wormholes", path: "/wormholes" },
+      { icon: Radio, label: "Rifts", path: "/wormholes" },
       { icon: Trophy, label: "Highscores", path: "/highscores" },
       { icon: Newspaper, label: "Chronicle", path: "/chronicle" },
     ],

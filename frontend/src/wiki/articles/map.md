@@ -18,11 +18,11 @@ Selecting your own planet lets you change your active colony. Selecting another 
 
 ## Objects in space
 
-Stars have no fleet actions. Asteroids hold [mineable resources](mining.md). Black holes are permanent destinations for [expeditions](map.md#black-hole-expeditions). [Wormholes](wormholes.md) are temporary regional threats. Select a rift to see its current attack radius.
+Stars have no fleet actions. Asteroids hold [mineable resources](mining.md). Black holes are permanent destinations for [expeditions](map.md#black-hole-expeditions). [Rifts](wormholes.md) are temporary regional threats. Select a rift to see its current attack radius.
 
 ## Routes
 
-Select a destination to preview the route from the active planet. The curve is visual. Flight time uses the direct distance between the two coordinates. A red dotted route marks an incoming wormhole raid.
+Select a destination to preview the route from the active planet. The curve is visual. Flight time uses the direct distance between the two coordinates. A red dotted route marks an incoming rift raid.
 
 ## Bot commanders
 
@@ -36,11 +36,11 @@ Bots can queue work and launch fleets before logging off. Their orders continue 
 
 ## Attack protection
 
-For **48 hours after setup**, all your planets are protected from probes, attacks, conquests and offensive reinforcements by players and bots. [Wormhole raids](wormholes.md#raids) also leave you alone. Check the countdown on your dashboard.
+For **48 hours after setup**, all your planets are protected from probes, attacks, conquests and offensive reinforcements by players and bots. [Rift raids](wormholes.md#raids) also leave you alone. Check the countdown on your dashboard.
 
 **Launching an attack, conquest or offensive reinforcement against another commander ends all protection immediately**, even if your fleet loses. A rejected launch leaves the timer intact.
 
-You can still scan unprotected targets, fight or colonize uninhabited planets, defend, mine, trade and help close wormholes without losing protection.
+You can still scan unprotected targets, fight or colonize uninhabited planets, defend, mine, trade and help close rifts without losing protection.
 
 ## Regional development
 

@@ -23,7 +23,7 @@ const titles = {
   raids: "Biggest raids",
   pirates: "Pirate hunters",
   sieges: "Greatest sieges",
-  wormholes: "Wormhole closures",
+  wormholes: "Rift closures",
 };
 type Honor = { id: string; name: string; ranks: { category: keyof typeof titles; rank: number }[] };
 export type Records = {
@@ -146,7 +146,7 @@ export function Achievements({ data, identity }: { data: Records; identity: stri
     ["destruction", "Largest enemy fleet destroyed", Target],
     ["defense", "Strongest defense", Shield],
     ["pirate", "Highest pirate tier", Skull],
-    ["rift", "Highest wormhole level", Orbit],
+    ["rift", "Highest rift level", Orbit],
   ] as const;
   return (
     <>
@@ -157,7 +157,7 @@ export function Achievements({ data, identity }: { data: Records; identity: stri
         </h2>
         {!items.some(([k]) => best[k]) && (
           <p>
-            No records yet. Defeat a pirate outpost, win a battle or help seal a wormhole to earn
+            No records yet. Defeat a pirate outpost, win a battle or help seal a rift to earn
             the first entry.
           </p>
         )}

@@ -38,7 +38,7 @@ const folders = {
   combat: ["Combat", Swords],
   conquest: ["Conquest", Crown],
   scan: ["Espionage", Radio],
-  wormhole: ["Wormholes", Orbit],
+  wormhole: ["Rifts", Orbit],
   mining: ["Mining", Pickaxe],
   trade: ["Market", ArrowRightLeft],
   freight: ["Transport", Truck],

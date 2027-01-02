@@ -4,7 +4,7 @@ The selected planet pays for ships and receives them when construction finishes.
 
 ## Utility ships
 
-A Deep Space Excavator mines 120 units per minute and holds 600. A basic Miner extracts 24 units per minute and carries up to 120 units of [asteroid cargo](mining.md). Scanner Probes gather [intelligence](scanning.md). A Colony Ship starts a [conquest](conquest.md) after winning the opening battle. None of these ships contributes attack strength to a wormhole.
+A Deep Space Excavator mines 120 units per minute and holds 600. A basic Miner extracts 24 units per minute and carries up to 120 units of [asteroid cargo](mining.md). Scanner Probes gather [intelligence](scanning.md). A Colony Ship starts a [conquest](conquest.md) after winning the opening battle. None of these ships contributes attack strength to a rift.
 
 ## Warships
 
