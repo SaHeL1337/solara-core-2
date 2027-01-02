@@ -6,6 +6,8 @@ export type Field = {
   available: number;
   initial: number;
   rate: number;
+  fleets: number;
+  contested: boolean;
   miners: number;
   commanders: number;
   depletedAt: string | null;

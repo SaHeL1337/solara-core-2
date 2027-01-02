@@ -1,3 +1,5 @@
+import { fleetService } from "../../modules/fleet/fleet.service";
+import { advanceMining } from "../../modules/mining/mining.service";
 import { expect, it } from "vitest";
 import { prisma } from "../../lib/prisma";
 import { player, button, fits } from "./game";
@@ -49,7 +51,7 @@ it("keeps the selected commander’s public standing beside scan controls on des
 
 it("explains timing and inventory limits, and launches the displayed raid from the map", async () => {
   await colony("Helios", "Aster", 10, { FIGHTER: 6, SCANNER: 5, MINER: 5 });
-  await colony("Orion", "Beryl", 19);
+  await colony("Orion", "Beryl", 19, { MINER: 5 });
   for (const [id, x, seconds] of [
     ["far", 28, 120],
     ["near", 16, 3600],
@@ -113,15 +115,18 @@ it("explains timing and inventory limits, and launches the displayed raid from t
   await dialog.getByLabel("Miner quantity", { exact: true }).waitFor();
   expect(await dialog.getByLabel("Miner quantity", { exact: true }).inputValue()).toBe("2");
   await button(dialog, "Close mission").click();
-  await page.route("**/api/map/objects/ore/resources", async (route) => {
-    const response = await route.fetch();
-    const json = await response.json();
-    json.data.field.demand = [{ rate: 120, room: 500, start: Date.now() }];
-    await route.fulfill({ json });
+  const rival = await fleetService.dispatchFleet("Beryl", "Orion", "ore", "MINE", { MINER: 5 });
+  await page.reload();
+  await panel.getByText("Field details · 0 working fleets").waitFor();
+  expect(await panel.getByText("Contested").count()).toBe(0);
+  await prisma.fleetMovement.update({
+    where: { id: rival.id }, data: { arrivalTime: new Date() },
   });
+  await advanceMining();
   await page.reload();
   await panel.getByText("Contested").waitFor();
-  await panel.getByText(/Other fleets are mining or inbound/).waitFor();
+  await panel.getByText("Field details · 1 working fleet").waitFor();
+  await panel.getByText(/Other commanders are mining here/).waitFor();
   await page.goto("/map?x=19&y=10&intel=Orion");
   await button(page, "Scan").click();
   await dialog.getByText(/Recommended · 5 Standard probes/).waitFor();
