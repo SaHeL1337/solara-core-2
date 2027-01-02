@@ -125,6 +125,7 @@ function ObjectPanel({
   const isPlanet = object.type === "planet";
 
   const scannersAvailable = inventory ? (inventory.counts.SCANNER ?? 0) : null;
+  const [intelStatus, setIntelStatus] = useState<"loading" | "ready" | "failed">("loading");
   const [readingScan, setReadingScan] = useState(false);
   const [raidSeconds, setRaidSeconds] = useState<number>();
   const [report, setReport] = useState<{
@@ -144,10 +145,12 @@ function ObjectPanel({
   useEffect(() => {
     if (!isPlanet || !selectedPlanet) return;
     const controller = new AbortController();
+    setIntelStatus("loading");
     api
       .get("/map/objects/" + object.id + "/report", { signal: controller.signal })
       .then(({ data }) => {
         if (controller.signal.aborted) return;
+        setIntelStatus("ready");
         const r = data.data;
         setReport(r?.data ? {
           target: object.id,
@@ -157,7 +160,9 @@ function ObjectPanel({
         } : undefined);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setReport(undefined);
+        if (controller.signal.aborted) return;
+        setReport(undefined);
+        setIntelStatus("failed");
       });
     return () => controller.abort();
   }, [
@@ -190,24 +195,38 @@ function ObjectPanel({
   };
 
   const [scanning, configure] = useState(false);
-  const pending = movements.find(
+  // Cover the gap between a successful dispatch and the next movement poll.
+  const [launched, setLaunched] = useState<Movement>();
+  useEffect(() => {
+    if (!launched) return;
+    if (movements.some(m => m.id === launched.id)) {
+      setLaunched(undefined);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setLaunched(undefined);
+      setRevision(r => r + 1);
+    }, Math.max(0, Date.parse(launched.arrivalTime) - Date.now()) + 2000);
+    return () => clearTimeout(timer);
+  }, [launched, movements]);
+  const pending = launched ?? movements.find(
     (m) =>
       m.missionType === "SCAN" &&
       ["EN_ROUTE", "OPERATING"].includes(m.status) &&
       m.targetId === object.id,
   );
   const [sending, setSending] = useState(false);
-  function scanSent() {
+  function scanSent(movement: Movement) {
+    setLaunched(movement);
     configure(false);
     setRevision((r) => r + 1);
     onDispatched();
   }
   async function sendBasic() {
-    if (!selectedPlanet || !suggested || pending || sending) return;
+    if (!selectedPlanet || !suggested || pending || sending || intelStatus !== "ready") return;
     setSending(true);
     try {
-      await sendScan(selectedPlanet, object, suggested);
-      scanSent();
+      scanSent(await sendScan(selectedPlanet, object, suggested));
     } catch (e: any) {
       toast.error(e.response?.data?.error ?? "Dispatch failed");
     } finally {
@@ -215,6 +234,7 @@ function ObjectPanel({
     }
   }
   const suggested = scannersAvailable ? scanPlan(scannersAvailable, scanReport) : undefined;
+  const scanDisabled = !suggested || sending || intelStatus !== "ready";
   const military = scanReport?.shipsOnPlanet;
   const outdated =
     object.scanStatus === "stale" ||
@@ -423,6 +443,11 @@ function ObjectPanel({
                 {!pending && shipError && (
                   <p className="decision-note">Ship counts unavailable. Retrying…</p>
                 )}
+                {!pending && intelStatus === "failed" && (
+                  <button className="decision-note" onClick={() => setRevision(r => r + 1)}>
+                    Intel unavailable · Retry
+                  </button>
+                )}
               </>
             )}
             {scanReport && (
@@ -574,6 +599,9 @@ function ObjectPanel({
             </>
           ) : (
             <>
+              {isPlanet && !pending && suggested?.warning && intelStatus === "ready" && (
+                <p id="probe-risk">{suggested.warning}</p>
+              )}
               {isPlanet && (pending ? (
                 <button disabled>Scanning…</button>
               ) : scannersAvailable === 0 ? (
@@ -582,12 +610,13 @@ function ObjectPanel({
                 <>
                   <button
                     className={scanFirst ? "main-action" : ""}
-                    disabled={!suggested || sending}
+                    disabled={scanDisabled}
+                    aria-describedby={suggested?.warning ? "probe-risk" : undefined}
                     onClick={sendBasic}
                   >
                     Scan now
                   </button>
-                  <button disabled={!suggested || sending} onClick={() => configure(true)}>
+                  <button disabled={scanDisabled} onClick={() => configure(true)}>
                     Customize scan
                   </button>
                 </>
@@ -628,11 +657,14 @@ function ObjectPanel({
         selectedPlanet &&
         !isSelf &&
         !!scannersAvailable &&
+        intelStatus !== "failed" &&
         !pending && (
           <ScanDialog
+            key={[object.owner, scannersAvailable, scanReport?.createdAt].join(":")}
             origin={selectedPlanet}
             target={object}
             available={scannersAvailable}
+            ready={intelStatus === "ready"}
             report={scanReport}
             onClose={() => configure(false)}
             onSent={scanSent}
