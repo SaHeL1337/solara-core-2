@@ -7,9 +7,34 @@ import express from "express";
 import { chromium, type Browser, type Page, type Locator } from "playwright";
 import { afterAll, afterEach, beforeAll, expect, vi } from "vitest";
 import app from "../../app";
-import { browserSession, hasSession } from "../identity";
+import { browserSession, clearSessions, hasSession } from "../identity";
 import { prisma } from "../../lib/prisma";
 import { jobService } from "../../modules/jobs/job.service";
+
+// A closed browser socket does not cancel an Express handler's database reads.
+// Keep the real handler promises until teardown, including on client disconnect.
+const stateRequests: Promise<unknown>[] = [];
+vi.mock(import("../../modules/users/users.controller"), async (original) => {
+  const controller = await original();
+  return {
+    ...controller,
+    getUserState(req, res) {
+      const request = controller.getUserState(req, res);
+      stateRequests.push(
+        request.catch((error) => {
+          errors.push(error instanceof Error ? error.stack ?? error.message : String(error));
+          if (!res.headersSent && !res.destroyed) res.sendStatus(500);
+        }),
+      );
+      return request;
+    },
+  };
+});
+
+export async function drainStateRequests() {
+  clearSessions();
+  await Promise.all(stateRequests.splice(0));
+}
 
 // Only loopback URLs reach the local app. No traffic goes to the live game or Clerk.
 const errors: string[] = [];
@@ -61,11 +86,14 @@ afterEach(async ({ task }) => {
         }),
       );
     }
-    expect(errors).toEqual([]);
   } finally {
-    await Promise.all(clients.splice(0).map((page) => page.context().close()));
-    errors.length = 0;
-    vi.useRealTimers();
+    try {
+      await Promise.all(clients.splice(0).map((page) => page.context().close()));
+    } finally {
+      await drainStateRequests();
+      vi.useRealTimers();
+      expect(errors.splice(0)).toEqual([]);
+    }
   }
 });
 
