@@ -72,6 +72,7 @@ it("reports both sides of a trade exactly once with public profiles and mapped p
   expect(await reports(a)).toMatchObject([
     {
       type: "TRADE_ACCEPTED",
+      message: "Your offer was accepted. Delivery is underway.",
       sent: { titanium: 1000 },
       expected: { silicate: 900 },
       origin: { name: "aa", x: 0, y: 0 },
@@ -564,6 +565,28 @@ it("credits an overdue shipment before a later ownership change", async () => {
   expect((await stock("bb")).titanium).toBe(6000);
   expect((await stock("aa")).silicate).toBe(5900);
   expect((await marketState(b, "bb")).free).toBe(9100);
+});
+
+it.each([
+  [999, "999"],
+  [1000, "1.000"],
+] as const)("formats %i remaining goods in partial trade messages", async (left, display) => {
+  const giveAmount = left + 1000;
+  const { id } = await postOffer(a, { ...listing, giveAmount, wantAmount: giveAmount });
+  await acceptOffer(b, {
+    ...buy(id),
+    purchase: { remaining: giveAmount, receive: 1000, pay: 1000 },
+  });
+  expect(await reports(a)).toMatchObject([
+    {
+      message: `Part of your offer sold. ${display} titanium remains on the market.`,
+      sent: { titanium: 1000 },
+      expected: { silicate: 1000 },
+    },
+  ]);
+  expect(await reports(b)).toMatchObject([
+    { message: "You accepted this offer. Delivery is underway." },
+  ]);
 });
 
 it("splits a listing among buyers and refunds only its unfilled balance", async () => {
