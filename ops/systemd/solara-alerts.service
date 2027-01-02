@@ -1,0 +1,25 @@
+[Unit]
+Description=Send private Solara operator alerts
+After=network-online.target
+
+[Service]
+Type=oneshot
+StateDirectory=solara-alerts
+StateDirectoryMode=0700
+LoadCredential=token:/etc/solara-alerts/token
+UMask=0077
+ExecStart=/usr/bin/python3 -I -B /opt/solara-alerts/alerts.py
+TimeoutStartSec=45s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+InaccessiblePaths=-/run/docker.sock -/run/containerd -/etc/solara-deploy -/etc/solara-alerts/token
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+MemoryMax=96M
+LimitCORE=0

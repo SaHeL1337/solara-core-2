@@ -57,6 +57,8 @@ python3 -B ops/test_cleanup.py
 
 ## Health and alerts
 
+See [private Discord operator alerts](ALERTS.md) for optional mobile notifications, installation and testing.
+
 The monitor runs every minute. It checks the public website and health endpoint, container status and restarts, recent gateway errors, both worker heartbeats, disk, CPU, memory, firewall, backups and maintenance timers. It logs changes to the system journal. Active alerts appear on interactive SSH login. Restart notices last 24 hours. An absent or stale monitor notice triggers a warning at login. Local notices cannot report an outage while the whole server is offline.
 
 - CPU at least 35% for ten minutes, based on host CPU samples.

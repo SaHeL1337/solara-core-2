@@ -1,0 +1,10 @@
+[Unit]
+Description=Check Solara incidents independently of the deployment timer
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=60s
+AccuracySec=3s
+
+[Install]
+WantedBy=timers.target
