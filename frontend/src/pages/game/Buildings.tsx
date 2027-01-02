@@ -1,3 +1,4 @@
+import { ModelImage } from "@/components/game/ModelImage";
 import { useColonyPlan } from "./useColonyPlan";
 import { useQueueFinish } from "./useQueueFinish";
 import WikiLink from "@/wiki/WikiLink";
@@ -243,7 +244,13 @@ export default function Buildings() {
             return (
               <li key={item.id} title={"Ends " + getFinishTimeString(finish)}>
                 <Link to={"/wiki/" + buildingSlug(item.buildingType)}>
-                  {availableBuildings[item.buildingType]?.name || item.buildingType} · Lv. {item.targetLevel}
+                  <ModelImage
+                    src={buildingArt(item.buildingType, item.targetLevel)}
+                    width={48}
+                    height={48}
+                    alt=""
+                  />
+                  <span>{availableBuildings[item.buildingType]?.name || item.buildingType} · Lv. {item.targetLevel}</span>
                 </Link>
                 <time dateTime={item.finishedAt}>
                   {index ? "Ends " + getFinishTimeString(finish) : left ? formatTime(left) : "Finishing…"}

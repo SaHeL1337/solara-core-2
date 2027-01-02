@@ -178,8 +178,8 @@
 .build-slots a {font-size:14px;color:var(--primary);padding-block:6px}
 .build-slots a:hover,.construction a:hover {text-decoration:underline}
 .construction {
-  display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));
+  display:flex;
+  flex-wrap:wrap;
   margin-bottom:16px;
   background:var(--border);
   border:1px solid var(--border);
@@ -187,20 +187,33 @@
   gap:1px;
   overflow:hidden;
 }
+/* Keep four jobs in balanced pairs when only three columns would fit. */
+@container (width < 1385px) {
+  .construction:has(li:nth-child(4)) li {flex-basis:max(345px,40%)}
+}
 .construction li {
+  flex:1 1 345px;
+  min-width:0;
   position:relative;
   display:flex;
   align-items:center;
   justify-content:space-between;
-  flex-wrap:wrap;
-  gap:2px 9px;
+  gap:8px;
   font-size:15px;
-  padding:13px 15px;
+  padding:6px 12px 6px 8px;
   background:var(--panel);
 }
+.construction a {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+.construction img {flex:none;width:48px;height:48px;object-fit:contain}
 .construction li:first-child {background:var(--card);font-weight:600}
 .construction li:first-child time {color:var(--primary)}
-.construction time {font-size:14px;color:var(--muted-foreground);font-variant-numeric:tabular-nums}
+.construction time {flex:none;max-width:38%;text-align:right;font-size:14px;color:var(--muted-foreground);font-variant-numeric:tabular-nums}
 .construction li > span {position:absolute;bottom:0;left:0;height:3px;background:var(--primary)}
 @container (max-width: 930px) {
   .order,
