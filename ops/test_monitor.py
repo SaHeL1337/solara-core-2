@@ -8,6 +8,8 @@ class MonitorTests(unittest.TestCase):
     def test_sustained_load_and_recovery(self):
         alerts = set()
         previous = {"time": 0, "total": 0, "idle": 0}
+        disk = SimpleNamespace(f_blocks=42, f_bfree=22, f_bavail=20,
+                               f_frsize=2**30, f_files=100, f_favail=80)
         for i in range(1, 12):
             idle = min(i, 10) * 50 + (100 if i == 11 else 0)
             sample = f"cpu  {100*i-idle} 0 0 {idle} 0 0 0 0"
@@ -15,7 +17,7 @@ class MonitorTests(unittest.TestCase):
             alerts.clear()
             with patch.object(monitor.Path, "read_text", side_effect=[
                 sample, "MemTotal: 1000 kB\nMemAvailable: 400 kB"
-            ]), patch.object(monitor, "disk_pressure"):
+            ]), patch.object(monitor.os, "statvfs", return_value=disk):
                 monitor.resources(previous, current, alerts)
             self.assertEqual(bool(alerts), i == 10)
             previous = current
