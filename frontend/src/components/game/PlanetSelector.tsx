@@ -1,8 +1,10 @@
 import { planetImage } from "@/lib/planets";
 import { hasPlanning, useGame } from "@/context/GameContext";
 import { ChevronDown } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Modal } from "@/pages/game/empire/shared";
+
+const byName = new Intl.Collator("en", { numeric: false });
 
 export function PlanetSelector() {
   const { user, selectedPlanet, selectPlanet } = useGame();
@@ -10,17 +12,20 @@ export function PlanetSelector() {
     [search, term] = useState(""),
     [tag, group] = useState(""),
     [page, go] = useState(0);
-  const directory = user?.planets ?? [];
+  const directory = useMemo(
+    () => [...(user?.planets ?? [])].sort((a, b) =>
+      byName.compare(a.name, b.name) || byName.compare(a.id, b.id)
+    ),
+    [user?.planets],
+  );
   const matches = open
-    ? directory
-        .filter(
-          (p) =>
-            (!tag || p.tags.some((t) => t.id === tag)) &&
-            (p.name + " " + p.x + "," + p.y)
-              .toLowerCase()
-              .includes(search.toLowerCase().replace(", ", ",")),
-        )
-        .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+    ? directory.filter(
+        (p) =>
+          (!tag || p.tags.some((t) => t.id === tag)) &&
+          (p.name + " " + p.x + "," + p.y)
+            .toLowerCase()
+            .includes(search.toLowerCase().replace(", ", ",")),
+      )
     : [];
   if (directory.length > 30)
     return (
