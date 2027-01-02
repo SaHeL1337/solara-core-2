@@ -19,8 +19,7 @@ export default function WikiLink({
       title={title}
       aria-label={title}
     >
-      <CircleHelp size={18} />
-      {label}
+      <CircleHelp aria-hidden="true" size={18} />
     </Link>
   );
 }
