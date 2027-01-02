@@ -1,6 +1,7 @@
 import {NewsDot} from "@/pages/game/ChronicleBrief";
 import { useState, useEffect, useRef } from "react";
 import {
+  Bug,
   Rocket,
   Map,
   LayoutGrid,
@@ -28,6 +29,7 @@ import { SignOutButton, useUser } from "@clerk/clerk-react";
 import { hasPlanning, useGame } from "@/context/GameContext";
 import { formatNumber } from "@/lib/utils";
 import api from "@/lib/api";
+import { discordInvite } from "@/lib/community";
 
 const groups = [
   {
@@ -87,6 +89,18 @@ export function Sidebar() {
         {groups.map((group) => (
           <section key={group.title}>
             <h2>{group.title}</h2>
+            {group.title === "Management" && (
+              <a href={discordInvite} target="_blank" rel="noopener noreferrer">
+                <Bug aria-hidden size={18} />
+                <span>
+                  Report a bug
+                  <small className="block text-xs text-muted-foreground">
+                    Discord · #bug-reports
+                  </small>
+                  <span className="sr-only">Opens in a new tab</span>
+                </span>
+              </a>
+            )}
             {group.links.filter(({ path }) =>
               hasPlanning(player) || !["/planets", "/tags", "/templates"].includes(path)
             ).map(({ path, label, icon: Icon }) => (
