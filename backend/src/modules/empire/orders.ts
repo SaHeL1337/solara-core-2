@@ -65,7 +65,7 @@ function shortfall(p: World, cost: Price, n: number) {
   for (const k of materials) if (p[k] < cost[k] * n) return "Not enough " + k;
 }
 
-function buildingOrder(p: World, type: string, tech: Set<string>, auto: boolean) {
+export function buildingOrder(p: World, type: string, tech: Set<string>, auto: boolean) {
   const current = p.buildings[type] || 0;
   const level = current + 1 + p.construction.filter((b) => b.type === type).length;
   const government =
@@ -77,8 +77,27 @@ function buildingOrder(p: World, type: string, tech: Set<string>, auto: boolean)
   else if (config.requiredTech?.some((t) => !tech.has(t)))
     reason = "Missing research for " + config.name;
   else if (auto && config.cost.flux) reason = "Manual Flux order required";
-  else reason = shortfall(p, config.cost, 1);
-  return { level, config, reason };
+  else if (p.population < (config.cost.population || 0)) reason = "Housing full";
+  return { level, config, blocked: reason, reason: reason ?? shortfall(p, config.cost, 1) };
+}
+
+// Replenishment and freight must agree on which orders the shipyard can actually place.
+export function shipOrder(
+  p: World, type: string, target: number, exact: boolean, tech: Set<string>, playerClass: string | null,
+) {
+  const missing = exact
+    ? target
+    : target - (p.home[type] || 0) - (p.away[type] || 0) - (p.pending[type] || 0);
+  const yard = p.buildings.SHIPYARD || 0;
+  const config = getShipConfig(type, yard, undefined, tech.has("ASSEMBLY"));
+  let blocked: string | undefined;
+  if (p.siege) blocked = "Shipyard paused during siege";
+  else if (config.allowedClasses && !config.allowedClasses.includes(playerClass || ""))
+    blocked = "Class restricted · " + config.name;
+  else if (config.requiredTech?.some((t) => !tech.has(t)))
+    blocked = "Missing research for " + config.name;
+  else if (yard < (config.requirements.SHIPYARD || 0)) blocked = "Shipyard level too low";
+  return { missing, config, blocked };
 }
 
 // Show progress against the actual template levels. A higher level of one
@@ -194,18 +213,9 @@ export async function order(
         function train(type: string, target: number, exact: boolean) {
           if (!own(ships, type) || !Number.isSafeInteger(target) || target < 1)
             return fail("Invalid ship or quantity");
-          const missing = exact
-            ? target
-            : target - (p.home[type] || 0) - (p.away[type] || 0) - (p.pending[type] || 0);
+          const { missing, config, blocked } = shipOrder(p, type, target, exact, tech, owner.playerClass);
           if (missing <= 0) return;
-          if (p.siege) return fail("Shipyard paused during siege");
-          const yard = p.buildings.SHIPYARD || 0;
-          const config = getShipConfig(type, yard, undefined, tech.has("ASSEMBLY"));
-          if (config.allowedClasses && !config.allowedClasses.includes(owner.playerClass || ""))
-            return fail("Class restricted · " + config.name);
-          if (config.requiredTech?.some((t) => !tech.has(t)))
-            return fail("Missing research for " + config.name);
-          if (yard < (config.requirements.SHIPYARD || 0)) return fail("Shipyard level too low");
+          if (blocked) return fail(blocked);
           const cost = config.cost;
           // A stockpile may grow while the player studies the preview. Never
           // spend the new materials on extra ships or newly affordable steps.

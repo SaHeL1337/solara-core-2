@@ -26,7 +26,7 @@ type Preview = {
   count: number;
   paused: boolean;
   waiting?: string;
-  examples: { origin: string; destination: string; cargo: Cargo }[];
+  examples: { origin: string; destination: string; cargo: Cargo; reason?: string }[];
 };
 export function FreightPolicy({
   ids,
@@ -134,9 +134,8 @@ export function FreightPolicy({
                 can start empty.
               </p>
               <small>
-                Senders protect their next upgrade and share up to 10% of each material with
-                planets that have less. Above 90% full, they can send more and keep at least 75%
-                of storage. Planned upgrades come first, then refills from below 50% toward 70%.
+                Senders protect upcoming orders and prioritize deliveries that keep automated
+                construction and shipyards working. Spare cargo can refill low stocks.
                 A quarter of cargo space stays free for manual use.
               </small>
               <section className="well fr-preview">
@@ -152,6 +151,7 @@ export function FreightPolicy({
                   <div key={i}>
                     {s.origin} → {s.destination}
                     <small>{loadLabel(s.cargo)}</small>
+                    {s.reason && <small className="text-primary">Priority · {s.reason}</small>}
                   </div>
                 ))}
                 {!!preview && preview.count > preview.examples.length && (

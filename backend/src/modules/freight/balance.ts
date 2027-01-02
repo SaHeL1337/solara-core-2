@@ -1,4 +1,5 @@
-import { incomingTrades } from "../resources/arrivals";
+import { workFor, type Work } from "./priorities";
+import { freightTarget, remaining, incomingTrades, incomingFleets } from "../resources/arrivals";
 import {command,type CommandTx} from "../../lib/command";
 import { accountForMarket } from "../market/bookings";
 import { storageLimit } from "../resources/storage";
@@ -83,10 +84,47 @@ class Recipients {
   }
 }
 
-export function propose(ports: Port[], active: Freight[], now: Date, userId: string) {
+// Inspect a bounded window on either side of the sender for each needed material.
+// Score useful cargo first, then let idle hubs run the usual stock balancing pass.
+function priorityRoutes(group: Port[], work: Map<string, Work>, busy: Set<string>) {
+  const wants = materials.map((k) => group.filter((b) =>
+    canReceive(b) && (work.get(b.p.id)?.reserve(k) ?? 0) > b.p[k])
+    .sort((a, b) => a.p.x - b.p.x || a.p.y - b.p.y));
+  const routes = [];
+  for (const a of group) {
+    if (!canSend(a) || a.p.siege || !a.level) continue;
+    const budget = a.free - Math.ceil(a.limit / 4);
+    if (budget <= 0) continue;
+    const own = work.get(a.p.id);
+    const available = ore((k) => Math.max(0, a.p[k] - (own?.reserve(k) ?? 0) - cost(a, k)));
+    const nearby = new Set<Port>();
+    wants.forEach((list, i) => {
+      if (!available[materials[i]]) return;
+      let lo = 0, hi = list.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (list[mid].p.x < a.p.x) lo = mid + 1;
+        else hi = mid;
+      }
+      for (const b of list.slice(Math.max(0, lo - 12), lo + 12)) nearby.add(b);
+    });
+    for (const b of nearby) {
+      if (a === b || busy.has(a.p.id + "/" + b.p.id) || busy.has(b.p.id + "/" + a.p.id)) continue;
+      const target = work.get(b.p.id)!;
+      const quote = target.shipment(a, b, available, budget);
+      if (quote) routes.push({ a, b, target, available, budget, ...quote });
+    }
+  }
+  return routes.sort((left, right) => right.saved - left.saved || left.seconds - right.seconds ||
+    left.a.p.id.localeCompare(right.a.p.id) || left.b.p.id.localeCompare(right.b.p.id));
+}
+
+export function propose(ports: Port[], active: Freight[], now: Date, userId: string,
+                        work = new Map<string, Work>()) {
   const groups = new Map<string, Port[]>();
   const status = new Map<string, string>();
   const outgoing: Prisma.FreightCreateManyInput[] = [];
+  const priorities = new Map<string, string>();
   const shipping = new Map<string, Set<Key>>();
   for (const f of active) {
     if (!f.automatic || f.phase !== "OUTBOUND") continue;
@@ -110,29 +148,48 @@ export function propose(ports: Port[], active: Freight[], now: Date, userId: str
     status.set(p.id, "Waiting for a supplier");
   }
   for (const group of groups.values()) {
-    const candidates = new Recipients(group.filter(canReceive));
+    const supplied = new Set<string>();
+    for (const { a, b, target, available, budget } of priorityRoutes(group, work, busy)) {
+      if (priorities.has(a.p.id) || busy.has(b.p.id + "/" + a.p.id)) continue;
+      // Earlier donors may already have funded part or all of these orders.
+      const quote = target.shipment(a, b, available, budget);
+      if (!quote) continue;
+      outgoing.push(dispatch(a, b, quote.cargo, now, userId));
+      target.expect(quote.seconds, quote.cargo, true);
+      busy.add(a.p.id + "/" + b.p.id);
+      supplied.add(b.p.id);
+      priorities.set(a.p.id, quote.reason);
+      status.set(a.p.id, "Supplying " + quote.reason);
+      status.set(b.p.id, "Incoming for " + quote.reason);
+    }
+    // A second pass must not turn a covered deadline or a late arrival into a refill.
+    const candidates = new Recipients(group.filter((p) => canReceive(p) && !work.has(p.p.id)));
     for (const a of group) {
       const p = a.p;
+      if (priorities.has(p.id) || supplied.has(p.id)) continue;
+      const local = work.get(p.id);
       if (!canSend(a)) {
-        if (!materials.some((k) => demand(a, k, 0))) status.set(p.id, "Stock target met");
+        if (local) status.set(p.id, materials.some((k) => local.reserve(k) > p[k])
+          ? "Waiting for a supplier" : "Production and arrivals cover the next orders");
+        else if (!materials.some((k) => demand(a, k, 0))) status.set(p.id, "Stock target met");
         continue;
       }
       const budget = a.free - Math.ceil(a.limit / 4);
       const inTransit = shipping.get(p.id);
-      const surplus = ore((k) => supply(a, k, !!inTransit?.has(k)));
-      const waiting = p.siege
-        ? "Exports paused during siege"
-        : !a.level
-          ? "No Trading Hub"
-          : budget < 100
-            ? "Cargo in use · 25% reserved for manual trips"
-            : !total(surplus)
-              ? materials.some((k) => p[k] > 0 && cost(a, k) >= p[k])
-                ? "Reserved for " + a.next?.name
-                : inTransit
-                  ? "Supplies in transit"
-                  : "No stock available to share"
-              : null;
+      const surplus = ore((k) => Math.max(0, Math.min(
+        supply(a, k, !!inTransit?.has(k)), p[k] - (local?.reserve(k) ?? 0) - cost(a, k),
+      )));
+      let waiting;
+      if (p.siege) waiting = "Exports paused during siege";
+      else if (!a.level) waiting = "No Trading Hub";
+      else if (budget < 100) waiting = "Cargo in use · 25% reserved for manual trips";
+      else if (!total(surplus)) {
+        if (local && materials.some((k) => local.reserve(k)))
+          waiting = "Reserved for local construction or ships";
+        else if (materials.some((k) => p[k] > 0 && cost(a, k) >= p[k]))
+          waiting = "Reserved for " + a.next?.name;
+        else waiting = inTransit ? "Supplies in transit" : "No stock available to share";
+      }
       if (waiting) {
         status.set(p.id, waiting);
         continue;
@@ -156,9 +213,11 @@ export function propose(ports: Port[], active: Freight[], now: Date, userId: str
           return { b, seconds, priority, wanted };
         })
         .sort((l, r) => Number(r.priority) - Number(l.priority) || l.seconds - r.seconds);
-      status.set(p.id, "No matching shortage after incoming cargo and production");
+      status.set(p.id, local && materials.some((k) => local.reserve(k) >= p[k] && p[k] > 0)
+        ? "Reserved for local construction or ships"
+        : "No matching shortage after incoming cargo and production");
       for (const { b, seconds, wanted } of routes) {
-        if (busy.has(b.p.id + "/" + p.id)) continue;
+        if (busy.has(b.p.id + "/" + p.id) || busy.has(p.id + "/" + b.p.id)) continue;
         if (!total(wanted)) continue;
         // Proportional shares keep a small hub from repeatedly shipping only titanium.
         const fraction = Math.min(1, budget / total(wanted));
@@ -172,7 +231,7 @@ export function propose(ports: Port[], active: Freight[], now: Date, userId: str
       }
     }
   }
-  return { outgoing, status };
+  return { outgoing, status, priorities };
 }
 
 async function serialize(tx: Tx, userId: string) {
@@ -232,7 +291,7 @@ export async function balance(userId: string, change?: Policy, preview = false, 
       const ids = [...new Set([...enabled.map((p) => p.id), ...(change?.ids ?? [])])];
       if (!preview && ids.length) await lockHoldings(tx, userId, ids);
       const now = new Date();
-      const { rows } = await holdings(userId, tx, ids, now);
+      const { rows, owner } = await holdings(userId, tx, ids, now);
       if (rows.length !== ids.length) throw new Error("Planet selection changed.");
       const selected = new Set(change?.ids);
       if (change) {
@@ -245,16 +304,22 @@ export async function balance(userId: string, change?: Policy, preview = false, 
           }
       }
       const active = await tx.freight.findMany({ where: { userId, dueAt: { not: null } } });
-      const ports = await accountForMarket(
-        tx, prepare(rows, await getTemplates(userId, tx), active), now,
-      );
+      const plans = await getTemplates(userId, tx);
+      const ports = await accountForMarket(tx, prepare(rows, plans, active), now);
+      const work = workFor(ports, plans, owner, now);
+      const seconds = (at: number) => Math.max(0, Math.ceil((at - +now) / 1000));
+      for (const trip of active)
+        work.get(freightTarget(trip))?.expect(seconds(+trip.dueAt!), remaining(trip));
       // Count expected market cargo for planning only. It never blocks a manual delivery.
       const byId = new Map(ports.map((port) => [port.p.id, port]));
-      for (const { planet, cargo } of await incomingTrades(tx, userId, ids)) {
+      const loads = await incomingTrades(tx, userId, ids);
+      if (work.size) loads.push(...await incomingFleets(tx, userId, [...work.keys()]));
+      for (const { planet, cargo, at } of loads) {
+        work.get(planet)?.expect(seconds(at), cargo);
         const port = byId.get(planet);
         if (port) for (const k of materials) port.inbound[k] += cargo[k];
       }
-      const { outgoing, status } = propose(ports, active, now, userId);
+      const { outgoing, status, priorities } = propose(ports, active, now, userId, work);
       if (change) {
         if (!preview) {
           await tx.planet.updateMany({
@@ -280,6 +345,7 @@ export async function balance(userId: string, change?: Policy, preview = false, 
             origin: o.origin,
             destination: o.destination,
             cargo: o.cargo,
+            reason: priorities.get(o.originId),
           })),
           waiting: status.get(change.ids[0]),
         };

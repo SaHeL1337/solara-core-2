@@ -52,6 +52,28 @@ export async function incomingTrades(tx: Tx, userId: string, ids: string[]): Pro
   });
 }
 
+export async function incomingFleets(tx: Tx, userId: string, ids: string[]): Promise<Load[]> {
+  const fleets = await tx.fleetMovement.findMany({
+    where: {
+      userId,
+      originId: { in: ids },
+      status: "RETURNING",
+      returnArrivalTime: { not: null },
+    },
+    select: {
+      id: true,
+      originId: true,
+      returnArrivalTime: true,
+      resources: { select: { type: true, amount: true } },
+    },
+  });
+  return fleets.map((f) => {
+    const cargo = empty();
+    for (const r of f.resources) add(cargo, r.type, r.amount);
+    return { id: f.id, planet: f.originId!, at: +f.returnArrivalTime!, cargo };
+  });
+}
+
 // Read only this commander's destinations. Forecast all known loads, including
 // rows hidden by filters or pagination. No forecasting data is used as a lock.
 export async function arrivals(userId: string, targets: string[], now = new Date()) {
@@ -105,20 +127,7 @@ export async function arrivals(userId: string, targets: string[], now = new Date
         delivered: true,
       },
     }),
-    prisma.fleetMovement.findMany({
-      where: {
-        userId,
-        originId: { in: ids },
-        status: "RETURNING",
-        returnArrivalTime: { not: null },
-      },
-      select: {
-        id: true,
-        originId: true,
-        returnArrivalTime: true,
-        resources: { select: { type: true, amount: true } },
-      },
-    }),
+    incomingFleets(prisma, userId, ids),
   ]);
 
   const loads = new Map<string, Load[]>();
@@ -131,11 +140,7 @@ export async function arrivals(userId: string, targets: string[], now = new Date
   for (const t of trips) {
     schedule({ id: t.id, planet: freightTarget(t), at: +t.dueAt!, cargo: remaining(t) });
   }
-  for (const f of fleets) {
-    const cargo = empty();
-    for (const r of f.resources) add(cargo, r.type, r.amount);
-    schedule({ id: f.id, planet: f.originId!, at: +f.returnArrivalTime!, cargo });
-  }
+  for (const fleet of fleets) schedule(fleet);
 
   for (const p of planets) {
     const s = p.spaceObject;
