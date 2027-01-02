@@ -101,6 +101,7 @@ class Deployment(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.addCleanup(patch.stopall)
         patch.object(d, "STATE", Path(directory.name)).start()
+        patch.object(d, "DISCORD", Path(directory.name)).start()
         ids = dict.fromkeys(d.SERVICES, OLD)
         self.state = dict(live=dict(ids=ids, refs=ids, manual=BASE, commit=OLD), history=[],
                           baseline=BASE, managed=[], floor=OLD, paused=False)

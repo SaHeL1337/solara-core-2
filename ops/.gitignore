@@ -46,3 +46,5 @@
 !/deployment-status.yml
 !/systemd/solara-release-status.service
 !/systemd/solara-release-status.timer
+!/patch_notes.py
+!/test_patch_notes.py

@@ -65,5 +65,12 @@ export const deployments: RequestHandler = async (_req, res) => {
 export const version: RequestHandler = async (_req, res) => {
   const state = await observation("deployment");
   const { build, deployedAt } = identity(state?.live);
-  res.set("Cache-Control", "no-store").json({ build, deployedAt });
+  const releases = array(state?.releases).slice(0, 10).flatMap((release: any) => {
+    const { build, deployedAt } = identity(release);
+    const summary = release?.summary;
+    if (!build || !deployedAt || deployedAt > 8_640_000_000_000 ||
+        typeof summary !== "string" || !summary.trim() || summary.length > 1000) return [];
+    return [{ build, deployedAt, summary }];
+  });
+  res.set("Cache-Control", "no-store").json({ build, deployedAt, releases });
 };

@@ -32,9 +32,12 @@ it("keeps live identity separate from workflow and diagnostic data", async () =>
   expect(report.health.stale).toBe(true);
   expect(JSON.stringify(report)).not.toContain("hidden");
   const fs = await import("node:fs/promises");
-  const read = vi.spyOn(fs.default, "readFile").mockResolvedValue(JSON.stringify(state));
+  const release = { build: 31, deployedAt: 12, summary: "Faster cargo delivery." };
+  const read = vi.spyOn(fs.default, "readFile").mockResolvedValue(JSON.stringify({
+    ...state, releases: [{ ...release, private: "hidden" }, { build: 33, log: "hidden" }],
+  }));
   try {
-    await request(app).get("/api/version").expect(200, { build: 31, deployedAt: 12 });
+    await request(app).get("/api/version").expect(200, { build: 31, deployedAt: 12, releases: [release] });
   } finally {
     read.mockRestore();
   }

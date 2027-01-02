@@ -28,7 +28,8 @@ def snapshot(state):
     events = state.get("events", [])
     if not events:
         events = [dict(identity(item), status="previous") for item in state["history"]]
-    return dict(live=identity(state["live"]), events=events, floor=state["floor"],
+    return dict(live=identity(state["live"]), releases=state.get("releases", []),
+                events=events, floor=state["floor"],
                 paused=state["paused"], pending=state.get("pending"))
 
 
