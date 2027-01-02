@@ -50,7 +50,7 @@ The React client uses TypeScript, Vite and Tailwind CSS. An Express API and two 
 
 ## Run locally
 
-Use Node.js 22, npm, Docker with Compose and a Clerk development application. Run the commands from the repository root. To exercise the game without Clerk credentials, skip to [automated playtests](#automated-playtests).
+Use Node.js 26 LTS, npm, Docker with Compose and a Clerk development application. Run the commands from the repository root. To exercise the game without Clerk credentials, skip to [automated playtests](#automated-playtests).
 
 ### 1. Configure authentication
 

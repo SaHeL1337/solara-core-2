@@ -33,7 +33,7 @@ class Rollout(unittest.TestCase):
                           .replace("COMPOSE_PROJECT_NAME=solara-core", "COMPOSE_PROJECT_NAME=" + project)
                           .replace("/run/lock/solara-backup.lock", str(root / "backup.lock")))
         patch.object(d, "backup", side_effect=lambda: d.command("bash", str(script), "--deployment")).start()
-        old, new = "node:22-bookworm-slim", "node:22-bookworm"
+        old, new = "node:26-bookworm-slim", "node:26-bookworm"
         env = dict(POSTGRES_PASSWORD=project, POSTGRES_USER="postgres", POSTGRES_DB="postgres")
         services = {"db": dict(image="postgres:15", environment=env,
                                volumes=["testdata:/var/lib/postgresql/data"],

@@ -1,6 +1,6 @@
 # Running automated playtests
 
-Use Node.js 22, npm and a local Docker engine accessible to your user. Run these commands from the root of a fresh development checkout. Playwright's Linux dependency installer may request elevated privileges.
+Use Node.js 26 LTS, npm and a local Docker engine accessible to your user. Run these commands from the root of a fresh development checkout. Playwright's Linux dependency installer may request elevated privileges.
 
 ```bash
 npm ci --prefix backend --ignore-scripts
