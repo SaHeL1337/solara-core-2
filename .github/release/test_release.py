@@ -63,15 +63,43 @@ class ReleaseTest(unittest.TestCase):
         schema["frontend"] = inputs("frontend/src/new.tsx")["frontend"]
         later, builds = r.plan(release, schema, "c" * 40, 102, 1)
         self.assertEqual(builds, ["frontend"])
-        self.assertNotEqual(later["manual"], self.previous["manual"])
+        self.assertEqual(later["manual"], self.previous["manual"])
         self.assertEqual(later["manual"], release["manual"])
+
+    def test_controller_only_and_unchanged_sources(self):
+        for path in (*r.BUNDLE, "ops/test_bootstrap.py"):
+            self.assertEqual(inputs(path)["manual"], self.previous["manual"])
+        for path in ("ops/bootstrap.py", "ops/verify_release.py", "ops/solara.nft",
+                     "ops/backup", "ops/systemd/solara-deploy.service"):
+            self.assertNotEqual(inputs(path)["manual"], self.previous["manual"])
+        files = dict.fromkeys(r.BUNDLE, "source")
+        first, builds = r.plan(self.previous, inputs(), NEXT, 101, 1, files)
+        self.assertEqual(builds, [])
+        self.assertEqual(r.plan(first, inputs(), NEXT, 102, 1, files), (None, []))
+        newer = {**files, "ops/deploy.py": "changed"}
+        second, builds = r.plan(first, inputs(), NEXT, 103, 1, newer)
+        self.assertEqual(builds, [])
+        self.assertEqual(second["bundle"], newer)
+        self.assertEqual(second["backend"], first["backend"])
+
+    def test_fixed_regular_sources_only(self):
+        with patch.object(r, "output", return_value="120000 blob fake"):
+            with self.assertRaises(ValueError):
+                r.bundle(SHA)
+        with patch.object(r, "output", return_value="100644 blob fake"), \
+                patch.object(r.subprocess, "check_output", return_value=b"source") as git:
+            files = r.bundle(SHA)
+            self.assertEqual(set(files), {"ops/deploy.py", "ops/monitor.py", "ops/patch_notes.py",
+                                          "ops/release_status.py", "backend/prisma/schema.prisma"})
+            self.assertEqual([call.args[0][-1] for call in git.call_args_list],
+                             [SHA + ":" + path for path in files])
 
     def test_partial_upload_then_docs(self):
         changed = TREE + b"4\tbackend/src/new.ts\0"
         with patch.dict(os.environ, VITE_CLERK_PUBLISHABLE_KEY=KEY, GITHUB_RUN_ID="101",
                         GITHUB_RUN_ATTEMPT="1"), patch.object(r, "baseline", return_value=self.previous), \
                 patch.object(r.subprocess, "check_output", return_value=changed), \
-                patch.object(r, "build"), patch.object(r, "docker"), \
+                patch.object(r, "bundle", return_value={}), patch.object(r, "build"), patch.object(r, "docker"), \
                 patch.object(r, "push", side_effect=RuntimeError("upload failed")):
             with self.assertRaisesRegex(RuntimeError, "upload failed"):
                 r.prepare(NEXT)

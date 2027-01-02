@@ -48,3 +48,6 @@
 !/systemd/solara-release-status.timer
 !/patch_notes.py
 !/test_patch_notes.py
+
+!/bootstrap.py
+!/test_bootstrap.py

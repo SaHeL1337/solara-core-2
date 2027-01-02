@@ -12,7 +12,8 @@ import cleanup
 import deploy as d
 import verify_release as v
 
-RAW = (RELEASE / "fixture.json").read_bytes()
+RAW = json.dumps(dict(json.loads((RELEASE / "fixture.json").read_bytes()),
+                      bundle=dict.fromkeys(v.BUNDLE, "test"))).encode()
 FIXTURE = json.loads(RAW)
 SHA = FIXTURE["commit"]
 OLD = "0" * 40
@@ -69,6 +70,12 @@ class Verification(unittest.TestCase):
         self.command.return_value = self.command.return_value.replace("arm64", "amd64")
         with self.assertRaises(v.Hold):
             v.verify(RAW, OLD)
+
+    def test_reject_incomplete_or_extra_controller_sources(self):
+        for files in (None, {}, dict(FIXTURE["bundle"], **{"../other": "bad"}),
+                      dict(FIXTURE["bundle"], **{"ops/monitor.py": 1})):
+            with self.assertRaisesRegex(v.Hold, "bundle"):
+                v.verify(json.dumps(dict(FIXTURE, bundle=files)).encode(), OLD)
 
     def test_regression(self):
         self.api.side_effect = None

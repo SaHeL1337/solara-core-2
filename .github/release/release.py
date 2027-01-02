@@ -12,6 +12,21 @@ ROOT = "ghcr.io/" + REPO.lower()
 COMPONENTS = ("frontend", "backend")
 DIGEST = r"sha256:[0-9a-f]{64}"
 COMMIT = r"[0-9a-f]{40}"
+# Public source only. The installer, verifier and machine configuration stay local.
+BUNDLE = ("ops/deploy.py", "ops/monitor.py", "ops/release_status.py",
+          "ops/patch_notes.py", "backend/prisma/schema.prisma")
+MAX_RELEASE = 256 * 1024
+
+
+def source(commit, path):
+    mode = output("git", "ls-tree", commit, "--", path)
+    if not mode.startswith(("100644 blob ", "100755 blob ")):
+        raise ValueError("Missing or non-regular release source: " + path)
+    return subprocess.check_output(["git", "show", commit + ":" + path]).decode()
+
+
+def bundle(commit):
+    return {path: source(commit, path) for path in BUNDLE}
 
 
 def groups(path):
@@ -24,7 +39,7 @@ def groups(path):
                         "backend/migrations/", "migrations/")) or path in (
             "backend/reset.ts", "backend/prisma.config.ts") or re.fullmatch(
                 r"(docker-)?compose(\..*)?\.ya?ml", path):
-        if not path.endswith(".md"):
+        if path not in BUNDLE and not path.endswith(".md") and not re.fullmatch(r"ops/test_\w+\.py", path):
             yield "manual"
     component, _, name = path.partition("/")
     if component not in COMPONENTS:
@@ -70,9 +85,11 @@ def validate(release):
             raise ValueError("Invalid " + name)
 
 
-def plan(previous, inputs, commit, run, attempt):
+def plan(previous, inputs, commit, run, attempt, sources=None):
     release = dict(version=1, repository=REPO, commit=commit, run=run, attempt=attempt,
                    manual=inputs["manual"])
+    if sources is not None:
+        release["bundle"] = sources
     builds = []
     if previous is not None:
         validate(previous)
@@ -82,7 +99,7 @@ def plan(previous, inputs, commit, run, attempt):
         else:
             builds.append(name)
             release[name] = dict(commit=commit, inputs=inputs[name])
-    if not builds and previous["manual"] == release["manual"]:
+    if not builds and previous["manual"] == release["manual"] and previous.get("bundle") == sources:
         return None, []
     return release, builds
 
@@ -142,7 +159,8 @@ def prepare(commit):
         raise ValueError("Configure the public Clerk publishable key")
     tree = subprocess.check_output(["git", "ls-tree", "-rz", "HEAD"])
     release, builds = plan(baseline(commit), fingerprints(tree, key), commit,
-                           int(os.environ["GITHUB_RUN_ID"]), int(os.environ["GITHUB_RUN_ATTEMPT"]))
+                           int(os.environ["GITHUB_RUN_ID"]), int(os.environ["GITHUB_RUN_ATTEMPT"]),
+                           bundle(commit))
     if not release:
         summary(commit + " — unchanged inputs, no publication")
         return
@@ -154,7 +172,10 @@ def prepare(commit):
             image["digest"] = push(f"{ROOT}/{name}:{commit}")
         docker("pull", "--platform", "linux/arm64", f"{ROOT}/{name}@{image['digest']}")
     validate(release)
-    Path("release.json").write_text(json.dumps(release, indent=2) + "\n")
+    raw = (json.dumps(release, indent=2) + "\n").encode()
+    if len(raw) > MAX_RELEASE:
+        raise ValueError("Release exceeds host verifier size limit")
+    Path("release.json").write_bytes(raw)
     with open(os.environ["GITHUB_OUTPUT"], "a") as out:
         print("ready=true", file=out)
         for name in builds:
@@ -170,7 +191,7 @@ def promote(commit):
     release = json.loads(Path("release.json").read_bytes())
     validate(release)
     tag = ROOT + "/release:" + commit
-    # A tiny data-only image. No checkout files enter the build context.
+    # Only the signed manifest enters the build context, including its fixed public source list.
     context = Path(os.environ["RUNNER_TEMP"]) / "manifest"
     context.mkdir()
     (context / "release.json").write_bytes(Path("release.json").read_bytes())

@@ -10,6 +10,7 @@ import shutil
 import sys
 import time
 
+import bootstrap
 import monitor
 import patch_notes
 import release_status as report
@@ -162,7 +163,15 @@ def finish():
 
 def recover(state):
     job = json.loads((STATE / "switching").read_text())
+    if not job["services"]:
+        # Controller-only updates leave the last game announcement untouched.
+        if state.get("controller") == job["controller"]:
+            bootstrap.activate(job["controller"])
+        finish()
+        return
     if state.get("completed") == job["id"]:
+        if job.get("controller"):
+            bootstrap.activate(job["controller"])
         if job.get("rollback"):
             notifier(state["live"]["ids"], reset=True)
         finish()
@@ -190,26 +199,32 @@ def recover(state):
     print(job["commit"], "rolled back, previous images healthy", flush=True)
 
 
-def rollout(state, target, rollback=False):
+def rollout(state, target, rollback=False, controller=None, columns=()):
     old = state["live"]
     if not rollback:
         healthy(old)
     changed = [s for s in SERVICES if old["ids"][s] != target["ids"][s]]
     if any(s != "frontend" for s in changed):
         changed = sorted(set(changed) | set(SERVICES[1:]))
-    if changed:
-        if not rollback:
-            notifier(old["ids"])
+    if changed and not rollback:
+        notifier(old["ids"])
+    if changed or columns:
         headroom()
         backup()
         headroom()
+    if changed or controller:
         if not rollback:
             require(latest(state["candidate"])[1] is None, "release superseded during preparation")
+        if columns:
+            bootstrap.migrate(compose, columns)
         job = dict(id=os.urandom(16).hex(), commit=target["commit"], services=changed,
                    target=report.identity(target), rollback=rollback)
-        if not rollback:
+        if controller:
+            job["controller"] = controller
+        if changed and not rollback:
             patch_notes.bind(DISCORD, state, job)
         write(STATE / "switching", job)
+    if changed:
         try:
             switch(target, changed)
         except Exception:
@@ -226,8 +241,12 @@ def rollout(state, target, rollback=False):
     if not rollback:
         state.update(floor=target["commit"], etag=state["candidate"])
     state.update(paused=rollback, failed=None)
+    if controller:
+        state["controller"] = controller
     save(state)
-    if changed:
+    if controller:
+        bootstrap.activate(controller)
+    if changed or controller:
         if rollback:
             notifier(target["ids"], reset=True)
         finish()
@@ -247,6 +266,7 @@ def poll(state, dry):
     if not dry and time.time() - state["since"] < 90:
         return
     target = verify(raw, state.get("floor"))
+    files = target.pop("bundle", None)
     sha = target["commit"]
     print(sha, "verified, manual fingerprint", target["manual"], flush=True)
     if not dry and sha != state["floor"]:
@@ -255,6 +275,17 @@ def poll(state, dry):
             status = "failed"
         state["pending"] = dict(report.identity(target), status=status)
         save(state)
+    columns = None
+    if files is not None and state.get("baseline") == target["manual"]:
+        try:
+            columns = bootstrap.plan(files)
+        except Hold:
+            if not dry:
+                state["pending"] = dict(report.identity(target), status="manual")
+                save(state)
+            raise
+        if columns is not None:
+            print("controller update, additional columns:", len(columns))
     headroom(target["layer_bytes"])
     if dry:
         if state.get("live"):
@@ -270,12 +301,13 @@ def poll(state, dry):
         return
     require(sha != state.get("failed"), "failed release blocked")
     require(target["manual"] == state["baseline"], "manual review required")
+    controller = bootstrap.stage(files) if columns is not None else None
     state["managed"] = sorted(set(state["managed"]) | set(target["refs"].values()))
     save(state)
     for ref in sorted(set(target["refs"].values())):
         command("docker", "pull", "--platform", "linux/arm64", ref, timeout=600)
     target["ids"] = {s: image_id(ref) for s, ref in target["refs"].items()}
-    rollout(state, target)
+    rollout(state, target, controller=controller, columns=columns)
 
 
 def initialize(commit, baseline):
