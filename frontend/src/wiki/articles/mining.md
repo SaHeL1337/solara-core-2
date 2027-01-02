@@ -1,6 +1,6 @@
 # Asteroid mining
 
-Select an asteroid on the [map](map.md) and choose Mine to send the suggested fleet. Every fleet extracts ore while it is on site. Arriving first gives you a head start. Other players can mine beside you.
+Select an asteroid on the [map](map.md) and use **Send** to launch the suggested fleet. **Field details** shows working fleets and the depletion forecast. Every fleet extracts ore while it is on site. Arriving first gives you a head start. Other players can mine beside you.
 
 ## Choosing a field
 
@@ -26,7 +26,9 @@ Untouched asteroids rotate to a new location after 30–60 minutes. Sending mine
 
 Each Miner extracts 24 units per minute and carries 120. Three Miners can bring back 360 in five minutes on site. Cargo Racks raises the hold to 132 per Miner or 165 with Cargo Compression. At 12 light years, allow 4 minutes each way, or 13 minutes for the whole trip. They collect the materials in the proportions present. A Harvester extracts 20% faster.
 
-Auto estimates a useful fleet size from travel time, other fleets, capacity and free storage. Auto includes a ship for the last partial load when the haul fits in storage. A **Contested** field has another commander mining on site. Only working fleets count toward activity. Your forecast includes those fleets and your own arrivals from all planets. Other commanders’ incoming flights stay private until they begin mining. If you have too few ships, check how much ore is likely to remain when you leave. Open **Adjust mining fleet** to select a percentage of idle ships or enter a number. Use Plan fleet to mix Miners and Excavators. **Too late** means the field will expire or is expected to run out by arrival. Try a faster ship or a closer planet. You can reinforce while ore is expected to remain. A forecast can change as new fleets arrive, miners recall or storage fills up.
+Auto estimates a useful fleet size from travel time, other fleets, capacity and free storage. Auto includes a ship for the last partial load when the haul fits in storage. A **Contested** field has another commander mining on site. Only working fleets count toward activity. Your forecast includes those fleets and your own arrivals from all planets. Other commanders’ incoming flights stay private until they begin mining. If you have too few ships, check how much ore is likely to remain when you leave. Open **Adjust mining fleet** to select a percentage of idle ships or enter a number. Choose **Auto** to restore the suggestion. When your fleet is inbound or mining, **Send more** is inside **Adjust mining fleet**. Extra ships may only speed up collection if your existing holds can take all the ore. Use the separate **Fleet** page to mix Miners and Excavators.
+
+**Too late** means the field will expire or is expected to run out by arrival. Try a faster ship or a closer planet. You can reinforce while ore is expected to remain. A forecast can change as new fleets arrive, miners recall or storage fills up.
 
 ## Sharing and recall
 

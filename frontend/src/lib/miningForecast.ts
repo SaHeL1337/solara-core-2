@@ -8,6 +8,7 @@ export type Field = {
   rate: number;
   fleets: number;
   contested: boolean;
+  committed: boolean;
   miners: number;
   commanders: number;
   depletedAt: string | null;
@@ -93,7 +94,11 @@ export function forecast(
   const cargo = Math.min(onArrival, count * model.capacity, Math.max(0, Math.round(load(hi))));
   const left = Math.max(0, Math.round(available(hi)) - cargo);
   const warning = cargo > room ? "Storage may overflow. Excess ore is lost." : "";
+  const speedOnly =
+    f.committed && !f.contested && !f.expiresAt && !lateReason && !warning &&
+    f.demand.reduce((sum, d) => sum + d.room, 0) >= f.available;
   return {
+    speedOnly,
     travel,
     count,
     cargo,

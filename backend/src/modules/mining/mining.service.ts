@@ -134,6 +134,7 @@ export function fieldInfo(
     initial: field.initial - field.reserve,
     available,
     fleets: working.length,
+    committed: inbound.length > 0 || working.some((f) => f.userId === viewer),
     contested: working.some((f) => f.userId !== viewer),
     miners,
     rate,

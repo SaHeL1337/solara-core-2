@@ -104,29 +104,29 @@ it("explains timing and inventory limits, and launches the displayed raid from t
   await dialog.getByText(/Too late ·/).waitFor();
   expect(await button(dialog, "Too late").isDisabled()).toBe(true);
   await page.goto("/map?x=22&y=7&field=ore");
-  await panel.getByText(/5 of 25 Miners available .* ore left/).waitFor();
+  await panel.getByText("~2.300 ore left").waitFor();
+  await button(panel, "Send 5 miners").waitFor();
+  expect(await button(panel, "Plan fleet").count()).toBe(0);
+  expect(await panel.getByRole("link", { name: /Field details/ }).count()).toBe(1);
   await checkPanel();
   await page.setViewportSize({ width: 320, height: 760 });
   await checkPanel();
   await panel.getByText("Adjust mining fleet").click();
   await panel.getByLabel("Mining ship count").fill("2");
-  await button(panel, "Mine (2)").waitFor();
-  await button(panel, "Plan fleet").click();
-  await dialog.getByLabel("Miner quantity", { exact: true }).waitFor();
-  expect(await dialog.getByLabel("Miner quantity", { exact: true }).inputValue()).toBe("2");
-  await button(dialog, "Close mission").click();
+  await button(panel, "Send 2 miners").waitFor();
+  await button(panel, "Auto").click();
+  await button(panel, "Send 5 miners").waitFor();
   const rival = await fleetService.dispatchFleet("Beryl", "Orion", "ore", "MINE", { MINER: 5 });
   await page.reload();
-  await panel.getByText("Field details · 0 working fleets").waitFor();
-  expect(await panel.getByText("Contested").count()).toBe(0);
+  await panel.getByText("Free · No miners on site").waitFor();
+  expect(await panel.getByText(/Contested/).count()).toBe(0);
   await prisma.fleetMovement.update({
     where: { id: rival.id }, data: { arrivalTime: new Date() },
   });
   await advanceMining();
   await page.reload();
-  await panel.getByText("Contested").waitFor();
-  await panel.getByText("Field details · 1 working fleet").waitFor();
-  await panel.getByText(/Other commanders are mining here/).waitFor();
+  await panel.getByText("Contested · 1 commander").waitFor();
+  await panel.getByText(/Haul ~/).waitFor();
   await page.goto("/map?x=19&y=10&intel=Orion");
   await button(page, "Scan").click();
   await dialog.getByText(/Recommended · 5 Standard probes/).waitFor();
@@ -189,4 +189,113 @@ it("blocks depleted-on-arrival mining from the map and manual planner", async ()
   await page.getByText(reason).waitFor();
   expect(await button(page, "Too late").isDisabled()).toBe(true);
   expect(await prisma.fleetMovement.count({ where: { userId: "Aster" } })).toBe(0);
+});
+
+it("keeps mining commitments visible and makes reinforcement deliberate", async () => {
+  await colony("Helios", "Aster", 10, { MINER: 12, EXCAVATOR: 1 });
+  await colony("Orion", "Beryl", 21, { MINER: 2 });
+  await prisma.spaceObject.create({
+    data: {
+      id: "ore",
+      type: "ASTEROID",
+      x: 16,
+      y: 10,
+      name: "Mixed Asteroid",
+      titanium: 600,
+      silicate: 400,
+      isotope: 200,
+      asteroid: { create: { composition: "Mixed", rarity: 2, initial: 1200, reserve: 120 } },
+    },
+  });
+  const page = await player("Aster");
+  const panel = page.getByRole("region", { name: "Map details" });
+  const open = () => page.goto("/map?x=16&y=10&field=ore");
+  const adjust = () => panel.getByText("Adjust mining fleet").click();
+  await open();
+  await button(panel, "Send 9 miners").waitFor();
+  await panel.getByText("1.080 ore left").waitFor();
+  await fits(page);
+  await page.setViewportSize({ width: 320, height: 760 });
+  await fits(page);
+  await adjust();
+  await panel.getByLabel("Mining ship", { exact: true }).selectOption("EXCAVATOR");
+  await button(panel, "Send 1 excavator").waitFor();
+  await panel.getByLabel("Mining ship", { exact: true }).selectOption("MINER");
+  await button(panel, "25%").click();
+  await button(panel, "Send 3 miners").waitFor();
+  await button(panel, "Auto").click();
+  // A dropped request leaves the panel open for retry.
+  await page.route("**/api/fleet/dispatch", (route) => route.abort(), { times: 1 });
+  await button(panel, "Send 9 miners").click();
+  await page.getByText(/Connection lost/).waitFor();
+  await button(panel, "Send 9 miners").waitFor();
+  const id = await launch(page, "Send 9 miners");
+  await panel.waitFor({ state: "hidden" });
+  expect(await prisma.fleetMovement.count()).toBe(1);
+  await open();
+  await panel.getByText("Your miners inbound").waitFor();
+  expect(await panel.getByRole("button", { name: /Send/ }).count()).toBe(0);
+  await adjust();
+  await panel.getByText("Faster collection · no extra ore").waitFor();
+  await panel.getByLabel("Mining ship count").fill("1");
+  const second = await launch(page, "Send more · 1 miner");
+  await panel.waitFor({ state: "hidden" });
+  expect((await movement(second)).cargoLimit).toBe(120);
+  await prisma.fleetMovement.update({
+    where: { id }, data: { arrivalTime: new Date(Date.now() - 30000) },
+  });
+  await advanceMining();
+  await open();
+  await button(panel, "Recall").waitFor();
+  await panel.getByText("Your miners inbound").waitFor();
+  await fits(page);
+  const rival = await fleetService.dispatchFleet("Beryl", "Orion", "ore", "MINE", { MINER: 2 });
+  await prisma.fleetMovement.update({
+    where: { id: rival.id }, data: { arrivalTime: new Date() },
+  });
+  await advanceMining();
+  await open();
+  await panel.getByText("Contested · 2 commanders").waitFor();
+  await panel.getByText("Your miners inbound").waitFor();
+  await adjust();
+  expect(await panel.getByText(/no extra ore/).count()).toBe(0);
+  await button(panel, "Recall").click();
+  await panel.getByText(/ore returning/).waitFor();
+  expect(await panel.isVisible()).toBe(true);
+});
+
+it("a pending mining order cannot double-launch or dismiss a different field", async () => {
+  await colony("Helios", "Aster", 10, { MINER: 2 });
+  for (const [id, x, composition] of [["first", 16, "Mixed"], ["other", 12, "Metallic"]] as const) {
+    await prisma.spaceObject.create({
+      data: {
+        id, x, y: 10, type: "ASTEROID", name: composition,
+        titanium: 240, silicate: 0, isotope: 0,
+        asteroid: { create: { composition, rarity: 1, initial: 240, reserve: 24 } },
+      },
+    });
+  }
+  const page = await player("Aster");
+  const panel = page.getByRole("region", { name: "Map details" });
+  await page.goto("/map?x=16&y=10&field=first");
+  let release!: () => void;
+  const gate = new Promise<void>((done) => { release = done; });
+  await page.route("**/api/fleet/dispatch", async (route) => {
+    await gate;
+    await route.continue();
+  });
+  const result = page.waitForResponse("**/api/fleet/dispatch");
+  try {
+    await button(panel, "Send 2 miners").dblclick();
+    expect(await button(panel, "Sending…").isDisabled()).toBe(true);
+    await button(panel, "Close map details").click();
+    await page.locator(".sector-marker").filter({ has: page.getByAltText(/Metallic.*ore/) }).click();
+    await panel.getByText(/Uncommon · Metallic/).waitFor();
+  } finally {
+    release();
+  }
+  expect((await result).ok()).toBe(true);
+  await panel.getByText("No mining ships at home").waitFor();
+  await panel.getByText(/Uncommon · Metallic/).waitFor();
+  expect(await prisma.fleetMovement.count()).toBe(1);
 });
