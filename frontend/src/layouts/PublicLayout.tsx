@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Outlet, Link } from "react-router-dom";
 import { SignedIn, SignedOut, SignInButton, SignUpButton } from "@clerk/clerk-react";
 import { ArrowUpRight, Menu, X } from "lucide-react";
+import { discordInvite } from "@/lib/community";
 import "./public.css";
 
 const access = { mode: "modal", afterSignInUrl: "/dashboard", afterSignUpUrl: "/dashboard" } as const;
@@ -35,6 +36,9 @@ export default function PublicLayout() {
             <a href="#gameplay">Gameplay</a>
             <a href="#about">About</a>
             <a href="https://github.com/SaHeL1337/solara-core-2" target="_blank" rel="noreferrer">GitHub <ArrowUpRight size={15} /></a>
+            <a href={discordInvite} target="_blank" rel="noopener noreferrer">
+              Join Discord <ArrowUpRight aria-hidden size={15} />
+            </a>
           </nav>
           <div className="account">
             <SignedOut>

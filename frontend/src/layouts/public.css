@@ -120,6 +120,9 @@
 .about { gap: 32px; }
 .public-site footer { color: var(--muted-foreground); padding-block: 30px; }
 
+@media (min-width: 971px) and (max-width: 1120px) {
+  .masthead nav, .masthead .account { gap: 16px; }
+}
 @media (max-width: 970px) {
   .public-site { --head: 70px; --gutter: 5vw; }
   .masthead .menu { display: block; }
