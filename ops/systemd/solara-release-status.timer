@@ -1,0 +1,10 @@
+[Unit]
+Description=Observe Solara releases once a minute
+
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=60s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

@@ -1,3 +1,4 @@
+import { version } from "./modules/admin/deployments";
 import chronicle from "./modules/chronicle/routes";
 import empireRoutes from "./modules/empire/empire.routes";
 import express from "express";
@@ -44,6 +45,8 @@ app.use("/api/templates", templatesRoutes);
 app.use("/api/trading", tradingRoutes);
 app.use("/api/techtree", techtreeRoutes);
 app.use("/api/conquest", conquestRoutes);
+
+app.get("/api/version", version);
 
 // Public route
 app.get("/api/health", (req, res) => {

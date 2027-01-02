@@ -6,16 +6,24 @@ export type Field = {
   available: number;
   initial: number;
   rate: number;
+  fleets: number;
+  contested: boolean;
   miners: number;
   commanders: number;
   depletedAt: string | null;
   depletion: number | null;
   expiresAt: string | null;
-  demand: { rate: number; room: number; start: number }[];
+  demand: { rate: number; room: number; start: number; carry: number }[];
 };
 export const ores = ["titanium", "silicate", "isotope"] as const;
 export type Site = Record<(typeof ores)[number], number> & { field: Field };
 export type Model = { speed: number; rate: number; capacity: number };
+
+export function miningDeadline(expiresAt: string | null, depletion: number | null, arrival: number) {
+  if (expiresAt && arrival >= Date.parse(expiresAt)) return "Too late · Expires before arrival";
+  if (depletion != null && arrival >= depletion) return "Too late · Depleted before arrival";
+  return "";
+}
 
 export function forecast(
   site: Site,
@@ -39,7 +47,9 @@ export function forecast(
       0,
       f.available -
         f.demand.reduce(
-          (sum, d) => sum + Math.min(d.room, (Math.max(0, t - d.start) * d.rate) / 60000),
+          (sum, d) => sum + Math.min(
+            d.room, Math.max(0, Math.floor(((t - d.start) * d.rate + d.carry) / 60000)),
+          ),
           0,
         ),
     );
@@ -56,7 +66,9 @@ export function forecast(
   );
   // Count what a ship can actually extract before a hard deadline. If other
   // fleets could exhaust the field during a run, aim for a share, not zero.
-  const onArrival = Math.max(0, Math.round(available(arrival)));
+  const deadline = miningDeadline(f.expiresAt, f.depletion, arrival);
+  const onArrival = deadline ? 0 : available(arrival);
+  const lateReason = deadline || (!onArrival ? "Too late · Depleted before arrival" : "");
   const yieldPerShip = Math.min(
     model.capacity,
     Math.max(0, ((end - arrival) * model.rate) / 60000),
@@ -64,7 +76,7 @@ export function forecast(
   const haul = Math.min(onArrival, Math.max(available(end), onArrival / 2));
   const needed = yieldPerShip ? Math.ceil(haul / yieldPerShip) : 0;
   const storageLimit = haul > room && yieldPerShip ? Math.floor(room / yieldPerShip) : needed;
-  const recommended = Math.min(maximum, Math.max(1, Math.min(needed, storageLimit)));
+  const recommended = lateReason ? 0 : Math.min(maximum, Math.max(1, Math.min(needed, storageLimit)));
   const count = Math.min(manual ?? recommended, maximum);
   // Salvage boosts are rounded once for the combined fleet.
   const rate = Math.round(count * model.rate);
@@ -80,14 +92,7 @@ export function forecast(
   }
   const cargo = Math.min(onArrival, count * model.capacity, Math.max(0, Math.round(load(hi))));
   const left = Math.max(0, Math.round(available(hi)) - cargo);
-  const warning =
-    expiry <= arrival
-      ? "Disperses before arrival."
-      : !onArrival
-        ? "Likely depleted before arrival."
-        : cargo > room
-          ? "Storage may overflow. Excess ore is lost."
-          : "";
+  const warning = cargo > room ? "Storage may overflow. Excess ore is lost." : "";
   return {
     travel,
     count,
@@ -98,7 +103,8 @@ export function forecast(
     left,
     onArrival,
     storageLimited: storageLimit < needed && storageLimit < maximum,
-    late: expiry <= arrival,
+    late: !!lateReason,
+    lateReason,
     roundTrip: 2 * travel + Math.max(0, hi - arrival) / 1000,
   };
 }

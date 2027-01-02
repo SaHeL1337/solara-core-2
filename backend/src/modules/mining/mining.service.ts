@@ -6,6 +6,9 @@ import {
   analyze,
   delay,
   discovery,
+  collapseThreshold,
+  forecastDepletion,
+  oreDemand,
   empty,
   equipment,
   extract,
@@ -32,21 +35,18 @@ export async function miningOrder(tx: Tx, id: string, userId: string, ships: Rec
   if (!field || field.depletedAt) throw new Error("This field is depleted. Choose another asteroid.");
   // A worker tick may still be pending. Orders placed after depletion cannot claim debris.
   const now = Date.now();
-  const arrived = await tx.fleetMovement.findMany({
-    where: { ...fieldFleets.where, targetId: id, arrivalTime: { lte: new Date(now) } },
+  const flights = await tx.fleetMovement.findMany({
+    where: {
+      ...fieldFleets.where, targetId: id, recovery: false,
+      OR: [{ userId }, { status: "OPERATING" }, { arrivalTime: { lte: new Date(now) } }],
+    },
     select: fieldFleets.select,
   });
-  const uncredited = arrived.reduce(
-    (sum, f) =>
-      sum +
-      Math.max(
-        0,
-        Math.min(f.cargoLimit, Math.floor(((now - +f.arrivalTime) * f.miningRate) / minute)) -
-          total(loadOre(f.resources)),
-      ),
-    0,
-  );
-  if (uncredited >= total(field.object) - field.reserve)
+  const info = fieldInfo(field, field.object, flights, userId, now);
+  // Overdue arrivals can have exhausted the field already, but they contribute
+  // to a rival’s future forecast only once they are actually operating.
+  const uncredited = flights.reduce((sum, f) => sum + oreDemand(commitment(f, now), now), 0);
+  if (uncredited >= info.available)
     throw new Error("This field is depleted. Choose another asteroid.");
   const user = await tx.user.findUniqueOrThrow({
     where: { id: userId },
@@ -69,7 +69,8 @@ export async function miningOrder(tx: Tx, id: string, userId: string, ships: Rec
     cargoLimit,
     miningGrade: field.object.siteKind ? -1 : field.rarity,
     discoveryWeight: (tech.includes("ANALYSIS") ? 3 : 2) * (field.rarity === 5 ? 2 : 1),
-    expiresAt: hardDeadline(field) ? field.expiresAt : null,
+    expiresAt: info.expiresAt,
+    depletion: info.depletion,
   };
 }
 type Cargo = { type: string; amount: number };
@@ -82,6 +83,7 @@ export function loadOre(resources: Cargo[]) {
   return load;
 }
 type Summary = {
+  recovery: boolean;
   status: string;
   miningRate: number;
   cargoLimit: number;
@@ -92,44 +94,54 @@ type Summary = {
 };
 const hardDeadline = (field: Asteroid) =>
   field.rarity === 5 || ["Salvage", "Cache"].includes(field.composition);
-export function fieldInfo(field: Asteroid, stock: Ore, flights: Summary[], now = Date.now()) {
+function commitment(f: Summary, now: number) {
+  const credited = total(loadOre(f.resources));
+  // Legacy flights receive the same defaults as settlement.
+  const miners = f.ships.find((s) => s.type === "MINER")?.count ?? 0;
+  const rate = f.miningRate || 250 * miners;
+  const start = Math.max(now, +f.arrivalTime);
+  return {
+    rate,
+    room: Math.max(0, (f.cargoLimit || 1000 * miners) - credited),
+    start,
+    // Preserve fractional progress and unpaid ticks in ore × milliseconds
+    // without publishing a working fleet's arrival time or credited cargo.
+    carry: (start - +f.arrivalTime) * rate - credited * minute,
+  };
+}
+function workingFleets<T extends Summary>(field: Asteroid, flights: T[]) {
+  return flights.filter((f) => !field.depletedAt && f.status === "OPERATING" && !f.recovery);
+}
+export function fieldInfo(
+  field: Asteroid,
+  stock: Ore,
+  flights: Summary[],
+  viewer: string | undefined,
+  now = Date.now(),
+) {
   const available = field.depletedAt ? 0 : Math.max(0, total(stock) - field.reserve);
-  const working = flights.filter((f) => f.status === "OPERATING");
+  const working = workingFleets(field, flights);
+  const inbound = flights.filter(
+    (f) => !field.depletedAt && f.status === "EN_ROUTE" && f.userId === viewer && !f.recovery,
+  );
   const rate = working.reduce((n, f) => n + f.miningRate, 0);
   const miners = working.reduce((n, f) => n + f.ships.reduce((sum, s) => sum + s.count, 0), 0);
-  const demand = flights.map((f) => ({
-    rate: f.miningRate,
-    room: f.cargoLimit - total(loadOre(f.resources)),
-    start: Math.max(now, +f.arrivalTime),
-  }));
-  const amount = (t: number) =>
-    demand.reduce((n, f) => n + Math.min(f.room, (Math.max(0, t - f.start) * f.rate) / minute), 0);
-  let depletion: number | null = null;
-  if (available && demand.length) {
-    let lo = now,
-      hi =
-        Math.max(...demand.map((f) => f.start + Math.ceil((f.room * minute) / Math.max(1, f.rate)))) + 1;
-    if (amount(hi) >= available) {
-      while (hi - lo > 1000) {
-        const t = Math.floor((lo + hi) / 2);
-        if (amount(t) < available) lo = t;
-        else hi = t;
-      }
-      depletion = hi;
-    }
-  }
+  const demand = [...working, ...inbound].map((f) => commitment(f, now));
+  const depletion = forecastDepletion(available, demand, collapseThreshold(field), now);
   return {
     composition: field.composition,
     rarity: field.rarity,
     initial: field.initial - field.reserve,
     available,
+    fleets: working.length,
+    contested: working.some((f) => f.userId !== viewer),
     miners,
     rate,
     commanders: new Set(working.map((f) => f.userId)).size,
     depletedAt: field.depletedAt,
     expiresAt: hardDeadline(field) ? field.expiresAt : null,
     depletion,
-    demand: field.depletedAt ? [] : demand,
+    demand,
   };
 }
 export function visibleStock(s: Ore, field?: Asteroid | null) {
@@ -138,10 +150,11 @@ export function visibleStock(s: Ore, field?: Asteroid | null) {
   if (field) take(copy, field.reserve);
   return copy;
 }
-export const fieldFleets = {
+const fieldFleets = {
   where: { missionType: "MINE", status: { in: [...active] } },
   select: {
     userId: true,
+    recovery: true,
     status: true,
     miningRate: true,
     cargoLimit: true,
@@ -150,6 +163,17 @@ export const fieldFleets = {
     resources: { select: { type: true, amount: true } },
   },
 } satisfies Prisma.FleetMovementFindManyArgs;
+// Limit map and bot inputs at the query boundary too. Settlement reads every flight.
+export function visibleFieldFleets(viewer?: string) {
+  return {
+    where: {
+      missionType: "MINE",
+      recovery: false,
+      OR: [{ status: "OPERATING" }, ...(viewer ? [{ status: "EN_ROUTE" as const, userId: viewer }] : [])],
+    },
+    select: fieldFleets.select,
+  } satisfies Prisma.FleetMovementFindManyArgs;
+}
 export async function settle(
   tx: Tx,
   id: string,
@@ -405,7 +429,7 @@ export async function deliver(
   });
 }
 
-// Share only ships physically present. Incoming fleets influence the forecast anonymously.
+// Share working fleets. Only the viewer gets their own travel and recovery details.
 export async function miningOverview(id: string, viewer: string) {
   const site = await prisma.spaceObject.findUnique({
     where: { id, type: "ASTEROID", ...visibleTo(viewer) },
@@ -420,12 +444,14 @@ export async function miningOverview(id: string, viewer: string) {
       incomingFleets: {
         where: {
           missionType: "MINE",
-          OR: [{ status: { in: [...active] } }, { status: "RETURNING", userId: viewer }],
+          OR: [
+            { status: "OPERATING", recovery: false },
+            { status: { in: [...active, "RETURNING"] }, userId: viewer },
+          ],
         },
         select: {
           ...fieldFleets.select,
           id: true,
-          recovery: true,
           user: { select: { displayName: true } },
           origin: { select: { name: true } },
           returnArrivalTime: true,
@@ -435,14 +461,12 @@ export async function miningOverview(id: string, viewer: string) {
     },
   });
   if (!site?.asteroid) return null;
-  const fleets = site.incomingFleets.filter((f) => f.status !== "RETURNING");
-  const { demand, ...field } = fieldInfo(site.asteroid, site, fleets);
+  const { demand, ...field } = fieldInfo(site.asteroid, site, site.incomingFleets, viewer);
   const players = new Map<
     string,
     { name: string; mine: boolean; miners: number; excavators: number; rate: number }
   >();
-  for (const f of fleets) {
-    if (f.status !== "OPERATING") continue;
+  for (const f of workingFleets(site.asteroid, site.incomingFleets)) {
     const entry = players.get(f.userId) ?? {
       name: f.user.displayName || "Commander",
       mine: f.userId === viewer,
@@ -454,7 +478,7 @@ export async function miningOverview(id: string, viewer: string) {
       if (s.type === "MINER") entry.miners += s.count;
       if (s.type === "EXCAVATOR") entry.excavators += s.count;
     }
-    if (!f.recovery) entry.rate += f.miningRate;
+    entry.rate += f.miningRate;
     players.set(f.userId, entry);
   }
   const own = site.incomingFleets
@@ -465,7 +489,7 @@ export async function miningOverview(id: string, viewer: string) {
     x: site.x,
     y: site.y,
     ...visibleStock(site, site.asteroid),
-    field: { ...field, rate: field.depletedAt ? 0 : field.rate },
+    field,
     own,
     players: [...players.values()].sort((a, b) => Number(b.mine) - Number(a.mine) || b.rate - a.rate),
   };

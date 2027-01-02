@@ -65,13 +65,18 @@ def containers(prev, current, alerts):
         alerts.add("No Solara containers found")
         return
     rows = {r.split()[0]: r.split()[1:] for r in run("docker", "inspect", "-f", fmt, *names).splitlines()}
+    checks = current.setdefault("checks", {})
     for service in SERVICES:
         row = rows.get("/solara-core-" + service + "-1")
         if not row:
+            checks[service] = "unhealthy"
             alerts.add(service + " missing")
             continue
         ident, status, started, count, health = row
+        checks[service] = ("healthy" if health == "healthy" or service == "frontend" and health == "none"
+                           else "unavailable")
         if status != "running" or health == "unhealthy":
+            checks[service] = "unhealthy"
             alerts.add(service + " stopped or unhealthy")
         old = prev.get(service, {})
         until = old.get("until", 0)
@@ -86,15 +91,19 @@ def containers(prev, current, alerts):
         alerts.add("Gateway returned 502 in the last two minutes")
 
 
-def web(alerts):
+def web(alerts, checks=None):
     for path, expected in (("/", '<div id="root">'), ("/api/health", "OK")):
+        service = "frontend" if path == "/" else "backend"
         try:
             body = run("curl", "--max-time", "6", "--fail", "--silent", "--max-filesize", "65536",
                        "https://solara-core.de" + path)
-            if expected not in body:
-                alerts.add("Unexpected HTTPS response for " + path)
+            if expected in body:
+                continue
+            alerts.add("Unexpected HTTPS response for " + path)
         except subprocess.SubprocessError:
             alerts.add("HTTPS check failed for " + path)
+        if checks is not None:
+            checks[service] = "unhealthy"
 
 
 def maintenance(alerts):
@@ -118,13 +127,19 @@ def maintenance(alerts):
 def main():
     state = STATE / "state.json"
     previous = json.loads(state.read_text()) if state.exists() else {}
-    current = {"time": int(time.time())}
+    current = {"time": int(time.time()), "checks": {}}
     alerts = set()
     for check, args in [(resources, (previous, current)), (containers, (previous, current)),
                         (web, ()), (maintenance, ())]:
         try:
-            check(*args, alerts)
+            if check is web:
+                web(alerts, current["checks"])
+            else:
+                check(*args, alerts)
         except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+            if check is web:
+                for name in ("frontend", "backend"):
+                    current["checks"].pop(name, None)
             alerts.add(f"{check.__name__} check failed ({type(error).__name__})")
     old = set(previous.get("alerts", []))
     for message in sorted(alerts - old):

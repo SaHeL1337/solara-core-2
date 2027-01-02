@@ -1,0 +1,9 @@
+services:
+  backend:
+    volumes:
+      - type: bind
+        source: /var/lib/solara-deploy/report
+        target: /run/solara-release
+        read_only: true
+        bind:
+          create_host_path: false
