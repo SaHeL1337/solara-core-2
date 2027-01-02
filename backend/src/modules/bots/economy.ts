@@ -1,7 +1,7 @@
 import { limitFor, routes, suggest, weather } from "../frontier/expedition";
 import { fighterPlan } from "../frontier/pirates";
 import { mines, trading } from "../../config/balance";
-import { materials, equipment, total, empty } from "../mining/rules";
+import { materials, equipment, total, empty, oreDemand } from "../mining/rules";
 import { isGood } from "../market/rules";
 import { assess, count, stage, deployable } from "./strategy";
 import type { View } from "./observe";
@@ -415,7 +415,7 @@ export const mining: Propose = (v, out, notes) => {
     const remaining =
       f.available -
       f.demand.reduce(
-        (n, d) => n + Math.min(d.room, (Math.max(0, arrival - d.start) * d.rate) / 60000),
+        (n, d) => n + oreDemand(d, arrival),
         0,
       );
     const trip = (launch - v.now) / 1000 + 2 * travel + (capacity * 60) / rate;

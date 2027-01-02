@@ -68,10 +68,10 @@ export class FleetService {
 
       if ((missionType === "MINE") !== (targetObject.type === "ASTEROID"))
         throw new Error("Mining missions require an asteroid.");
-      const { expiresAt, ...mining } =
+      const { expiresAt, depletion, ...mining } =
         missionType === "MINE"
           ? await miningOrder(tx, targetId, userId, ships)
-          : { expiresAt: null };
+          : { expiresAt: null, depletion: null };
       let scanSeconds = 0;
       if (missionType === "SCAN") {
         if (!targetObject.planet || targetObject.planet.ownerId === userId)
@@ -184,7 +184,8 @@ export class FleetService {
       }
 
       await checkProtection(tx, userId, targetId, owner, missionType);
-      // 3. Deduct ships and calculate fleet speed
+      // 3. Check inventory and calculate fleet speed
+      const deductions: { id: string; quantity: number }[] = [];
       let minSpeed = Infinity;
 
       const shipyardLevel = await getBuildingLevel(originId, "SHIPYARD");
@@ -200,11 +201,7 @@ export class FleetService {
           throw new Error(`Not enough ships of type ${shipType}`);
         }
 
-        // Deduct ships
-        await tx.planetShip.update({
-          where: { id: planetShip.id, count: { gte: quantity } },
-          data: { count: { decrement: quantity } },
-        });
+        deductions.push({ id: planetShip.id, quantity });
 
         // Raid capacity is determined by the ships that survive combat.
         const config = getShipConfig(shipType, shipyardLevel);
@@ -234,9 +231,17 @@ export class FleetService {
         if((next?.name??targetObject.name)!==expectedOutpost) throw Error("Pirate reinforcements changed the forecast. Review the raid.");
       }
 
-      if (targetObject.siteEnds && arrivalTime >= targetObject.siteEnds) throw Error("This site closes before you arrive.");
       if (expiresAt && arrivalTime >= expiresAt)
-        throw new Error("The belt disperses before you arrive.");
+        throw new Error("Too late · Expires before arrival");
+      if (depletion !== null && +arrivalTime >= depletion)
+        throw new Error("Too late · Depleted before arrival");
+      if (targetObject.siteEnds && arrivalTime >= targetObject.siteEnds) throw Error("This site closes before you arrive.");
+      for (const { id, quantity } of deductions) {
+        await tx.planetShip.update({
+          where: { id, count: { gte: quantity } },
+          data: { count: { decrement: quantity } },
+        });
+      }
       // 5. Create FleetMovement
       const movement = await (tx as any).fleetMovement.create({
         data: {

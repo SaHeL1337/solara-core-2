@@ -1,3 +1,4 @@
+import { useChangelog } from "@/components/game/Changelog";
 import {NewsDot} from "@/pages/game/ChronicleBrief";
 import { useState, useEffect, useRef } from "react";
 import {
@@ -66,6 +67,7 @@ export function Sidebar() {
   const { pathname } = useLocation();
   const { user } = useUser();
   const { user: player } = useGame();
+  const { trigger, changelog } = useChangelog();
   const population = player?.population;
   const [isAdmin, setAdmin] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -102,6 +104,7 @@ export function Sidebar() {
           </NavLink>
         )}
       </nav>
+      {trigger}
       {population && (
         <Link
           to="/highscores"
@@ -183,6 +186,7 @@ export function Sidebar() {
         </div>
         {links}
       </dialog>
+      {changelog}
     </>
   );
 }

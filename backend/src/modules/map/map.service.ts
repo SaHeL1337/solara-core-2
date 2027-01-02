@@ -1,5 +1,5 @@
+import { visibleFieldFleets, fieldInfo, visibleStock } from "../mining/mining.service";
 import { resourceEstimate, type Observations } from "./resourceEstimate";
-import { fieldFleets, fieldInfo, visibleStock } from "../mining/mining.service";
 import { protectedOwners } from "../users/protection";
 import { visibleTo } from "../frontier/visibility";
 import { regionSummary } from "../frontier/regions";
@@ -81,7 +81,7 @@ export const getObjectsInBounds = async (
         },
       },
       asteroid: true,
-      incomingFleets: fieldFleets,
+      incomingFleets: visibleFieldFleets(userId),
       wormhole: true,
       conquest: {
         where: { isActive: true },
@@ -149,7 +149,7 @@ export const getSpaceObjectResources = async (id: string, viewer?: string) => {
     where: { id, type: "ASTEROID", ...visibleTo(viewer) },
     select: {
       asteroid: true,
-      incomingFleets: fieldFleets,
+      incomingFleets: visibleFieldFleets(viewer),
       titanium: true,
       silicate: true,
       isotope: true,
@@ -162,7 +162,7 @@ export const getSpaceObjectResources = async (id: string, viewer?: string) => {
 
   return {
     ...visibleStock(obj, obj.asteroid),
-    field: obj.asteroid ? fieldInfo(obj.asteroid, obj, obj.incomingFleets) : null,
+    field: obj.asteroid ? fieldInfo(obj.asteroid, obj, obj.incomingFleets, viewer) : null,
   };
 };
 

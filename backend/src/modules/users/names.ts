@@ -38,6 +38,31 @@ export async function rename(id: string, name: unknown, planetId?: unknown) {
         SELECT id FROM "Planet" WHERE id=${planetId} AND "ownerId"=${id} FOR UPDATE`;
       if (!owned.length) throw new NameError("Choose a planet you own.");
       await tx.spaceObject.update({ where: { id: planetId }, data: { name } });
+      // Keep fallback labels if a port later disappears. Dispatch and settlement
+      // take this planet lock too. Lock shared routes in ID order for concurrent renames.
+      await tx.$executeRaw`
+        WITH active AS (
+          SELECT id FROM "Freight"
+          WHERE "dueAt" IS NOT NULL AND ("originId"=${planetId} OR "destinationId"=${planetId})
+          ORDER BY id FOR UPDATE
+        )
+        UPDATE "Freight" f SET
+          origin=CASE WHEN "originId"=${planetId} THEN ${name} ELSE origin END,
+          destination=CASE WHEN "destinationId"=${planetId} THEN ${name} ELSE destination END
+        FROM active WHERE f.id=active.id`;
+      // Each side sees only the other port. Freeze its receipt once that side's cargo is home.
+      const now = new Date();
+      await tx.$executeRaw`
+        WITH active AS (
+          SELECT id FROM "MarketOffer" WHERE
+            ("sourceId"=${planetId} AND (phase IN ('OPEN','TRANSIT') OR "targetReturn">${now})) OR
+            ("targetId"=${planetId} AND (phase='TRANSIT' OR "sourceReturn">${now}))
+          ORDER BY id FOR UPDATE
+        )
+        UPDATE "MarketOffer" f SET
+          "sourceName"=CASE WHEN "sourceId"=${planetId} THEN ${name} ELSE "sourceName" END,
+          "targetName"=CASE WHEN "targetId"=${planetId} THEN ${name} ELSE "targetName" END
+        FROM active WHERE f.id=active.id`;
     } else {
       await claimName(tx, id, name);
       const updated = await tx.user.updateMany({

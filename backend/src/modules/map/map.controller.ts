@@ -158,7 +158,7 @@ export const getObjectsInBounds = async (req: Request, res: Response) => {
         ...(mappedType === "asteroid"
           ? {
               ...visibleStock(obj, obj.asteroid),
-              field: obj.asteroid ? fieldInfo(obj.asteroid, obj, obj.incomingFleets) : undefined,
+              field: obj.asteroid ? fieldInfo(obj.asteroid, obj, obj.incomingFleets, userId) : undefined,
             }
           : {}),
         scanStatus,
