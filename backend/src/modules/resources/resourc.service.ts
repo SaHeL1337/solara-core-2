@@ -1,3 +1,4 @@
+import { deferred } from "../jobs/health";
 import { projectedStock } from "../resources/storage";
 import { prisma } from "../../lib/prisma";
 import { planetProduction, productionOwner } from "./production";
@@ -51,10 +52,11 @@ export class ResourceService {
       };
     };
 
-    if (tx) {
-      return await syncLogic(tx);
-    } else {
-      return await prisma.$transaction(syncLogic);
+    try {
+      return tx ? await syncLogic(tx) : await prisma.$transaction(syncLogic);
+    } catch (error) {
+      deferred("production");
+      throw error;
     }
   }
 }

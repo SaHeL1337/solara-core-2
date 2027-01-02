@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, CircleCheck, CircleDashed, CircleAlert, RefreshCw } from "lucide-react";
 import api from "@/lib/api";
+import GameHealth, { type ProcessingReport } from "./GameHealth";
 
 type Release = {
   build: number | null;
@@ -23,6 +24,7 @@ type Report = {
   pending: Candidate | null;
   paused: boolean;
   events: Deployment[];
+  game?: ProcessingReport;
   health: { checks: { name: string; status: string }[]; stale: boolean; at: number | null };
 };
 
@@ -86,21 +88,31 @@ export default function Deployments() {
   const [refresh, setRefresh] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
+    let reading = false;
     async function read() {
+      if (reading) return;
+      reading = true;
       try {
-        const response = await api.get<Report>("/admin/deployments", { signal: controller.signal });
-        setData(response.data);
+        const response = await api.get<Report>("/admin/deployments", { signal: controller.signal, timeout: 10_000 });
+        if (!controller.signal.aborted) setData(response.data);
       } catch {
         if (!controller.signal.aborted) setData(undefined);
       } finally {
+        reading = false;
         if (!controller.signal.aborted) setLoading(false);
       }
     }
     void read();
-    const timer = setInterval(() => {
+    const refreshVisible = () => {
       if (!document.hidden) void read();
-    }, 60_000);
-    return () => { controller.abort(); clearInterval(timer); };
+    };
+    const timer = setInterval(refreshVisible, 60_000);
+    document.addEventListener("visibilitychange", refreshVisible);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshVisible);
+    };
   }, [refresh]);
 
   return <div className="command">
@@ -133,6 +145,7 @@ export default function Deployments() {
             {item.commit ? <Build release={item} /> : <small>Waiting for verification</small>}
           </div>)}
       </section>
+      <GameHealth report={data.game} />
       <section className="well p-4 sm:p-5 grid gap-4">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <h2>Service health</h2>

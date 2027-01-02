@@ -41,8 +41,21 @@ def publish(directory, name, data):
     tmp.replace(directory / (name + ".json"))
 
 
+def github(*args):
+    # A slow comparison or a series of timeouts must not block observations.
+    # This applies to every range, including paginated links.
+    directory = STATE / "report"
+    try:
+        refreshed = (directory / "health.json").stat().st_mtime
+    except OSError:
+        refreshed = 0
+    if time.time() - refreshed > 30:
+        publish_health(directory)
+    return json.loads(command("gh", "api", *args, timeout=10))
+
+
 def api(path):
-    return json.loads(command("gh", "api", "repos/" + REPO + "/" + path, timeout=10))
+    return github("repos/" + REPO + "/" + path)
 
 
 def linked_issues(number):
@@ -61,8 +74,7 @@ def linked_issues(number):
     issues = set()
     cursor = []
     while True:
-        response = json.loads(command("gh", "api", "graphql", "-f", "query=" + query,
-                                      "-F", f"number={number}", *cursor, timeout=10))
+        response = github("graphql", "-f", "query=" + query, "-F", f"number={number}", *cursor)
         result = response["data"]["repository"]["pullRequest"]["closingIssuesReferences"]
         issues.update(i["number"] for i in result["nodes"] if i["repository"]["nameWithOwner"] == REPO)
         if not result["pageInfo"]["hasNextPage"]:
@@ -109,14 +121,19 @@ def workflow():
     return dict(candidate, status="building" if building else "testing")
 
 
-def enrich():
-    directory = STATE / "report"
-    state = json.loads((directory / "deployment.json").read_text())
+def publish_health(directory):
     try:
         monitor = json.loads(MONITOR.read_text())
-        publish(directory, "health", dict(at=monitor["time"], checks=monitor["checks"]))
+        publish(directory, "health", dict(at=monitor["time"], checks=monitor["checks"],
+                                           game=monitor.get("game")))
     except (OSError, ValueError, KeyError):
         pass  # Last observation keeps its timestamp.
+
+
+def enrich():
+    directory = STATE / "report"
+    publish_health(directory)
+    state = json.loads((directory / "deployment.json").read_text())
     try:
         publish(directory, "workflow", dict(at=int(time.time()), candidate=workflow()))
     except Exception:

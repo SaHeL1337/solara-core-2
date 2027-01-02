@@ -1,3 +1,4 @@
+import { databaseReady, gameHealth, processingReady } from "./readiness";
 import fs from "node:fs/promises";
 import type { RequestHandler } from "express";
 
@@ -52,6 +53,7 @@ export function dashboard(state: any, workflow: any, links: any, health: any) {
   });
   return {
     live: live.commit ? live : null, paused: state?.paused === true, candidate, pending, events,
+    game: gameHealth(health?.game),
     health: { checks, at: positive(health?.at), stale: stale(health?.at) },
   };
 }
@@ -73,4 +75,10 @@ export const version: RequestHandler = async (_req, res) => {
     return [{ build, deployedAt, summary }];
   });
   res.set("Cache-Control", "no-store").json({ build, deployedAt, releases });
+};
+
+export const ready: RequestHandler = async (_req, res) => {
+  const [connected, health] = await Promise.all([databaseReady(), observation("health")]);
+  const ok = connected && processingReady(health?.game, Math.floor(Date.now() / 1000), process.uptime());
+  res.set("Cache-Control", "no-store").status(ok ? 200 : 503).type("text/plain").end(ok ? "OK" : "Unavailable");
 };

@@ -1,3 +1,4 @@
+import { deferred } from "../jobs/health";
 import { reportFlags } from "../messages/activity";
 import { Prisma, Asteroid } from "../../generated/prisma";
 import { prisma } from "../../lib/prisma";
@@ -338,6 +339,7 @@ export async function advanceMining(now = new Date()) {
     try {
       await prisma.$transaction((tx) => settle(tx, id, now), { timeout: 30000 });
     } catch (e) {
+      deferred("production");
       console.error("Mining tick failed", id, e);
     }
   }

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Read-only game checks. Store alerts locally and emit state changes to journald."""
+from datetime import datetime
 import json
 import re
 import os
@@ -86,9 +87,112 @@ def containers(prev, current, alerts):
             alerts.add(service + " restarted within 24 hours")
         current[service] = dict(id=ident, started=started, count=count, until=until)
     # Only use the HTTP status column, never log URLs or client addresses here.
-    log = run("docker", "logs", "--since", "2m", "--tail", "3000", "solara-core-nginx-1")
+    log = run("docker", "logs", "--timestamps", "--since", "2m", "--tail", "3000", "solara-core-nginx-1")
+    current["apiSpike"] = api_spike(log, current["time"])
     if re.search(r'HTTP/[0-9.]+" 502 ', log):
         alerts.add("Gateway returned 502 in the last two minutes")
+
+
+def api_spike(log, now):
+    # Only retain a boolean, never requests, IP addresses or raw errors.
+    # Exclude monitoring itself to avoid a failed readiness check feeding back.
+    buckets = [0, 0]
+    for line in log.splitlines():
+        if not re.match(r'[^"]*"[A-Z]+ /api/(?!(?:ready|health)/?[ ?])[^"]* HTTP/[0-9.]+" 5[0-9]{2} ', line):
+            continue
+        try:
+            age = now - datetime.fromisoformat(line.partition(" ")[0].replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            continue
+        if 0 <= age < 120:
+            buckets[int(age // 60)] += 1
+    return min(buckets) >= 5
+
+
+QUEUES = ("arrivals", "returns", "buildings", "ships", "research")
+JOBS = ("worker", *QUEUES, "production", "settlement")
+
+
+def worker_sample(now):
+    try:
+        # Fixed commands, size limit, and no shell interpolation of worker data.
+        raw = run("docker", "exec", "solara-core-worker-1", "head", "-c", "8192",
+                  "/tmp/game-health.json", timeout=3)
+        sample = json.loads(raw)
+        if (isinstance(sample, dict) and type(sample.get("at")) is int
+                and -5 <= now - sample["at"] <= 60 and type(sample.get("botsEnabled")) is bool
+                and isinstance(sample.get("lastSuccess"), dict) and isinstance(sample.get("repeated"), list)):
+            return sample
+    except (OSError, ValueError, RecursionError, subprocess.SubprocessError):
+        pass
+    return {}
+
+
+def game_health(prev, current, alerts):
+    now = current["time"]
+    sample = worker_sample(now)
+    old = prev.get("game", {})
+    since = current["trackingSince"] = prev.get("trackingSince", now)
+    bots = sample.get("botsEnabled", old.get("botsEnabled", True))
+    success, incidents, overdue = {}, {}, {}
+
+    def record(name, stamp, core=True):
+        if type(stamp) is not int or not 0 < stamp <= now + 5:
+            stamp = old.get("lastSuccess", {}).get(name)
+            # Missing input does not confirm recovery from a known incident.
+            if name in old.get("incidents", {}):
+                incidents[name] = old["incidents"][name]
+        if stamp:
+            success[name] = stamp
+        age = now - (stamp or since)
+        if age > 180 and core:
+            incidents[name] = "critical"
+        elif age > 90 or name in sample.get("repeated", []):
+            incidents.setdefault(name, "warning")
+
+    for name in JOBS:
+        record(name, sample.get("lastSuccess", {}).get(name), name not in ("production", "settlement"))
+    if bots:
+        try:
+            tick = int(run("docker", "exec", "solara-core-bots-1", "stat", "-c", "%Y",
+                           "/tmp/last-tick", timeout=3))
+        except (OSError, ValueError, subprocess.SubprocessError):
+            tick = None
+        record("bots", tick, False)
+
+    backlog = sample.get("backlog")
+    if isinstance(backlog, dict):
+        for name in QUEUES:
+            item = backlog.get(name, {})
+            if not isinstance(item, dict):
+                break
+            count, delay = item.get("count", 0), item.get("oldestSeconds", 0)
+            if (type(count) is not int or not 0 <= count <= 1000 or
+                    type(delay) is not int or not 0 <= delay <= now or bool(count) != bool(delay)):
+                break
+            overdue[name] = dict(count=count, oldestSeconds=delay)
+            if count >= 10 and delay >= 300:
+                incidents[name] = "critical"
+            elif count:
+                incidents.setdefault(name, "warning")
+    if len(overdue) != len(QUEUES):
+        overdue.clear()
+        for name in QUEUES:
+            previous = old.get("incidents", {}).get(name)
+            if previous == "critical" or (previous == "warning" and name not in incidents):
+                incidents[name] = previous
+    record("sampling", sample.get("at") if overdue else None)
+    if current["checks"].get("db") == "healthy":
+        record("database", now)
+    else:
+        record("database", None)
+    record("api_errors", now if current.get("apiSpike") is False else None, False)
+    if current.get("apiSpike"):
+        incidents["api_errors"] = "warning"
+    current["game"] = dict(at=now, incidents=incidents, lastSuccess=success,
+                           overdue=overdue, botsEnabled=bots)
+    for name, severity in incidents.items():
+        alerts.add(f"Game {severity}: {name}")
 
 
 def web(alerts, checks=None):
@@ -130,7 +234,7 @@ def main():
     current = {"time": int(time.time()), "checks": {}}
     alerts = set()
     for check, args in [(resources, (previous, current)), (containers, (previous, current)),
-                        (web, ()), (maintenance, ())]:
+                        (game_health, (previous, current)), (web, ()), (maintenance, ())]:
         try:
             if check is web:
                 web(alerts, current["checks"])

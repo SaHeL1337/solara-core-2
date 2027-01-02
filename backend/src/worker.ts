@@ -1,3 +1,4 @@
+import { completed, deferred, startSampling } from "./modules/jobs/health";
 import {settleMarket} from "./modules/market/settlement";
 import {botsEnabled} from "./modules/bots/universe";
 import {maintainNpcOffers} from "./modules/npcs/market";
@@ -20,6 +21,7 @@ const POLL_INTERVAL_MS = 5000;
 async function startWorker() {
   await waitForDatabase();
   startHighscores();
+  startSampling();
   console.log("Starting background worker...");
 
   await initializeFieldTimers().catch((error) =>
@@ -35,10 +37,12 @@ async function startWorker() {
   setInterval(async () => {
     if (automating) return;
     automating = true;
+    let settled = true;
     try {
       try {
         await settleFreight();
       } catch (error) {
+        settled = false;
         console.error("Freight delivery deferred", error);
       }
       try {
@@ -48,11 +52,16 @@ async function startWorker() {
           await maintainNpcOffers();
         }
       } catch(error) {
+        settled = false;
         console.error("Market processing deferred", error);
       }
+      if (settled) completed("settlement");
+      else deferred("settlement");
       await automate();
       await balanceDue();
+      completed("production");
     } catch (e) {
+      deferred("production");
       console.error("Administration failed", e);
     } finally {
       automating = false;
@@ -66,7 +75,9 @@ async function startWorker() {
     buildingTickRunning = true;
     try {
       await jobService.processCompletedBuildings();
+      completed("buildings");
     } catch (error) {
+      deferred("buildings");
       console.error("Worker error processing buildings:", error);
     } finally {
       buildingTickRunning = false;
@@ -80,7 +91,9 @@ async function startWorker() {
     try {
       try {
         await jobService.processCompletedShips();
+        completed("ships");
       } catch (error) {
+        deferred("ships");
         console.error("Worker error processing ships:", error);
       }
 
@@ -126,6 +139,7 @@ async function startWorker() {
         await spawnRifts(now);
         nextSpawnCheck = +now + 5 * 60 * 1000;
       }
+      completed("worker");
       if (process.env.WORKER_HEARTBEAT) {
         await writeFile(process.env.WORKER_HEARTBEAT, String(Date.now()));
       }
