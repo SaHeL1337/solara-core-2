@@ -212,7 +212,7 @@ export const MapMarker = memo(function MapMarker({
     const classes = [
       "celestial",
       object.field?.depletedAt && "debris",
-      art,
+      art === "colony" ? "banded-planet" : art,
       object.star?.stellarClass,
       object.star?.owned && "settled-star",
       object.star?.owned && !labelStar && "unlabelled-home",
