@@ -4,7 +4,7 @@ Scanner Probes gather intelligence abroad and defend their home planet while sta
 
 ## Scan modes
 
-Select another planet on the [map](map.md) and choose **Scan (basic)** to send the suggested probes immediately. Choose **Scan (advanced)** to review or adjust the order. The suggested order uses the probes at home and the last known resistance to aim for a garrison report. A first scan can reveal resistance even if intercepted. Change the count or open **Adjust scan mode** for presets, your last order and Max. Quick takes 15 seconds at normal strength, Standard takes 45 seconds at double strength and Deep takes 120 seconds at triple strength.
+Select another planet on the [map](map.md) and choose **Scan now** to send the suggested probes immediately. Choose **Customize scan** to review or adjust the order. The suggested order uses the probes at home and the last known resistance to aim for a garrison report. A first scan can reveal resistance even if intercepted. Change the count or open **Adjust scan mode** for presets, your last order and Max. Quick takes 15 seconds at normal strength, Standard takes 45 seconds at double strength and Deep takes 120 seconds at triple strength.
 
 Probes take 10 seconds per light year. At 12 light years, the outbound flight takes 2 minutes. A Standard report arrives after 2 minutes 45 seconds. Surviving probes take another 2 minutes to return. You can start another scan of the same planet once the report arrives.
 

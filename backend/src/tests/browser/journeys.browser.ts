@@ -251,8 +251,8 @@ it("scans a garrison and confirms that the combat preview, defender report and r
   await button(a, "Set unknowns to zero").waitFor();
   expect(await button(a, "Suggest fleet").isDisabled()).toBe(true);
   await a.goto("/map?x=22&y=10&intel=Luna");
-  await button(a, "Scan (basic)").waitFor();
-  await button(a, "Scan (advanced)").click();
+  await button(a, "Scan now").waitFor();
+  await button(a, "Customize scan").click();
   expect(await a.locator("#probe-count").inputValue()).toBe("5");
   await a.locator("#probe-count").fill("10");
   const probe = await launch(a, "Dispatch probes");

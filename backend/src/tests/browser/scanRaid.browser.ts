@@ -262,8 +262,8 @@ it("shows one shared intel age, then distinct ages after a partial scan and an i
   const open = async () => {
     await a.goto("/map?x=22&y=10&intel=Luna");
     await panel.getByText("Report", { exact: true }).waitFor();
-    await button(panel, "Scan (basic)").waitFor();
-    await button(panel, "Scan (advanced)").waitFor();
+    await button(panel, "Scan now").waitFor();
+    await button(panel, "Customize scan").waitFor();
     await panel.getByText("0 ships").waitFor();
     await fits(a);
   };

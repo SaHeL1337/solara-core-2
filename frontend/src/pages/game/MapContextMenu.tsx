@@ -614,10 +614,10 @@ function ObjectPanel({
                     aria-describedby={suggested?.warning ? "probe-risk" : undefined}
                     onClick={sendBasic}
                   >
-                    Scan (basic)
+                    Scan now
                   </button>
                   <button disabled={scanDisabled} onClick={() => configure(true)}>
-                    Scan (advanced)
+                    Customize scan
                   </button>
                 </>
               ))}

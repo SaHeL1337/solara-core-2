@@ -24,7 +24,7 @@ it("keeps the selected commander’s public standing beside scan controls on des
   const standing = panel.locator(".commander-standing");
   await page.goto("/map?x=19&y=10&intel=Orion");
   await panel.getByText("No scan report").waitFor();
-  await button(panel, "Scan (basic)").waitFor();
+  await button(panel, "Scan now").waitFor();
   expect(await panel.innerText()).not.toContain("Scan first");
   expect(await panel.innerText()).not.toContain("From Helios");
   expect(await standing.innerText()).toContain("2 planets · Rank #1");
@@ -32,7 +32,7 @@ it("keeps the selected commander’s public standing beside scan controls on des
   const pointsFit = () => standing.evaluate((el) => el.scrollHeight <= el.clientHeight + 1);
   expect(await pointsFit()).toBe(true);
   await page.setViewportSize({ width: 320, height: 760 });
-  await button(panel, "Scan (advanced)").click();
+  await button(panel, "Customize scan").click();
   await launch(page, "Dispatch probes");
   await panel.getByText(/(Inbound|Scanning) · /).waitFor();
   await panel.getByRole("link", { name: /View WWWW/ }).waitFor();
@@ -130,7 +130,7 @@ it("explains timing and inventory limits, and launches the displayed raid from t
   await panel.getByText("Contested · 1 commander").waitFor();
   await panel.getByText(/Haul ~/).waitFor();
   await page.goto("/map?x=19&y=10&intel=Orion");
-  await button(page, "Scan (advanced)").click();
+  await button(page, "Customize scan").click();
   await dialog.getByText(/Recommended · 5 Standard probes/).waitFor();
   await dialog.getByText(/Adjust scan mode/).click();
   await dialog.getByRole("button", { name: /Deep/ }).click();
@@ -168,14 +168,14 @@ it("sends one recommended scan after dismissing an edited advanced order", async
   await a.goto("/map?x=22&y=10&intel=Luna");
   await a.evaluate(() => localStorage.setItem("scan-orders", JSON.stringify({ count: 1, mode: "QUICK" })));
   const panel = a.getByRole("region", { name: "Map details" });
-  const basic = button(panel, "Scan (basic)");
+  const basic = button(panel, "Scan now");
   await basic.waitFor();
   const posts: unknown[] = [];
   a.on("request", r => {
     if (r.url().endsWith("/fleet/dispatch")) posts.push(r.postDataJSON());
   });
-  await panel.locator("button:enabled").filter({ hasText: "Scan (advanced)" }).waitFor();
-  await button(panel, "Scan (advanced)").press("Enter");
+  await panel.locator("button:enabled").filter({ hasText: "Customize scan" }).waitFor();
+  await button(panel, "Customize scan").press("Enter");
   const dialog = a.getByRole("dialog");
   await dialog.getByText("Recommended · 5 Standard probes").waitFor();
   await dialog.getByText("Adjust scan mode").click();
@@ -209,12 +209,12 @@ it("warns before a weak basic retry on mobile and respects protection and invent
   const panel = a.getByRole("region", { name: "Map details" });
   await a.goto("/map?x=25&y=10&intel=New");
   await panel.getByText(/Protected from scans/).waitFor();
-  expect(await button(panel, "Scan (basic)").count()).toBe(0);
+  expect(await button(panel, "Scan now").count()).toBe(0);
   await a.goto("/map?x=22&y=10&intel=Luna");
   await panel.getByText(/Interception likely/).waitFor();
-  await button(panel, "Scan (advanced)").waitFor();
+  await button(panel, "Customize scan").waitFor();
   await fits(a);
-  await button(panel, "Scan (basic)").tap();
+  await button(panel, "Scan now").tap();
   await panel.getByText(/Inbound ·/).waitFor();
   expect(await prisma.fleetMovement.findMany({ include: { ships: true } })).toMatchObject([{
     missionType: "SCAN", originId: "Helios", targetId: "Luna", scanMode: "DEEP",
