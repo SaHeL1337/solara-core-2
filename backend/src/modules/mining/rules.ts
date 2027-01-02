@@ -79,14 +79,14 @@ export function deposit(random = Math.random, belt = false, rules = defaults, st
 export function idleExpiry(now: Date, random = Math.random) {
   return new Date(+now + (30 + random() * 30) * minute);
 }
+export function collapseThreshold(field: { rarity: number; initial: number; reserve: number }) {
+  return field.rarity < 5 ? Math.min(2500, (field.initial - field.reserve) * 0.05) : 0;
+}
 export function nearlyEmpty(
   field: { rarity: number; initial: number; reserve: number },
   stock: Ore,
 ) {
-  return (
-    field.rarity < 5 &&
-    total(stock) - field.reserve < Math.min(2500, (field.initial - field.reserve) * 0.05)
-  );
+  return total(stock) - field.reserve < collapseThreshold(field);
 }
 export function delay(grade: number, random = Math.random, rules = defaults) {
   if (grade === 5) return rules.beltRest * minute;
@@ -184,12 +184,45 @@ export type Rig = {
   recovery: boolean;
 };
 // Use cumulative entitlement, including fractional seconds, so worker cadence cannot alter yield.
+type Commitment = { rate: number; start: number; room: number; carry: number };
+export function oreDemand(d: Commitment, time: number) {
+  const earned = Math.floor(((time - d.start) * d.rate + d.carry) / minute);
+  return Math.min(d.room, Math.max(0, earned));
+}
 function demand(r: Rig, time: number) {
-  return Math.max(
-    0,
-    Math.min(r.cargoLimit, Math.floor(((time - +r.arrivalTime) * r.miningRate) / minute)) -
-      total(r.load),
-  );
+  const credited = total(r.load);
+  return oreDemand({
+    rate: r.miningRate,
+    start: +r.arrivalTime,
+    room: Math.max(0, r.cargoLimit - credited),
+    carry: -credited * minute,
+  }, time);
+}
+
+// Search the first whole millisecond at which settlement would exhaust the deposit.
+// A small remnant also collapses when the last working fleet fills, even if a later
+// arrival would otherwise have room for the rest.
+export function forecastDepletion(
+  available: number, demand: Commitment[], collapseBelow: number, now: number,
+) {
+  if (!available || !demand.length) return null;
+  let end = now;
+  let room = 0;
+  for (const d of [...demand].sort((a, b) => a.start - b.start)) {
+    if (!d.rate) continue;
+    if (room && d.start > end && available - room < collapseBelow) return end;
+    end = Math.max(end, d.start + Math.ceil((d.room * minute - d.carry) / d.rate));
+    room += d.room;
+    if (room >= available) break;
+  }
+  if (room < available) return available - room < collapseBelow ? end : null;
+  let lo = now;
+  while (lo < end) {
+    const mid = Math.floor((lo + end) / 2);
+    if (demand.reduce((sum, d) => sum + oreDemand(d, mid), 0) >= available) end = mid;
+    else lo = mid + 1;
+  }
+  return end;
 }
 function distribute(stock: Ore, rigs: Rig[], weights: number[], amount: number) {
   const shares = split(amount, weights);

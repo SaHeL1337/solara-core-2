@@ -6,6 +6,9 @@ import {
   analyze,
   delay,
   discovery,
+  collapseThreshold,
+  forecastDepletion,
+  oreDemand,
   empty,
   equipment,
   extract,
@@ -32,21 +35,18 @@ export async function miningOrder(tx: Tx, id: string, userId: string, ships: Rec
   if (!field || field.depletedAt) throw new Error("This field is depleted. Choose another asteroid.");
   // A worker tick may still be pending. Orders placed after depletion cannot claim debris.
   const now = Date.now();
-  const arrived = await tx.fleetMovement.findMany({
-    where: { ...fieldFleets.where, targetId: id, arrivalTime: { lte: new Date(now) } },
+  const flights = await tx.fleetMovement.findMany({
+    where: {
+      ...fieldFleets.where, targetId: id, recovery: false,
+      OR: [{ userId }, { status: "OPERATING" }, { arrivalTime: { lte: new Date(now) } }],
+    },
     select: fieldFleets.select,
   });
-  const uncredited = arrived.reduce(
-    (sum, f) =>
-      sum +
-      Math.max(
-        0,
-        Math.min(f.cargoLimit, Math.floor(((now - +f.arrivalTime) * f.miningRate) / minute)) -
-          total(loadOre(f.resources)),
-      ),
-    0,
-  );
-  if (uncredited >= total(field.object) - field.reserve)
+  const info = fieldInfo(field, field.object, flights, userId, now);
+  // Overdue arrivals can have exhausted the field already, but they contribute
+  // to a rival’s future forecast only once they are actually operating.
+  const uncredited = flights.reduce((sum, f) => sum + oreDemand(commitment(f, now), now), 0);
+  if (uncredited >= info.available)
     throw new Error("This field is depleted. Choose another asteroid.");
   const user = await tx.user.findUniqueOrThrow({
     where: { id: userId },
@@ -69,7 +69,8 @@ export async function miningOrder(tx: Tx, id: string, userId: string, ships: Rec
     cargoLimit,
     miningGrade: field.object.siteKind ? -1 : field.rarity,
     discoveryWeight: (tech.includes("ANALYSIS") ? 3 : 2) * (field.rarity === 5 ? 2 : 1),
-    expiresAt: hardDeadline(field) ? field.expiresAt : null,
+    expiresAt: info.expiresAt,
+    depletion: info.depletion,
   };
 }
 type Cargo = { type: string; amount: number };
@@ -93,6 +94,21 @@ type Summary = {
 };
 const hardDeadline = (field: Asteroid) =>
   field.rarity === 5 || ["Salvage", "Cache"].includes(field.composition);
+function commitment(f: Summary, now: number) {
+  const credited = total(loadOre(f.resources));
+  // Legacy flights receive the same defaults as settlement.
+  const miners = f.ships.find((s) => s.type === "MINER")?.count ?? 0;
+  const rate = f.miningRate || 250 * miners;
+  const start = Math.max(now, +f.arrivalTime);
+  return {
+    rate,
+    room: Math.max(0, (f.cargoLimit || 1000 * miners) - credited),
+    start,
+    // Preserve fractional progress and unpaid ticks in ore × milliseconds
+    // without publishing a working fleet's arrival time or credited cargo.
+    carry: (start - +f.arrivalTime) * rate - credited * minute,
+  };
+}
 function workingFleets<T extends Summary>(field: Asteroid, flights: T[]) {
   return flights.filter((f) => !field.depletedAt && f.status === "OPERATING" && !f.recovery);
 }
@@ -110,27 +126,8 @@ export function fieldInfo(
   );
   const rate = working.reduce((n, f) => n + f.miningRate, 0);
   const miners = working.reduce((n, f) => n + f.ships.reduce((sum, s) => sum + s.count, 0), 0);
-  const demand = [...working, ...inbound].map((f) => ({
-    rate: f.miningRate,
-    room: f.cargoLimit - total(loadOre(f.resources)),
-    start: Math.max(now, +f.arrivalTime),
-  }));
-  const amount = (t: number) =>
-    demand.reduce((n, f) => n + Math.min(f.room, (Math.max(0, t - f.start) * f.rate) / minute), 0);
-  let depletion: number | null = null;
-  if (available && demand.length) {
-    let lo = now,
-      hi =
-        Math.max(...demand.map((f) => f.start + Math.ceil((f.room * minute) / Math.max(1, f.rate)))) + 1;
-    if (amount(hi) >= available) {
-      while (hi - lo > 1000) {
-        const t = Math.floor((lo + hi) / 2);
-        if (amount(t) < available) lo = t;
-        else hi = t;
-      }
-      depletion = hi;
-    }
-  }
+  const demand = [...working, ...inbound].map((f) => commitment(f, now));
+  const depletion = forecastDepletion(available, demand, collapseThreshold(field), now);
   return {
     composition: field.composition,
     rarity: field.rarity,
