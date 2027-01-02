@@ -251,9 +251,16 @@ it("scans a garrison and confirms that the combat preview, defender report and r
   await button(a, "Set unknowns to zero").waitFor();
   expect(await button(a, "Suggest fleet").isDisabled()).toBe(true);
   await a.goto("/map?x=22&y=10&intel=Luna");
+  await button(a, "Scan (basic)").waitFor();
   await button(a, "Scan (advanced)").click();
+  expect(await a.locator("#probe-count").inputValue()).toBe("5");
   await a.locator("#probe-count").fill("10");
   const probe = await launch(a, "Dispatch probes");
+  expect(await movement(probe)).toMatchObject({
+    originId: "Helios", targetId: "Luna", scanMode: "STANDARD", missionType: "SCAN",
+  });
+  expect(await prisma.fleetShip.findMany({ where: { fleetMovementId: probe } }))
+    .toMatchObject([{ type: "SCANNER", count: 10 }]);
   await arrive(probe, "operateAt");
   expect((await movement(probe)).status).toBe("OPERATING");
   expect(await prisma.scanReport.count()).toBe(0);

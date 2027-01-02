@@ -160,3 +160,67 @@ it("explains timing and inventory limits, and launches the displayed raid from t
     .waitFor();
   await panel.getByText(/already on the way/).waitFor();
 });
+
+it("sends one recommended scan after dismissing an edited advanced order", async () => {
+  await colony("Helios", "Aster", 10, { SCANNER: 10 });
+  await colony("Luna", "Orion", 22);
+  const a = await player("Aster");
+  await a.goto("/map?x=22&y=10&intel=Luna");
+  await a.evaluate(() => localStorage.setItem("scan-orders", JSON.stringify({ count: 1, mode: "QUICK" })));
+  const panel = a.getByRole("region", { name: "Map details" });
+  const basic = button(panel, "Scan (basic)");
+  await basic.waitFor();
+  const posts: unknown[] = [];
+  a.on("request", r => {
+    if (r.url().endsWith("/fleet/dispatch")) posts.push(r.postDataJSON());
+  });
+  await panel.locator("button:enabled").filter({ hasText: "Scan (advanced)" }).waitFor();
+  await button(panel, "Scan (advanced)").press("Enter");
+  const dialog = a.getByRole("dialog");
+  await dialog.getByText("Recommended · 5 Standard probes").waitFor();
+  await dialog.getByText("Adjust scan mode").click();
+  await button(dialog, "Last order · 1 Quick").click();
+  expect(await dialog.locator("#probe-count").inputValue()).toBe("1");
+  await a.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  expect(posts).toHaveLength(0);
+  await fits(a);
+  await basic.dblclick();
+  await panel.getByText(/Inbound ·/).waitFor();
+  expect(posts).toEqual([{
+    missionType: "SCAN", originId: "Helios", targetId: "Luna",
+    ships: { SCANNER: 5 }, scanMode: "STANDARD",
+  }]);
+  expect(await prisma.fleetMovement.count()).toBe(1);
+  await panel.getByText("Active fleets · 1").waitFor();
+  expect(await basic.count()).toBe(0);
+});
+
+it("warns before a weak basic retry on mobile and respects protection and inventory", async () => {
+  await colony("Helios", "Aster", 10, { SCANNER: 2 });
+  await colony("Luna", "Orion", 22);
+  await colony("New", "Vega", 25);
+  await prisma.user.update({ where: { id: "Vega" }, data: { riftJoinedAt: new Date() } });
+  await prisma.scanReport.create({ data: {
+    userId: "Aster", planetId: "Luna",
+    data: { ownerId: "Orion", resistance: "High", failed: true, retry: 5, mode: "QUICK" },
+  } });
+  const a = await player("Aster", 390);
+  const panel = a.getByRole("region", { name: "Map details" });
+  await a.goto("/map?x=25&y=10&intel=New");
+  await panel.getByText(/Protected from scans/).waitFor();
+  expect(await button(panel, "Scan (basic)").count()).toBe(0);
+  await a.goto("/map?x=22&y=10&intel=Luna");
+  await panel.getByText(/Interception likely/).waitFor();
+  await button(panel, "Scan (advanced)").waitFor();
+  await fits(a);
+  await button(panel, "Scan (basic)").tap();
+  await panel.getByText(/Inbound ·/).waitFor();
+  expect(await prisma.fleetMovement.findMany({ include: { ships: true } })).toMatchObject([{
+    missionType: "SCAN", originId: "Helios", targetId: "Luna", scanMode: "DEEP",
+    ships: [{ type: "SCANNER", count: 2 }],
+  }]);
+  await colony("Other", "Pavo", 30);
+  await a.goto("/map?x=30&y=10&intel=Other");
+  await button(panel, "Build probes").waitFor();
+});

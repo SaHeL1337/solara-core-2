@@ -201,7 +201,15 @@ export function scanPlan(available: number, report?: Intel) {
       : mode === "DEEP"
         ? "A longer scan can reveal the garrison with fewer probes."
         : "Aims to reveal stationed ships without the extra exposure of a Deep scan.";
-  return { mode, count, reason };
+  const power = count * (mode === "STANDARD" ? 2 : 3);
+  const warning = strength && power < strength / 4
+    ? "Interception likely. You could lose every probe."
+    : strength && power < strength
+      ? "Too few probes to reliably reveal the garrison."
+      : !strength && available < 3
+        ? "Resistance unknown. You could lose every probe."
+        : undefined;
+  return { mode, count, reason, warning };
 }
 const modeHelp: Record<Mode, string> = {
   QUICK: "Fastest and least likely to be detected. Best for a light check with plenty of probes.",
@@ -220,7 +228,7 @@ export async function sendScan(
   target: Location,
   { count, mode }: { count: number; mode: Mode },
 ) {
-  await api.post("/fleet/dispatch", {
+  const { data } = await api.post("/fleet/dispatch", {
     originId: origin.id,
     targetId: target.id,
     missionType: "SCAN",
@@ -228,12 +236,14 @@ export async function sendScan(
     scanMode: mode,
   });
   toast.success("Probes sent to " + target.name);
+  return data.data as Movement;
 }
 
 export function ScanDialog({
   origin,
   target,
   available,
+  ready,
   report,
   onClose,
   onSent,
@@ -241,9 +251,10 @@ export function ScanDialog({
   origin: Location;
   target: Location;
   available: number;
+  ready: boolean;
   report?: Intel;
   onClose: () => void;
-  onSent: () => void;
+  onSent: (movement: Movement) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [settings] = useState(preferences);
@@ -289,16 +300,16 @@ export function ScanDialog({
     };
   }, [mode, count, valid, target.id]);
   async function dispatch() {
-    if (!valid || busy) return;
+    if (!valid || busy || !ready) return;
     send(true);
     try {
-      await sendScan(origin, target, { count, mode });
+      const movement = await sendScan(origin, target, { count, mode });
       try {
         localStorage.setItem("scan-orders", JSON.stringify({ count, mode }));
       } catch {
         /* Preferences are optional. */
       }
-      onSent();
+      onSent(movement);
     } catch (e: any) {
       warn(e.response?.data?.error ?? "Dispatch failed");
       send(false);
@@ -311,10 +322,10 @@ export function ScanDialog({
     <dialog
       className="probe-dialog"
       ref={dialog}
-      onCancel={onClose}
+      onCancel={(event) => busy ? event.preventDefault() : onClose()}
       aria-labelledby="probe-title"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (!busy && e.target === e.currentTarget) onClose();
       }}
     >
       <form
@@ -331,7 +342,7 @@ export function ScanDialog({
               From {origin.name} · [{target.x}, {target.y}]
             </small>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close scan">
+          <button type="button" onClick={onClose} disabled={busy} aria-label="Close scan">
             <X size={20} />
           </button>
         </header>
@@ -481,7 +492,7 @@ export function ScanDialog({
         )}
         {!valid && <p>Choose 1 to {available} probes.</p>}
         {error && <p role="alert">{error}</p>}
-        <button type="submit" disabled={!valid || busy}>
+        <button type="submit" disabled={!valid || busy || !ready}>
           <Radio size={18} />
           {busy ? "Sending…" : "Dispatch probes"}
         </button>

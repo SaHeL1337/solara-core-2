@@ -644,7 +644,7 @@ export default function GalaxyMap() {
             intelTarget={intelTarget}
             setMapObjects={setMapObjects}
             setLoadingMap={setLoadingMap}
-            refreshTrigger={refreshTrigger}
+            refreshTrigger={refreshTrigger + dispatchVersion}
           />
           {zoom <= 2 ? <GalaxyDust stars={visible} /> : <SpaceGridLayer />}
           <MapControls
