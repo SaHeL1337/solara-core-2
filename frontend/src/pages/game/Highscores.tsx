@@ -373,7 +373,7 @@ export default function Highscores() {
                     </td>
                     <th scope="row">
                       <Commander profile={row}/>
-                      {row.mine && <small>You</small>}
+                      {row.mine && <span className="sr-only"> (your ranking)</span>}
                     </th>
                     {columns.map((k) => (
                       <td key={k} className={category === k ? "chosen" : "other"}>
