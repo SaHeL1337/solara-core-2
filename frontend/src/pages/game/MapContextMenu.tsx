@@ -1,11 +1,11 @@
 import { roster } from "./RiftPlan";
-import { PlanetNightDefense } from "@/components/game/NightDefense";
+import { PlanetNightDefense, useUniverseTime } from "@/components/game/NightDefense";
 import { ScanRaid } from "./ScanRaid";
 import { Expedition } from "./Expeditions";
 import { FrontierPanel, type FrontierSite } from "./Frontier";
 import { Commander } from "./Commander";
 import { MiningPanel, type Field } from "./Mining";
-import { scanPlan, Intelligence, ScanDialog, ScanCountdown, type Intel } from "./Scanning";
+import { sendScan, scanPlan, Intelligence, ScanDialog, ScanCountdown, type Intel } from "./Scanning";
 import WikiLink from "@/wiki/WikiLink";
 import { ownership, ownershipLabels, type PlanetType } from "@/lib/planets";
 import "./conquest.css";
@@ -17,7 +17,7 @@ import { markerArt } from "./MapMarker";
 import {
   Truck,
   Crosshair,
-  WifiHigh,
+  Clock3,
   X,
   Orbit,
   Timer,
@@ -194,7 +194,24 @@ function ObjectPanel({
       ["EN_ROUTE", "OPERATING"].includes(m.status) &&
       m.targetId === object.id,
   );
-  const occupied = isPlanet && control !== "empty";
+  const [sending, setSending] = useState(false);
+  function scanSent() {
+    configure(false);
+    setRevision((r) => r + 1);
+    onDispatched();
+  }
+  async function sendBasic() {
+    if (!selectedPlanet || !suggested || pending || sending) return;
+    setSending(true);
+    try {
+      await sendScan(selectedPlanet, object, suggested);
+      scanSent();
+    } catch (e: any) {
+      toast.error(e.response?.data?.error ?? "Dispatch failed");
+    } finally {
+      setSending(false);
+    }
+  }
   const suggested = scannersAvailable ? scanPlan(scannersAvailable, scanReport) : undefined;
   const military = scanReport?.shipsOnPlanet;
   const outdated =
@@ -205,6 +222,9 @@ function ObjectPanel({
   const scanFirst = !military || outdated;
   const estimate = scanReport && report?.estimate;
   const stock = estimate ?? scanReport?.resources;
+  const garrisonAt = military && (scanReport?.times?.shipsOnPlanet ?? scanReport?.createdAt);
+  const resourcesAt = stock && (scanReport?.times?.resources ?? scanReport?.createdAt);
+  const sharedAt = garrisonAt && garrisonAt === resourcesAt ? garrisonAt : undefined;
   const warships = Object.entries(inventory?.counts ?? {}).reduce(
     (sum, [type, n]) => sum + ((inventory?.available[type]?.offense ?? 0) > 0 ? n : 0),
     0,
@@ -216,10 +236,8 @@ function ObjectPanel({
       ? "Your colony"
       : scanReport
         ? scanReport.probeAt !== undefined
-          ? "Battle intel " + formatScanAge(scanReport.createdAt)
-          : scanReport.failed
-            ? "Scan intercepted"
-            : "Scanned " + formatScanAge(scanReport.createdAt)
+          ? "Battle intel"
+          : scanReport.failed ? "Scan intercepted" : ""
         : "No scan report"
     : object.wormhole
       ? closed
@@ -290,7 +308,12 @@ function ObjectPanel({
                 {rival ? <Commander profile={rival} /> : ownershipLabels[control]}
               </span>
               {!isSelf && (
-                <span className="shrink-0">{pending ? <ScanCountdown fleet={pending} /> : intel}</span>
+                <span className="intel-status">
+                  {pending ? <ScanCountdown fleet={pending} /> : intel}
+                  {sharedAt && !object.protected && (
+                    <IntelAge section="Garrison and resources" at={sharedAt} />
+                  )}
+                </span>
               )}
             </div>
             {rival && (
@@ -359,10 +382,10 @@ function ObjectPanel({
                   <div className="target-summary">
                     <div>
                       <small>
-                        Garrison ·{" "}
-                        {scanReport.times?.shipsOnPlanet
-                          ? formatScanAge(scanReport.times.shipsOnPlanet) + " ago"
-                          : "last report"}
+                        Garrison
+                        {!sharedAt && garrisonAt && (
+                          <IntelAge section="Garrison" at={garrisonAt} />
+                        )}
                       </small>
                       <strong>
                         {military
@@ -372,10 +395,10 @@ function ObjectPanel({
                     </div>
                     <div>
                       <small>
-                        Resources ·{" "}
-                        {scanReport.times?.resources
-                          ? formatScanAge(scanReport.times.resources) + " ago"
-                          : "last report"}
+                        Resources
+                        {!sharedAt && resourcesAt && (
+                          <IntelAge section="Resources" at={resourcesAt} />
+                        )}
                       </small>
                       <strong>
                         {estimate && <><span aria-hidden>≈ </span><span className="sr-only">Estimated total </span></>}
@@ -395,28 +418,8 @@ function ObjectPanel({
                     )}
                   </div>
                 )}
-                {!pending && !object.conquest?.isActive && scanFirst && (
-                  <p className="trip-line">
-                    {suggested
-                      ? "Scan first · " +
-                        suggested.count +
-                        " " +
-                        suggested.mode.toLowerCase() +
-                        (suggested.count === 1 ? " probe" : " probes") +
-                        " to check defenses."
-                      : shipError
-                        ? "Ship counts unavailable. Retrying…"
-                        : scannersAvailable === 0
-                          ? "Build Scanner Probes to check defenses before attacking."
-                          : "Checking probes…"}
-                  </p>
-                )}
-                {military && !object.conquest?.isActive && !outdated && (
-                  <p className="trip-line">
-                    {occupied
-                      ? "Attack for loot or conquer to take control."
-                      : "Raid for loot or send a Colony Ship to settle here."}
-                  </p>
+                {!pending && shipError && (
+                  <p className="decision-note">Ship counts unavailable. Retrying…</p>
                 )}
               </>
             )}
@@ -425,11 +428,7 @@ function ObjectPanel({
                 className="map-options"
                 onToggle={(e) => setReadingScan(e.currentTarget.open)}
               >
-                <summary>
-                  {scanReport.probeAt !== undefined
-                    ? "Battle intel"
-                    : "Full scan report · " + (scanReport.resistance ?? "Unknown") + " resistance"}
-                </summary>
+                <summary>Report</summary>
                 {readingScan && !object.protected && !object.conquest?.isActive && (
                   <ScanRaid
                     target={object}
@@ -443,14 +442,14 @@ function ObjectPanel({
             )}
           </>
         )}
-        {selectedPlanet && object.type !== "anomaly" && !isSelf && !object.protected && !closed && (
+        {selectedPlanet && !isPlanet && object.type !== "anomaly" && !isSelf && !object.protected && !closed && (
           <div className="trip-line">
             <span>
               From {selectedPlanet.name} [{selectedPlanet.x}, {selectedPlanet.y}]
             </span>
             {inventory && (
               <span>
-                {formatNumber(warships)} warships{isPlanet && " · " + scannersAvailable + " probes"}
+                {formatNumber(warships)} warships
               </span>
             )}
           </div>
@@ -573,26 +572,24 @@ function ObjectPanel({
             </>
           ) : (
             <>
-              {isPlanet && scannersAvailable === 0 && !pending ? (
+              {isPlanet && (pending ? (
+                <button disabled>Scanning…</button>
+              ) : scannersAvailable === 0 ? (
                 <button onClick={() => navigate("/shipyard")}>Build probes</button>
               ) : (
-                isPlanet && (
+                <>
                   <button
-                    className={scanFirst && !pending && !!scannersAvailable ? "main-action" : ""}
-                    disabled={!scannersAvailable || !!pending}
-                    onClick={() => configure(true)}
+                    className={scanFirst ? "main-action" : ""}
+                    disabled={!suggested || sending}
+                    onClick={sendBasic}
                   >
-                    <WifiHigh size={16} />{" "}
-                    {pending
-                      ? "Scanning…"
-                      : scannersAvailable === 0
-                        ? "No probes"
-                        : scanReport?.failed
-                          ? "Retry scan"
-                          : "Scan"}
+                    Scan (basic)
                   </button>
-                )
-              )}
+                  <button disabled={!suggested || sending} onClick={() => configure(true)}>
+                    Scan (advanced)
+                  </button>
+                </>
+              ))}
               {object.conquest?.isActive ? (
                 <>
                   <button onClick={() => setMission("HOLD")}>
@@ -636,11 +633,7 @@ function ObjectPanel({
             available={scannersAvailable}
             report={scanReport}
             onClose={() => configure(false)}
-            onSent={() => {
-              configure(false);
-              setRevision((r) => r + 1);
-              onDispatched();
-            }}
+            onSent={scanSent}
           />
         )}
       {mission && !closed && (
@@ -740,9 +733,16 @@ function FleetActivityItem({ fleet }: { fleet: any }) {
   );
 }
 
-function formatScanAge(createdAtStr: string): string {
-  const date = new Date(createdAtStr);
-  const diffMs = Date.now() - date.getTime();
+function IntelAge({ section, at }: { section: string; at: string }) {
+  const age = formatScanAge(useUniverseTime() - Date.parse(at));
+  return (
+    <time className="intel-age" dateTime={at} aria-label={section + " observed " + age + " ago"}>
+      <Clock3 size={14} aria-hidden /> {age} ago
+    </time>
+  );
+}
+
+function formatScanAge(diffMs: number): string {
   const diffMins = Math.max(0, Math.floor(diffMs / 60000));
 
   if (diffMins < 1) return "<1m";

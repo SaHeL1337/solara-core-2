@@ -215,6 +215,21 @@ function preferences() {
     return null;
   }
 }
+export async function sendScan(
+  origin: Location,
+  target: Location,
+  { count, mode }: { count: number; mode: Mode },
+) {
+  await api.post("/fleet/dispatch", {
+    originId: origin.id,
+    targetId: target.id,
+    missionType: "SCAN",
+    ships: { SCANNER: count },
+    scanMode: mode,
+  });
+  toast.success("Probes sent to " + target.name);
+}
+
 export function ScanDialog({
   origin,
   target,
@@ -277,19 +292,12 @@ export function ScanDialog({
     if (!valid || busy) return;
     send(true);
     try {
-      await api.post("/fleet/dispatch", {
-        originId: origin.id,
-        targetId: target.id,
-        missionType: "SCAN",
-        ships: { SCANNER: count },
-        scanMode: mode,
-      });
+      await sendScan(origin, target, { count, mode });
       try {
         localStorage.setItem("scan-orders", JSON.stringify({ count, mode }));
       } catch {
         /* Preferences are optional. */
       }
-      toast.success("Probes sent to " + target.name);
       onSent();
     } catch (e: any) {
       warn(e.response?.data?.error ?? "Dispatch failed");
