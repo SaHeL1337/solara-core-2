@@ -144,7 +144,10 @@
 .banded-planet {
   --halo: #ff883a60;
 }
-.planet_4,
+/* Allow the starfield to show through the open space between the rings. */
+.celestial.planet_4::before {
+  content: none;
+}
 .wormhole {
   --halo: #a774ff60;
 }

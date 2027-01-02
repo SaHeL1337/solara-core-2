@@ -20,9 +20,12 @@ it("keeps all six planet markers transparent after the colony panel has loaded",
   const page = await player("Aster", 1366);
   const planets = page.locator(".celestial:has(picture)");
   const brown = planets.filter({ has: page.locator('img[src$="/colony.svg"]') });
+  const ringed = planets.filter({ has: page.locator('img[src$="/planet_4.svg"]') });
   const check = async () => {
     await brown.waitFor();
     expect(await planets.count()).toBe(6);
+    expect(await ringed.evaluate(el => getComputedStyle(el, "::before").content)).toBe("none");
+    await ringed.locator(".planet-mark.own").waitFor();
     for (const marker of await planets.all()) {
       const style = await marker.evaluate((el) => {
         const { backgroundColor, overflow, borderTopWidth } = getComputedStyle(el);
