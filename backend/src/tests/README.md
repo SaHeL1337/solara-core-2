@@ -46,3 +46,54 @@ Normal teardown stops the container and Docker removes it. After a hard interrup
 On failure, look in `backend/test-results/<test-name>/` for screenshots and page text, numbered in player creation order. These local files are ignored by Git. GitHub Actions retains failure artifacts for seven days. The browser also reports uncaught page errors, unexpected HTTP failures and external requests. The `fits` helper checks for horizontal overflow at selected steps.
 
 Add journeys beside [the existing cases](browser/journeys.browser.ts). Use [the fixtures](browser/universe.ts) for initial state and [the browser helpers](browser/game.ts) to issue orders through the UI. Prefer accessible roles and labels. Advance the test clock to the deadline on the saved order and run the corresponding game job. Assert what changed in the UI and in storage. For deliveries or spending, repeat settlement or race two requests and check that resources change only once.
+
+## Review screenshots
+
+Use this for changes a player can see, including server-generated text. Skip it
+for invisible work. Capture the affected state in the isolated browser journey
+after the data loads, using a populated queue or an open panel as appropriate.
+Use a phone context for the mobile view. Skip layouts where the feature doesn't
+exist. For example, temporarily add this at the relevant point in a journey.
+
+```ts
+for (const [label, width, height] of [["desktop", 1366, 900], ["mobile", 390, 844]] as const) {
+  await page.setViewportSize({ width, height });
+  await fits(page);
+  await page.screenshot({
+    path: "test-results/review/" + label + ".png",
+    animations: "disabled",
+    scale: "css",
+  });
+}
+```
+
+Check the state after resizing and reopen it if needed. Inspect both captures,
+including the edges, text, controls and responsive layout. Remove temporary
+capture code before committing. For issues, prefer a relevant supplied image
+when cleared for public use, or reproduce it with test data. Never publish live
+player data, private Discord reports, credentials, debug output or unreviewed
+failure artifacts. Omit an unavailable image and keep reproduction steps.
+
+Use the reviewed helper from a trusted checkout, with the tested commit checked
+out in the current directory. Run it locally after inspecting each PNG, only
+when authorized to publish to the dedicated public `review-images` branch.
+It uses existing Git access. Do not pass credentials to PR code or CI.
+
+```sh
+python3 tools/review_images.py --reviewed-public --caption 'Planet details after a scan' \
+  --desktop backend/test-results/review/desktop.png \
+  --mobile backend/test-results/review/mobile.png
+```
+
+The helper pushes only the specified PNGs to a separate image history and
+prints Markdown with permanent, full-size links. The image branch is never
+merged into the game. If two uploads race, retry after the first push finishes.
+Verify the links work without authentication. Paste the Markdown into the
+issue body or use GitHub MCP to add one PR conversation comment, then link it
+in the handoff. On follow-ups, edit your existing preview comment (look for
+`<!-- solara-ui-preview -->`) with the new Markdown and reviewed commit.
+If publication is unavailable, keep the PR and report the limitation.
+No waiting for CI or rerunning the whole suite is needed to post the comment.
+
+Test the helper against a temporary local Git remote with
+`python3 -B -m unittest discover -s tools`.

@@ -1,3 +1,4 @@
+import { activeRouteNames } from "./routeNames";
 import { arrivals, freightTarget } from "../resources/arrivals";
 import { prisma } from "../../lib/prisma";
 import { activeOffers, receipt } from "../market/receipts";
@@ -35,6 +36,7 @@ export async function tradingActivity(userId: string, planetId: string, level: n
     }),
     activeOffers(userId, planetId, now),
   ]);
+  await activeRouteNames(shipments, offers);
   const forecast = await arrivals(
     userId,
     [

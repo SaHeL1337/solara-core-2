@@ -11,6 +11,8 @@ import sys
 import time
 
 import monitor
+import patch_notes
+import release_status as report
 from release import COMMIT, DIGEST
 from verify_release import Hold, command, latest, require, verify
 
@@ -54,10 +56,17 @@ def write(path, data):
 
 def save(state):
     write(STATE / "state.json", state)
+    if (STATE / "report").is_dir():
+        try:
+            report.publish(STATE / "report", "deployment", report.snapshot(state))
+        except OSError:
+            print("Deployment report unavailable", file=sys.stderr)
 
 
 def compose(*args, override=False):
     files = ["-f", str(CONFIG / "docker-compose.yml")]
+    if (CONFIG / "deployment-status.yml").is_file():
+        files += ["-f", str(CONFIG / "deployment-status.yml")]
     if override:
         files += ["-f", str(STATE / "images.json")]
     return command("docker", "compose", "--project-directory", str(CONFIG),
@@ -159,6 +168,11 @@ def recover(state):
         finish()
         return
     write(STATE / "alert", "recovering interrupted or failed switch")
+    if state.get("failedJob") != job["id"]:
+        target = job.get("target", {"commit": job["commit"]})
+        patch_notes.consume(state, job)
+        report.record(state, target, "failed")
+        state.update(failedJob=job["id"], pending=dict(target, status="failed"))
     state.update(paused=True, failed=job["commit"])
     save(state)
     try:
@@ -169,6 +183,9 @@ def recover(state):
         healthy(state["live"])
     else:
         switch(state["live"], job["services"])
+    state["completed"] = job["id"]
+    report.record(state, state["live"], "restored")
+    save(state)
     finish()
     print(job["commit"], "rolled back, previous images healthy", flush=True)
 
@@ -188,7 +205,10 @@ def rollout(state, target, rollback=False):
         headroom()
         if not rollback:
             require(latest(state["candidate"])[1] is None, "release superseded during preparation")
-        job = dict(id=os.urandom(16).hex(), commit=target["commit"], services=changed, rollback=rollback)
+        job = dict(id=os.urandom(16).hex(), commit=target["commit"], services=changed,
+                   target=report.identity(target), rollback=rollback)
+        if not rollback:
+            patch_notes.bind(DISCORD, state, job)
         write(STATE / "switching", job)
         try:
             switch(target, changed)
@@ -198,7 +218,11 @@ def rollout(state, target, rollback=False):
         state["completed"] = job["id"]
         state["history"] = ([old] + [v for v in state["history"]
                                      if v["ids"] != target["ids"]])[:2]
-    state["live"] = target
+        target = dict(target, deployedAt=int(time.time()))
+        patch_notes.confirmed(state, job, target)
+        report.record(state, target, "rolled_back" if rollback else "live")
+        state["live"] = target
+    state.pop("pending", None)
     if not rollback:
         state.update(floor=target["commit"], etag=state["candidate"])
     state.update(paused=rollback, failed=None)
@@ -214,9 +238,10 @@ def poll(state, dry):
     tag, raw = latest(None if dry else state.get("etag"))
     if raw is None:
         state.pop("candidate", None)
+        state.pop("pending", None)
         return
     if not dry and tag != state.get("candidate"):
-        state.update(candidate=tag, since=time.time())
+        state.update(candidate=tag, since=time.time(), pending={"status": "awaiting"})
         print("waiting for quiet period")
         return
     if not dry and time.time() - state["since"] < 90:
@@ -224,6 +249,12 @@ def poll(state, dry):
     target = verify(raw, state.get("floor"))
     sha = target["commit"]
     print(sha, "verified, manual fingerprint", target["manual"], flush=True)
+    if not dry and sha != state["floor"]:
+        status = "manual" if target["manual"] != state["baseline"] else "awaiting"
+        if sha == state.get("failed"):
+            status = "failed"
+        state["pending"] = dict(report.identity(target), status=status)
+        save(state)
     headroom(target["layer_bytes"])
     if dry:
         if state.get("live"):
@@ -234,6 +265,7 @@ def poll(state, dry):
         return
     if sha == state["floor"] and state.get("etag"):
         state["etag"] = tag
+        state.pop("pending", None)
         print(sha, "already processed")
         return
     require(sha != state.get("failed"), "failed release blocked")

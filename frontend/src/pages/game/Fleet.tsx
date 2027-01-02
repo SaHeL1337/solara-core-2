@@ -1,3 +1,5 @@
+import { miningDeadline } from "@/lib/miningForecast";
+import { useMiningSite } from "./useMiningSite";
 import { useUniverseTime } from "@/components/game/NightDefense";
 import { isNight } from "@/lib/night";
 import { RiftForecast, useRiftPlan } from "./RiftPlan";
@@ -64,6 +66,9 @@ function FleetForm({ order }: { order?: MapOrder }) {
   const [targetY, setTargetY] = useState<string>("");
   const [lookedUp, setTargetInfo] = useState<SpaceObjectTarget | null>(null);
   const targetInfo = order?.target ?? lookedUp;
+  const miningId = targetInfo?.type === "asteroid" ? targetInfo.id : undefined;
+  const [revision, refreshMining] = useState(0);
+  const { site: miningSite, error: miningError } = useMiningSite(miningId, revision);
   const [isFetchingTarget, setIsFetchingTarget] = useState(false);
   const [targetError, setTargetError] = useState<string | null>(null);
 
@@ -90,10 +95,10 @@ function FleetForm({ order }: { order?: MapOrder }) {
   const next = targetInfo?.site?.reinforcement;
   const [, tick] = useState(0);
   useEffect(() => {
-    if (!next && !targetInfo?.site?.ends && !targetInfo?.field?.expiresAt) return;
+    if (!next && !targetInfo?.site?.ends && !miningId) return;
     const timer = setInterval(() => tick((t) => t + 1), 1000);
     return () => clearInterval(timer);
-  }, [next, targetInfo?.site?.ends, targetInfo?.field?.expiresAt]);
+  }, [next, targetInfo?.site?.ends, miningId]);
   const needsSurvey = survey && !user?.researchedNodes.some((t) => t.nodeId === "PROSPECTING");
   const slots = useSurveySlots(survey && !needsSurvey ? targetInfo?.id : undefined);
   const embedded = !!order;
@@ -258,11 +263,15 @@ function FleetForm({ order }: { order?: MapOrder }) {
       setDispatchSuccess(true);
       setUsingRecommendation(false);
       setSelectedShips({});
-      fetchShips();
+      if (!miningId) fetchShips();
       setTimeout(() => setDispatchSuccess(false), 5000);
     } catch (err: any) {
       setDispatchError(err.response?.data?.error || "Dispatch failed");
     } finally {
+      if (miningId) {
+        refreshMining((n) => n + 1);
+        void fetchShips();
+      }
       if (survey) slots.reload();
       setIsDispatching(false);
     }
@@ -376,30 +385,40 @@ function FleetForm({ order }: { order?: MapOrder }) {
     selectedShips.COLONY_SHIP !== 1;
   const expiry = targetInfo?.field?.expiresAt ?? targetInfo?.site?.ends;
   const left = expiry ? (Date.parse(expiry) - Date.now()) / 1000 : Infinity;
-  const tooLate = etaSeconds >= left;
+  const field = miningSite?.field;
+  const miningReason = field && anyShipsSelected
+    ? miningDeadline(field.expiresAt, field.depletion, Date.now() + etaSeconds * 1000)
+    : "";
+  const tooLate = mining ? !!miningReason : etaSeconds >= left;
   const dispatchReason = !validMission
     ? "Select an available mission."
-    : needsSurvey
-      ? "Research Prospecting first."
-      : survey && slots.blocked
-        ? slots.label
-        : tooLate
-          ? left <= 0
-            ? "Site expired."
-            : "Too late · " +
-              duration(etaSeconds) +
-              " flight, only " +
-              duration(left) +
-              " left. Try a closer planet."
-          : missionType === "CONQUER" && user?.licenses?.free === 0
-            ? "No free colony license."
-            : needsColonyShip
-              ? "Select one Colony Ship."
-              : !anyShipsSelected
-                ? "Select ships to dispatch."
-                : missionType === "CONQUER" && !neutral && population < 10
-                  ? "Escort strength " + population + " / 10 required."
-                  : "";
+    : mining && (miningError || field?.depletedAt)
+      ? "Field unavailable."
+      : mining && !field
+        ? "Checking field…"
+        : miningReason
+          ? miningReason
+          : needsSurvey
+            ? "Research Prospecting first."
+            : survey && slots.blocked
+              ? slots.label
+              : tooLate
+                ? left <= 0
+                  ? "Site expired."
+                  : "Too late · " +
+                    duration(etaSeconds) +
+                    " flight, only " +
+                    duration(left) +
+                    " left. Try a closer planet."
+                : missionType === "CONQUER" && user?.licenses?.free === 0
+                  ? "No free colony license."
+                  : needsColonyShip
+                    ? "Select one Colony Ship."
+                    : !anyShipsSelected
+                      ? "Select ships to dispatch."
+                      : missionType === "CONQUER" && !neutral && population < 10
+                        ? "Escort strength " + population + " / 10 required."
+                        : "";
 
   const canSend =
     !!targetInfo &&
@@ -607,6 +626,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
               <SiegePlanner
                 key={targetInfo.id + missionType}
                 target={targetInfo.id}
+                mapOrder={!!order}
                 mission={missionType}
                 config={availableShips}
                 available={counts(choices)}
@@ -621,6 +641,7 @@ function FleetForm({ order }: { order?: MapOrder }) {
                   missionType !== "CONQUER" && hasPlanning(user) && (user?.planets.length ?? 0) > 1
                     ? (draft) => (
                         <Planner
+                          mapOrder={!!order}
                           target={targetInfo}
                           label={String(validMission[1])}
                           mission={missionType}

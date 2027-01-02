@@ -1,0 +1,15 @@
+[Unit]
+Description=Refresh Solara deployment observations and GitHub links
+ConditionPathExists=/var/lib/solara-deploy/report/deployment.json
+After=network-online.target
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/usr/bin/python3 /opt/solara-deploy/release_status.py
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/solara-deploy/report
+PrivateTmp=yes
+TimeoutStartSec=10min

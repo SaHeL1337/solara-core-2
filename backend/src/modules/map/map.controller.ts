@@ -86,19 +86,18 @@ export const getObjectsInBounds = async (req: Request, res: Response) => {
       let scanStatus = undefined;
       if (mappedType === "planet") {
         const scanReport = obj.planet?.scanReports?.[0];
-        if (
-          scanReport &&
-          (!(scanReport.data as any)?.ownerId ||
-            (scanReport.data as any).ownerId === obj.planet?.ownerId)
-        ) {
-          scanStatus =
-            scanReport.data && (scanReport.data as any).failed
-              ? "failed"
-              : Date.now() - +scanReport.createdAt >= 3600000
-                ? "stale"
-                : "success";
-        } else {
+        const data = scanReport?.data as {
+          probeAt?: string | null; ownerId?: string; failed?: boolean;
+        } | null;
+        const probeAt = data?.probeAt === undefined ? scanReport?.createdAt : data.probeAt;
+        if (!probeAt || (data?.ownerId && data.ownerId !== obj.planet?.ownerId)) {
           scanStatus = "unscanned";
+        } else {
+          scanStatus = data?.failed
+            ? "failed"
+            : Date.now() - +new Date(probeAt) >= 3600000
+              ? "stale"
+              : "success";
         }
       }
 
@@ -159,7 +158,7 @@ export const getObjectsInBounds = async (req: Request, res: Response) => {
         ...(mappedType === "asteroid"
           ? {
               ...visibleStock(obj, obj.asteroid),
-              field: obj.asteroid ? fieldInfo(obj.asteroid, obj, obj.incomingFleets) : undefined,
+              field: obj.asteroid ? fieldInfo(obj.asteroid, obj, obj.incomingFleets, userId) : undefined,
             }
           : {}),
         scanStatus,

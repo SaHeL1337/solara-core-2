@@ -1,5 +1,5 @@
 import { roster } from "./RiftPlan";
-import { NightClock } from "@/components/game/NightDefense";
+import { PlanetNightDefense } from "@/components/game/NightDefense";
 import { ScanRaid } from "./ScanRaid";
 import { Expedition } from "./Expeditions";
 import { FrontierPanel, type FrontierSite } from "./Frontier";
@@ -85,6 +85,8 @@ export interface MapDetailPanelProps {
   object: SpaceObject;
   movements: Movement[];
   refreshTrigger: number;
+  miningBusy: boolean;
+  setMiningBusy: (busy: boolean) => void;
   onDispatched: () => void;
   onClose: () => void;
 }
@@ -124,7 +126,16 @@ function ObjectPanel({
 
   const scannersAvailable = inventory ? (inventory.counts.SCANNER ?? 0) : null;
   const [readingScan, setReadingScan] = useState(false);
-  const [scanReport, setScanReport] = useState<Intel>();
+  const [raidSeconds, setRaidSeconds] = useState<number>();
+  const [report, setReport] = useState<{
+    target: string;
+    owner?: string;
+    intel: Intel;
+    estimate?: Record<string, number>;
+  }>();
+  const scanReport = report?.target === object.id && report.owner === object.owner
+    ? report.intel
+    : undefined;
 
   const distance = selectedPlanet
     ? Math.sqrt(Math.pow(object.x - selectedPlanet.x, 2) + Math.pow(object.y - selectedPlanet.y, 2))
@@ -138,10 +149,15 @@ function ObjectPanel({
       .then(({ data }) => {
         if (controller.signal.aborted) return;
         const r = data.data;
-        setScanReport(r?.data ? { ...r.data, createdAt: r.createdAt } : undefined);
+        setReport(r?.data ? {
+          target: object.id,
+          owner: object.owner,
+          intel: { ...r.data, createdAt: r.createdAt },
+          estimate: r.estimate,
+        } : undefined);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setScanReport(undefined);
+        if (!controller.signal.aborted) setReport(undefined);
       });
     return () => controller.abort();
   }, [
@@ -189,7 +205,8 @@ function ObjectPanel({
     (scanReport?.times?.shipsOnPlanet &&
       Date.now() - Date.parse(scanReport.times.shipsOnPlanet) > 3600000);
   const scanFirst = !military || outdated;
-  const observed = scanReport?.resources;
+  const estimate = scanReport && report?.estimate;
+  const stock = estimate ?? scanReport?.resources;
   const warships = Object.entries(inventory?.counts ?? {}).reduce(
     (sum, [type, n]) => sum + ((inventory?.available[type]?.offense ?? 0) > 0 ? n : 0),
     0,
@@ -200,9 +217,11 @@ function ObjectPanel({
     ? isSelf
       ? "Your colony"
       : scanReport
-        ? scanReport.failed
-          ? "Scan intercepted"
-          : "Scanned " + formatScanAge(scanReport.createdAt)
+        ? scanReport.probeAt !== undefined
+          ? "Battle intel " + formatScanAge(scanReport.createdAt)
+          : scanReport.failed
+            ? "Scan intercepted"
+            : "Scanned " + formatScanAge(scanReport.createdAt)
         : "No scan report"
     : object.wormhole
       ? closed
@@ -287,7 +306,15 @@ function ObjectPanel({
             )}
           </div>
         )}
-        {isPlanet && object.owner && object.owner !== "SYSTEM" && <NightClock planet />}
+        {isPlanet && object.owner && object.owner !== "SYSTEM" && !mission && (
+          <PlanetNightDefense
+            scheduled={movements
+              .filter(m => m.targetId === object.id && m.status === "EN_ROUTE" &&
+                (m.missionType === "ATTACK" || m.missionType === "CONQUER"))
+              .map(m => Date.parse(m.arrivalTime))}
+            seconds={raidSeconds == null ? [] : [raidSeconds]}
+          />
+        )}
         {userPlanet && hasPlanning(user) && (
           <div className="colony-tags">
             {userPlanet.tags?.map((tag) => (
@@ -353,13 +380,21 @@ function ObjectPanel({
                           : "last report"}
                       </small>
                       <strong>
-                        {observed
-                          ? formatNumber(
-                              Math.floor(Object.values(observed).reduce((a, b) => a + b, 0)),
-                            )
+                        {estimate && <><span aria-hidden>≈ </span><span className="sr-only">Estimated total </span></>}
+                        {stock
+                          ? formatNumber(Object.values(stock).reduce((a, b) => a + Math.floor(b), 0))
                           : "Unknown"}
                       </strong>
                     </div>
+                    {estimate && (
+                      <div className="estimated-stock" role="group" aria-label="Estimated resources">
+                        {Object.entries(estimate).map(([name, amount]) => (
+                          <span key={name}>
+                            <small>{name}</small> {formatNumber(Math.floor(amount))}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
                 {!pending && !object.conquest?.isActive && scanFirst && (
@@ -393,10 +428,17 @@ function ObjectPanel({
                 onToggle={(e) => setReadingScan(e.currentTarget.open)}
               >
                 <summary>
-                  Full scan report · {scanReport.resistance ?? "Unknown"} resistance
+                  {scanReport.probeAt !== undefined
+                    ? "Battle intel"
+                    : "Full scan report · " + (scanReport.resistance ?? "Unknown") + " resistance"}
                 </summary>
                 {readingScan && !object.protected && !object.conquest?.isActive && (
-                  <ScanRaid target={object} observed={scanReport.createdAt} onSent={onDispatched} />
+                  <ScanRaid
+                    target={object}
+                    observed={scanReport.createdAt}
+                    onPlan={setRaidSeconds}
+                    onSent={onDispatched}
+                  />
                 )}
                 <Intelligence report={scanReport} />
               </details>

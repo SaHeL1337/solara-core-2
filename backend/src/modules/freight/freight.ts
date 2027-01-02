@@ -1,3 +1,4 @@
+import { activeRouteNames } from "./routeNames";
 import { arrivals, freightTarget, remaining } from "../resources/arrivals";
 import { command, type CommandTx } from "../../lib/command";
 import { loseMarket } from "../market/settlement";
@@ -128,6 +129,7 @@ export async function freightState(userId: string, from: string, to: string) {
   const origin = ports.find((b) => b.p.id === from)!;
   const destination = ports.find((b) => b.p.id === to);
   const active = trips.filter((f) => f.originId === from || f.destinationId === from);
+  await activeRouteNames(active, []);
   const forecast = await arrivals(userId, active.map(freightTarget), now);
   return {
     now,
@@ -206,6 +208,7 @@ export async function send(
         materials.some((k) => (previous.cargo as Ore)[k] !== cargo[k])
       )
         throw new Error("This order was already used.");
+      if (previous.dueAt) await activeRouteNames([previous], [], tx);
       return previous;
     }
     const now = new Date();

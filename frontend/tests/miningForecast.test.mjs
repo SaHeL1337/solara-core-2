@@ -79,8 +79,8 @@ test("inbound and active miners reduce the haul without double-counting filled h
     field: {
       available: 1200,
       demand: [
-        { rate: 120, room: 360, start: 0 },
-        { rate: 120, room: 500, start: 300000 },
+        { rate: 120, carry: 0, room: 360, start: 0 },
+        { rate: 120, carry: 0, room: 500, start: 300000 },
       ],
     },
   };
@@ -105,4 +105,50 @@ test("a closing field limits the extraction window and blocks late fleets", () =
   const late = forecast(field, home, miner, 5, null, 12, 60000);
   assert.equal(late.late, true);
   assert.equal(late.cargo, 0);
+});
+
+test("uses whole ore, remaining holds and exact arrival at both deadlines", () => {
+  const site = {
+    ...asteroid(30),
+    field: {
+      available: 30,
+      demand: [
+        { start: 15000, rate: 60, carry: 300000, room: 20 },
+        { start: 40000, rate: 30, carry: 0, room: 15 },
+      ],
+    },
+  };
+  const at = (now) => forecast(site, home, miner, 10, null, 2, now);
+  assert.equal(at(19999).onArrival, 1);
+  assert.equal(at(19999).recommended, 1);
+  for (const offset of [0, 1]) {
+    const plan = at(20000 + offset);
+    assert.equal(plan.lateReason, "Too late · Depleted before arrival");
+    assert.equal(plan.recommended, 0);
+    assert.equal(plan.count, 0);
+  }
+  site.field.demand = [];
+  site.field.expiresAt = new Date(60000).toISOString();
+  assert.equal(at(19999).late, false);
+  assert.equal(at(20000).lateReason, "Too late · Expires before arrival");
+  assert.equal(at(20001).recommended, 0);
+});
+
+test("warns about redundant holds only for sufficient uncontested capacity without expiry", () => {
+  const site = asteroid(120);
+  site.field = {
+    available: 120,
+    committed: true,
+    demand: [{ start: 60000, rate: 24, room: 120, carry: 0 }],
+  };
+  const estimate = () => forecast(site, home, miner, 4, null, 2, 0).speedOnly;
+  assert.equal(estimate(), true);
+  site.field.contested = true;
+  assert.equal(estimate(), false);
+  site.field.contested = false;
+  site.field.expiresAt = new Date(500000).toISOString();
+  assert.equal(estimate(), false);
+  site.field.expiresAt = null;
+  site.field.demand[0].room = 119;
+  assert.equal(estimate(), false);
 });

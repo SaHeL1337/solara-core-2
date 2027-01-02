@@ -137,3 +137,106 @@ it("recalculates an open raid at dusk and reports the scheduled night defense", 
   await a.getByRole("heading", { name: /^Night defense/ }).waitFor();
   await fits(a);
 });
+
+it("shows post-raid stock without granting a probe or a garrison observation", async () => {
+  await colony("Helios", "Aster", 10, { FIGHTER: 60, SCANNER: 10 });
+  await colony("Luna", "Orion", 22, {}, { SHIELD_GENERATOR: 20 });
+  const a = await player("Aster");
+  const fleet = await fleetService.dispatchFleet("Aster", "Helios", "Luna", "ATTACK", {
+    FIGHTER: 60,
+  });
+  await arrive(fleet.id);
+  for (const width of [1366, 390]) {
+    await a.setViewportSize({ width, height: width === 390 ? 844 : 960 });
+    await a.goto("/map?x=22&y=10&intel=Luna");
+    await a.locator(".target-summary").getByText("1.800").waitFor();
+    await a.locator(".target-summary").getByText("Unknown").waitFor();
+    await a.locator("summary").filter({ hasText: "Battle intel" }).waitFor();
+    await fits(a);
+  }
+  expect(await reports("Aster", "scan")).toHaveLength(0);
+});
+
+it("projects post-raid mines on reopening and keeps the original resources in the report", async () => {
+  await colony("Helios", "Aster", 10, { FIGHTER: 100, SCANNER: 10 });
+  await colony("Luna", "Orion", 22, {}, { TITANIUM_MINE: 1, SILICATE_MINE: 1 });
+  const a = await player("Aster");
+  const fleet = await fleetService.dispatchFleet("Aster", "Helios", "Luna", "ATTACK", {
+    FIGHTER: 100,
+  });
+  await arrive(fleet.id);
+  const at = Date.now();
+  for (const [width, minutes] of [[1366, 12], [390, 24]]) {
+    await advance(new Date(at + minutes * 60000));
+    await a.setViewportSize({ width, height: width === 390 ? 844 : 960 });
+    await a.goto("/map?x=22&y=10&intel=Luna");
+    const estimate = a.getByRole("group", { name: "Estimated resources" });
+    await estimate.waitFor();
+    expect(await estimate.innerText()).toMatch(minutes === 12 ? /91|92/ : /182|183/);
+    expect(await estimate.innerText()).toMatch(minutes === 12 ? /61|62/ : /122|123/);
+    expect(await a.locator(".target-summary").innerText()).toContain("≈");
+    await fits(a);
+    await a.locator("summary").filter({ hasText: "Battle intel" }).click();
+    await a.locator(".scan-intel .scan-line").filter({ hasText: "Titanium" }).first()
+      .getByText("0", { exact: true }).waitFor();
+  }
+});
+
+it("shows only relevant night arrivals and follows the selected plan through dawn", async () => {
+  await colony("Helios", "Aster", 10, { FIGHTER: 100, SCANNER: 10 });
+  await colony("Luna", "Orion", 22);
+  await colony("Empty", "SYSTEM", 25);
+  const a = await player("Aster");
+  const time = new Date();
+  const clock = async (hour: number, minute: number) => {
+    time.setUTCHours(hour, minute, 0, 0);
+    await advance(time);
+  };
+  const open = () => a.goto("/map?x=22&y=10&intel=Luna");
+  const panel = a.getByRole("region", { name: "Map details" });
+  const notice = panel.locator(".planet-clock");
+  await clock(37, 0);
+  await open();
+  await panel.getByText("No scan report").waitFor();
+  expect(await notice.count()).toBe(0);
+  await a.locator(".night-clock").getByText("Day").waitFor();
+  await clock(21, 51);
+  const raid = () => fleetService.dispatchFleet("Aster", "Helios", "Luna", "ATTACK", { FIGHTER: 10 });
+  await raid();
+  await open();
+  await panel.getByText("Active fleets · 1").waitFor();
+  expect(await notice.count()).toBe(0);
+  await clock(21, 52);
+  await raid();
+  await open();
+  await notice.getByText(/Night defense \+100% at arrival/).waitFor();
+  expect(await notice.innerText()).toContain("Arrival 2 · 22:00 UTC");
+  expect(await notice.innerText()).not.toContain("21:59");
+  const help = notice.getByRole("link");
+  expect(await help.getAttribute("href")).toBe("/wiki/combat#night-defense");
+  await help.focus();
+  expect(await help.evaluate(el => document.activeElement === el)).toBe(true);
+  await fits(a);
+  await clock(23, 0);
+  await notice.getByText(/Ends 08:00 UTC/).waitFor();
+  await clock(24, 15);
+  await a.setViewportSize({ width: 390, height: 844 });
+  await a.locator(".night-clock").getByText("Night +100%").waitFor();
+  await notice.getByText(/Ends 08:00 UTC/).waitFor();
+  await fits(a);
+  await a.goto("/map?x=25&y=10&intel=Empty");
+  await panel.getByText("Uninhabited").waitFor();
+  expect(await notice.count()).toBe(0);
+  await clock(7, 52);
+  await open();
+  await button(panel, "Attack").click();
+  const dialog = a.getByRole("dialog");
+  const quantity = dialog.getByLabel("Fighter quantity", { exact: true });
+  await quantity.fill("10");
+  await dialog.getByText("08:00 UTC · Ends before arrival").waitFor();
+  await quantity.fill("0");
+  await dialog.getByText("08:00 UTC · Ends before arrival").waitFor({ state: "hidden" });
+  await clock(8, 0);
+  await dialog.locator(".planet-clock").waitFor({ state: "hidden" });
+  await fits(a);
+});

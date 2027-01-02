@@ -19,7 +19,7 @@ class Rollout(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
         self.addCleanup(patch.stopall)
-        patch.multiple(d, STATE=root, CONFIG=root, PROJECT=project).start()
+        patch.multiple(d, STATE=root, DISCORD=root, CONFIG=root, PROJECT=project).start()
         patch.object(d.monitor, "web").start()
         patch.object(d, "notifier").start()
         latest = patch.object(d, "latest", return_value=("tag", None)).start()
