@@ -39,7 +39,10 @@ class MonitorTests(unittest.TestCase):
         rows = "\n".join(rows).replace("worker-1 id running start 0 none", "worker-1 id running start 0 unhealthy")
         alerts = set()
         with patch.object(monitor, "run", side_effect=["id", rows, ' "GET / HTTP/1.1" 502 5']):
-            monitor.containers({"backend": {"id": "id", "started": "earlier"}}, {"time": 1}, alerts)
+            current = {"time": 1}
+            monitor.containers({"backend": {"id": "id", "started": "earlier"}}, current, alerts)
+        self.assertEqual(current["checks"]["worker"], "unhealthy")
+        self.assertEqual(current["checks"]["db"], "unavailable")
         self.assertIn("worker stopped or unhealthy", alerts)
         self.assertIn("pgadmin missing", alerts)
         self.assertIn("backend restarted within 24 hours", alerts)
@@ -48,7 +51,9 @@ class MonitorTests(unittest.TestCase):
     def test_website_fallback_is_not_health(self):
         alerts = set()
         with patch.object(monitor, "run", return_value='<div id="root"></div>'):
-            monitor.web(alerts)
+            checks = {"frontend": "healthy", "backend": "healthy"}
+            monitor.web(alerts, checks)
+            self.assertEqual(checks, {"frontend": "healthy", "backend": "unhealthy"})
         self.assertEqual(alerts, {"Unexpected HTTPS response for /api/health"})
 
 

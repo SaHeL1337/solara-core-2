@@ -41,3 +41,8 @@
 !/systemd/solara-deploy.service
 !/systemd/solara-deploy.timer
 !/systemd/discord-deploy.conf
+!/release_status.py
+!/test_release_status.py
+!/deployment-status.yml
+!/systemd/solara-release-status.service
+!/systemd/solara-release-status.timer
