@@ -1,6 +1,12 @@
 import { useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Images, Maximize2, Mouse, X } from "lucide-react";
 import { PlayButton } from "@/layouts/PublicLayout";
+import colony from "@/assets/tour/colony.png";
+import shipyard from "@/assets/tour/shipyard.png";
+import fleet from "@/assets/tour/fleet.png";
+import galaxy from "@/assets/tour/galaxy.png";
+import sector from "@/assets/tour/sector.png";
+import report from "@/assets/tour/report.png";
 
 const scenes = [
   ["korsaon", "An explorer overlooking a city beneath a ringed planet"],
@@ -9,19 +15,42 @@ const scenes = [
 ];
 
 const views = [
-  ["buildings", "Planet management", "Expand your titanium mines, or use what you have to build a shipyard. You can queue three construction projects at a time."],
-  ["shipyard", "Shipyard", "Build scanners to scout new worlds, miners to work asteroid fields and fighters to protect your territory."],
-  ["fleet_zoomed_in", "Fleet command", "Group ships by mission and send them out to mine, colonize or attack. Check their travel time before committing your fleet."],
-  ["map", "Galaxy map", "Find your neighbors and trace a route from your home planet to the next asteroid belt."],
-  ["map_close", "Sector view", "Zoom in to see nearby worlds and pick a destination for your next expedition."],
-  ["map_scan_zoomed_in", "Scan reports", "Send a scanner ahead to see what’s waiting on a planet before you send in the rest of your fleet."],
+  [
+    colony, "Planet management",
+    "Watch ore roll from your mines to storage. Research construction queues to line up your next upgrades.",
+    "Freight lines connect the mines on Helios as its titanium mine upgrades.",
+  ],
+  [
+    shipyard, "Shipyard",
+    "Your miners and fighters draw from the same population. Decide how much of your crew to put to work in the asteroid fields.",
+    "The shipyard shows the cost of a batch of miners alongside probes, colony ships and warships.",
+  ],
+  [
+    fleet, "Fleet command",
+    "Choose a target and compare the expected loot with the ships you might lose. Adjust your fleet before launch.",
+    "A raid forecast from Helios to Selene shows travel time, cargo space and estimated losses.",
+  ],
+  [
+    galaxy, "Galaxy map",
+    "Zoom out to find your home system among the stars. Pick a neighboring system to explore next.",
+    "A gold ring marks the home system in a cluster of red, white and blue stars.",
+  ],
+  [
+    sector, "Sector view",
+    "Follow a flight home, send miners to an asteroid or take a closer look at a rival’s planet.",
+    "A dotted flight path connects a ringed planet to Helios in the Galroos system.",
+  ],
+  [
+    report, "Scan reports",
+    "Send probes ahead to scout a planet. A good report reveals stockpiles and defenses and suggests a raiding fleet.",
+    "A scan of Selene lists its resources and suggests how many fighters to send.",
+  ],
 ];
 
 function GameTour() {
   const [view, setView] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
-  const [image, title, copy] = views[view];
-  const src = "/screenshots/" + image + ".png";
+  const [src, title, copy, alt] = views[view];
 
   return (
     <section className="wrap section" id="gameplay">
@@ -36,7 +65,7 @@ function GameTour() {
         </div>
         <figure aria-live="polite">
           <button className="preview" onClick={() => dialog.current?.showModal()} aria-label={"Enlarge " + title}>
-            <img loading="lazy" src={src} alt={title} />
+            <img loading="lazy" src={src} alt={alt} />
             <Maximize2 size={36} />
           </button>
           <figcaption>{copy}</figcaption>
@@ -46,7 +75,7 @@ function GameTour() {
         if (event.target === event.currentTarget) dialog.current?.close();
       }}>
         <button aria-label="Close screenshot" onClick={() => dialog.current?.close()}><X /></button>
-        <img src={src} alt={title} loading="lazy" />
+        <img src={src} alt={alt} loading="lazy" />
       </dialog>
     </section>
   );
@@ -70,7 +99,7 @@ export default function LandingPage() {
         <div className="wrap intro">
           <div className="eyebrow">Multiplayer space strategy</div>
           <h1><img src="/solara-core.svg" alt="Solara Core" /></h1>
-          <p>Start with one planet. Build a fleet, settle new worlds and fight for control of the Korsaon Galaxy.</p>
+          <p>Start with one planet. Race your neighbors to rich asteroids, raid pirate outposts and settle new worlds.</p>
           <div className="actions">
             <PlayButton />
             <a className="action" href="#gameplay"><Images size={19} /> Gameplay</a>
@@ -91,8 +120,8 @@ export default function LandingPage() {
       <section className="wrap section about" id="about">
         <div>
           <h2>About Solara Core</h2>
-          <p>Solara Core is a real-time strategy game you play in your browser. Your mines keep producing and your fleets keep moving while you’re away.</p>
-          <p>One developer is building the game. It’s in technical alpha, so expect changes to ships, resources and the galaxy itself.</p>
+          <p>Solara Core is a real-time strategy game for your browser. Your fleets keep flying while you’re away, and your mines work until storage fills up.</p>
+          <p>You share the galaxy with other players and computer-controlled commanders. Trade with a neighbor, fight over a planet or join forces to seal a rift. The game is in alpha, so expect the rules to change.</p>
         </div>
         <PlayButton />
       </section>
