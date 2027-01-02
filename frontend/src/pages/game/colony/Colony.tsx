@@ -4,7 +4,8 @@ import { Link } from "react-router-dom";
 import {
   Globe2,
   X,
-  ChevronRight,
+  Hash,
+  EyeOff,
   Crosshair,
   Pause,
   Play,
@@ -103,11 +104,12 @@ function Scene({ planet, buildings, queue, departures, type, change }: SceneProp
   }, []);
   const [labels, setLabels] = useState(() => {
     const saved = localStorage.getItem("colonyLabels");
-    return saved === "levels" || saved === "off" ? saved : "on";
+    return saved === "on" || saved === "off" ? saved : "levels";
   });
   const nextLabel = labels === "levels" ? "on" : labels === "on" ? "off" : "levels";
   const labelAction =
     nextLabel === "on" ? "Show names" : nextLabel === "off" ? "Hide labels" : "Show levels";
+  const LabelIcon = nextLabel === "on" ? Tags : nextLabel === "off" ? EyeOff : Hash;
   const motionAllowed = useMotionAllowed();
   const [enabled, setEnabled] = useState<boolean | undefined>(() =>
     localStorage.getItem("colonyMotion") === "off" ? false : undefined,
@@ -209,7 +211,7 @@ function Scene({ planet, buildings, queue, departures, type, change }: SceneProp
           <span>
             <em data-short={shortNames[p.type]}>{p.name}</em>
             <b>
-              {p.building && <Hammer size={13} />}
+              {p.building && <Hammer size={13} aria-hidden />}
               {p.level}
             </b>
           </span>
@@ -223,19 +225,17 @@ function Scene({ planet, buildings, queue, departures, type, change }: SceneProp
             aria-label={
               (preview ? caption(type) + " preview. " : "") + "Preview " + caption(next) + " world"
             }
-            title={"Preview " + caption(next) + " terrain · visual only"}
             onClick={() => change(next)}
           >
-            <Globe2 size={16} /> {preview ? caption(type) : "Preview"} <ChevronRight size={14} />
+            <Globe2 size={18} aria-hidden />
           </button>
           {preview && (
             <button
               type="button"
-              title={"Return to " + caption(actual) + " world"}
               aria-label="Reset terrain preview"
               onClick={() => change(actual)}
             >
-              <X size={15} aria-hidden /> Reset
+              <X size={18} aria-hidden />
             </button>
           )}
         </div>
@@ -246,18 +246,16 @@ function Scene({ planet, buildings, queue, departures, type, change }: SceneProp
             setLabels(nextLabel);
           }}
         >
-          <Tags size={16} aria-hidden /> {labelAction}
+          <LabelIcon size={18} aria-hidden />
         </button>
         <button
           aria-label={moving ? "Pause activity" : "Play activity"}
-          title={moving ? "Pause activity" : "Play activity"}
           onClick={() => {
             localStorage.setItem("colonyMotion", moving ? "off" : "on");
             setEnabled(!moving);
           }}
         >
-          {moving ? <Pause size={16} aria-hidden /> : <Play size={16} aria-hidden />}{" "}
-          {moving ? "Pause" : "Play"}
+          {moving ? <Pause size={18} aria-hidden /> : <Play size={18} aria-hidden />}
         </button>
       </div>
     </div>
@@ -316,14 +314,13 @@ export default function Colony({ protection, ...props }: Props & { protection: R
       <button
         className="colony-fold"
         aria-expanded={!compact}
-        title={label}
         aria-label={label}
         onClick={() => {
           localStorage.setItem("compactColony", compact ? "no" : "yes");
           setCompact(!compact);
         }}
       >
-        {compact ? <ChevronsDown size={16} /> : <ChevronsUp size={16} />} {label}
+        {compact ? <ChevronsDown size={18} aria-hidden /> : <ChevronsUp size={18} aria-hidden />}
       </button>
     </section>
   );

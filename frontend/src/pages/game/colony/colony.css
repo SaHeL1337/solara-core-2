@@ -85,9 +85,38 @@
   display: flex;
   gap: 6px;
 }
-.colony-tools button {
+.colony-tools button,
+.colony .colony-fold {
+  position: relative;
+  width: 40px;
+  min-height: 40px;
+  justify-content: center;
+}
+.colony-tools button:is(:hover, :focus-visible)::after,
+.colony-fold:is(:hover, :focus-visible)::after {
+  content: attr(aria-label);
+  position: absolute;
+  z-index: 4;
+  top: calc(100% + 6px);
+  right: 0;
+  white-space: nowrap;
   font-size: 13px;
-  font-weight: 550;
+  line-height: 1.4;
+  padding: 5px 9px;
+  border-radius: 4px;
+  color: #fff;
+  background: #07171d;
+  pointer-events: none;
+}
+.colony .colony-fold:is(:hover, :focus-visible)::after {
+  inset: auto calc(100% + 6px) auto auto;
+}
+@media (pointer: coarse) {
+  .colony-tools button,
+  .colony .colony-fold {
+    width: 44px;
+    min-height: 44px;
+  }
 }
 .colony .colony-fold {
   margin-right: 12px;
@@ -226,6 +255,8 @@
     position: absolute;
     top: 9px;
     left: 10px;
-    font-size: 13px;
+  }
+  .colony[data-compact="false"] .colony-fold:is(:hover, :focus-visible)::after {
+    inset: calc(100% + 6px) auto auto 0;
   }
 }
