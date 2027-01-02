@@ -196,7 +196,7 @@ export function generateSector(
         ...p,
         ...zero,
         type: black ? "BLACK_HOLE" : "WORMHOLE",
-        name: black ? "Black Hole" : "Wormhole",
+        name: black ? "Black Hole" : "Rift",
       });
       break;
     }

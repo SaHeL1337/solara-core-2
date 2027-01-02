@@ -38,7 +38,7 @@ export default function WormholeInvasions() {
     <div className="command breaches">
       <header className="page-title">
         <h1>
-          Wormholes
+          Rifts
           <WikiLink topic="wormholes" />
         </h1>
         {shield && (
@@ -70,7 +70,7 @@ export default function WormholeInvasions() {
           are safe.
         </p>
         <p>
-          New commanders get 48 hours of protection from wormhole raids, players and bots. Joining a
+          New commanders get 48 hours of protection from rift raids, players and bots. Joining a
           rift operation keeps it. Launching an attack, conquest or offensive reinforcement against
           another commander ends it.
         </p>
@@ -80,7 +80,7 @@ export default function WormholeInvasions() {
           Couldn’t refresh operations · Retry
         </button>
       )}
-      {!state && !failed && <p>Locating wormholes…</p>}
+      {!state && !failed && <p>Locating rifts…</p>}
       {state && (
         <>
           {focus && !events.some((w) => w.id === focus) && <Archive key={focus} id={focus} />}
@@ -97,7 +97,7 @@ export default function WormholeInvasions() {
               ))}
             </div>
             <select
-              aria-label="Sort wormholes"
+              aria-label="Sort rifts"
               value={sort}
               onChange={(e) => setSort(e.target.value)}
             >

@@ -1,3 +1,4 @@
+import { riftLabel } from "../rifts/labels";
 import { prisma } from "../../lib/prisma";
 import { planOrder } from "../rifts/planner";
 import { miningOverview } from "../mining/mining.service";
@@ -53,13 +54,14 @@ router.get("/wormholes/:id/history", async (req, res) => {
       spaceObject: { select: { name: true, x: true, y: true } },
     },
   });
+  if (record) record.spaceObject.name = riftLabel(record.spaceObject.name);
   return res.json({ record });
 });
 
 router.post("/wormholes/:id/withdraw", async (req, res) => {
   try {
     if (await withdraw(req.params.id, (req as any).auth.userId)) res.sendStatus(204);
-    else res.status(409).json({ error: "No active fleets at this wormhole." });
+    else res.status(409).json({ error: "No active fleets at this rift." });
   } catch {
     res.status(500).json({ error: "Unable to recall fleets." });
   }

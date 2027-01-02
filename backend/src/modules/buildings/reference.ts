@@ -62,7 +62,7 @@ export function buildingReference(type: Building, owner?: Parameters<typeof prod
   } else if (type === "PLANETARY_DEFENSE") {
     metrics.push(
       { label: "Siege volley", values: levels.map(siegeDamage) },
-      { label: "Wormhole defense", values: levels.map((n) => defensePower([], n)) },
+      { label: "Rift defense", values: levels.map((n) => defensePower([], n)) },
       { label: "Garrison bonus", values: levels.map(defensePercent), percent: true },
     );
   } else if (type === "SHIELD_GENERATOR") {

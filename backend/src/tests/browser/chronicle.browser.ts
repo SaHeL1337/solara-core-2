@@ -71,6 +71,7 @@ it("opens synchronized campaigns from the dashboard, timeline and Hall of Fame o
   await page.getByRole("link", { name: "View Aster’s profile" }).click();
   await page.getByText("Biggest victory", { exact: true }).waitFor();
   await page.getByText("Most profitable raid").waitFor();
+  await page.getByText("Highest rift level", { exact: true }).waitFor();
   await page.getByText("Nox · vs Orion").waitFor();
   await fits(page);
   await page.setViewportSize({ width: 1366, height: 960 });

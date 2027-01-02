@@ -12,4 +12,4 @@ The batteries fire automatically during a [siege](conquest.md#defending). Ships 
 
 **Siege volley** deals damage to occupiers every five minutes of daytime, before control changes. Unused damage carries forward while targets remain. Neutral planets have no gun crews.
 
-**Wormhole defense** adds power against [wormhole raids](wormholes.md#raids), even on an empty planet.
+**Rift defense** adds power against [rift raids](wormholes.md#raids), even on an empty planet.

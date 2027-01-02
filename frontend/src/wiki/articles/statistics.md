@@ -38,7 +38,7 @@ Open **My profile** in the game menu to rename your commander or a planet. The p
 
 Open **Galaxy → Chronicle** for the past seven days of highlights. After a break of at least 15 minutes, the recap counts reports published since your previous visit. Otherwise a first visit shows the last 24 hours. **Near me** covers events within 30 light years of any planet you own. An orange dot beside Chronicle marks new nearby highlights.
 
-The timeline always covers planets taken from other commanders, sieges defended and wormholes sealed. It compares destruction and loot with recent activity, limits repeat appearances and reserves space for exceptional pirate encounters. Settlement milestones include your second, fifth and every tenth planet. A commander’s **Service history** also includes ordinary engagements that missed the headlines.
+The timeline always covers planets taken from other commanders, sieges defended and rifts sealed. It compares destruction and loot with recent activity, limits repeat appearances and reserves space for exceptional pirate encounters. Settlement milestones include your second, fifth and every tenth planet. A commander’s **Service history** also includes ordinary engagements that missed the headlines.
 
 Synchronized waves share a report. A follow-up raid by the same commander against the same planet and owner within 15 minutes joins the campaign. Each arrival restarts that window. An invasion can turn the campaign into a siege. Reinforcements, planetary defense losses and relief attempts stay together until it ends.
 
@@ -57,6 +57,6 @@ Select **Hall of Fame** in the Chronicle. The top ten for today, yesterday, the 
 - **Biggest raids** counts planetary loot loaded across the campaign. Your personal most profitable raid deducts the material value of your own losses.
 - **Pirate hunters** ranks the pirate ships destroyed in one successful encounter by their replacement cost.
 - **Greatest sieges** includes losses during the invasion, bombardment and relief, plus ships destroyed when the planet falls. A Colony Ship deployed successfully does not count as a loss.
-- **Wormhole closures** ranks the threat level first, then the largest individual share of the work.
+- **Rift closures** ranks the threat level first, then the largest individual share of the work.
 
 Profile honors count distinct reports currently in an all-time top ten. Open a personal best or an honor to see the report. Historical values use ship prices at the time of the encounter. Records start when the Chronicle was introduced.

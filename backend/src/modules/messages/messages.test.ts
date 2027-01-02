@@ -199,3 +199,33 @@ it("files historical receipts once without burying losses, player mail or unfami
     tags: ["progress", "ships", "activity"],
   });
 });
+
+it("renders historical rift notices without editing saved reports, colony names or player mail", async () => {
+  const title = "Wormhole raid";
+  const report = {
+    type: "WORMHOLE_REPORT",
+    message: "The wormhole closed. Check Wormholes at /wormholes.",
+    wormholeId: "wormhole",
+    origin: { name: "Caldera Wormhole", id: "wormhole" },
+    target: { name: "Wormhole Base", id: "colony" },
+  };
+  const raw = JSON.stringify(report);
+  await prisma.message.createMany({
+    data: [
+      { ...sample, tags: ["wormhole"], id: "old", title, body: raw },
+      { ...sample, tags: ["wormhole"], id: "text", title, body: "The wormhole was sealed." },
+      { ...sample, id: "player", category: "PLAYER", senderId: "other", title, body: raw },
+    ],
+  });
+  const api = request(app);
+  const { body } = await api.get(root + "?folder=wormhole").expect(200);
+  expect(body[0]).toMatchObject({ title: "Rift raid", body: "The rift was sealed." });
+  expect(body[1].title).toBe("Rift raid");
+  expect(JSON.parse(body[1].body)).toEqual({
+    ...report,
+    message: "The rift closed. Check Rifts at /wormholes.",
+    origin: { name: "Caldera Rift", id: "wormhole" },
+  });
+  expect((await api.get(root + "?folder=player").expect(200)).body[0]).toMatchObject({ title, body: raw });
+  expect(await prisma.message.findUnique({ where: { id: "old" } })).toMatchObject({ title, body: raw });
+});

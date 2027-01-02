@@ -6,7 +6,7 @@ A battle resolves the instant a fleet arrives. A raid takes supplies, a conquest
 
 From **22:00 to 08:00 UTC** every inhabited planet gets **+100% defense** against raids and invasions, including bot attacks. The sun or moon beside your messages counts down to the next change. Attacks remain possible. The scheduled arrival decides the bonus for each fleet. A Fighter launched at 21:52 for an eight-minute trip faces doubled defense. One arriving exactly at 08:00 faces normal defense.
 
-Both defenses of local ships and visiting guards double after the Planetary Defense bonus. This includes civilian ships. An empty planet still has zero ship defense. Shields protect the usual amount of stock. Occupiers, uninhabited planets, probes, pirates and wormholes receive no night bonus.
+Both defenses of local ships and visiting guards double after the Planetary Defense bonus. This includes civilian ships. An empty planet still has zero ship defense. Shields protect the usual amount of stock. Occupiers, uninhabited planets, probes, pirates and rifts receive no night bonus.
 
 [Siege control and volleys](conquest.md#progress) pause overnight. Relief can still break an occupation.
 

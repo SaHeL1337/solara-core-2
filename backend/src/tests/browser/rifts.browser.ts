@@ -11,15 +11,25 @@ it("dispatches the displayed escort and replays its battle after closure", async
     data: {
       id: "rift",
       type: "WORMHOLE",
-      name: "Caldera Rift",
+      name: "Caldera Wormhole",
       x: 20,
       y: 10,
       wormhole: { create: { nextWaveAt: new Date(Date.now() + 86400000) } },
     },
   });
   const page = await player("Aster", 1440);
-  await page.goto("/wormholes?event=rift");
+  await page.goto("/wiki/wormholes#rewards");
+  await page.getByRole("heading", { name: "Rifts", exact: true }).waitFor();
+  await page.locator("#rewards").waitFor();
+  await page.goto("/map?x=20&y=10");
+  await page.locator(".sector-marker").filter({ has: page.getByAltText(/Caldera Rift/) }).click();
+  const panel = page.getByRole("region", { name: "Map details" });
+  await panel.getByRole("link", { name: "Wiki · Rifts" }).waitFor();
+  await button(panel, "Details").click();
+  await page.waitForURL("**/wormholes?event=rift");
+  await page.getByLabel("Sort rifts").waitFor();
   await page.getByText("Counterattack at 50%").waitFor();
+  await fits(page);
   await button(page, "Join operation").click();
   const dialog = page.getByRole("dialog");
   await dialog.getByText(/Est. reward/).waitFor();
@@ -81,6 +91,7 @@ it("breaks an enemy garrison and survives the remaining waves on mobile", async 
   const page = await player("Aster", 390);
   await page.goto("/wormholes?event=breach");
   await page.getByText("Sealing halted · Enemy garrison").waitFor();
+  await fits(page);
   await page.getByText(/Counterattack schedule/).click();
   await page.getByText("75%", { exact: true }).waitFor();
   await fits(page);

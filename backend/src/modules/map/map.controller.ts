@@ -1,3 +1,4 @@
+import { riftLabel } from "../rifts/labels";
 import { profile } from "../rifts/operation";
 import { siteDetails } from "../frontier/sites";
 import { regionSummary } from "../frontier/regions";
@@ -144,7 +145,7 @@ export const getObjectsInBounds = async (req: Request, res: Response) => {
         id: obj.id,
         type: mappedType,
         site: siteDetails(obj),
-        name: obj.name,
+        name: obj.wormhole ? riftLabel(obj.name) : obj.name,
         x: obj.x,
         y: obj.y,
         size: mappedType === "planet" ? 1.5 : 1,
@@ -231,7 +232,7 @@ export const getTargetInfo = async (req: Request, res: Response) => {
       id: obj.id,
       type: mappedType,
         site: siteDetails(obj),
-      name: obj.name,
+      name: obj.wormhole ? riftLabel(obj.name) : obj.name,
       x: obj.x,
       y: obj.y,
       size: mappedType === "planet" ? 1.5 : 1,
@@ -310,7 +311,7 @@ export const getWormholes = async (req: Request, res: Response) => {
     const planetId = req.query.planetId as string | undefined;
     const report = await overview((req as any).auth.userId, planetId);
     return res.status(200).json({
-      message: "Wormholes fetched successfully",
+      message: "Rifts fetched successfully",
       ...report,
     });
   } catch (error: any) {

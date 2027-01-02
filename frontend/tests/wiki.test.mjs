@@ -45,6 +45,13 @@ test("every wiki file has a unique route, real art and valid section links", () 
 test("search ranks names, aliases and relevant sections", () => {
   for (const a of articles) assert.equal(search(a.title)[0].article.slug, a.slug);
   assert.equal(search("trade")[0].article.slug, "trading");
+  for (const term of ["rift", "wormhole", "wormholes"]) {
+    const { article } = search(term)[0];
+    assert.equal(article.title, "Rifts");
+    assert.equal(article.slug, "wormholes");
+    assert.equal(article.path, "/wormholes");
+    assert.ok(article.sections.some((s) => s.id === "closing-a-rift"));
+  }
   assert.equal(search("wormhole REWARDS")[0].section.id, "rewards");
   assert.equal(search("siege 100 points")[0].section.id, "progress");
   assert.equal(search("zyxwv").length, 0);

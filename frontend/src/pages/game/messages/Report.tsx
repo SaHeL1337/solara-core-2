@@ -393,7 +393,7 @@ function description(d: Data) {
         (d.reason === "hostile"
           ? "Your offensive launch ended attack protection across your empire."
           : "Your attack protection has expired.") +
-        " Players, bots and wormholes can now attack your planets."
+        " Players, bots and rifts can now attack your planets."
       );
     case "RESEARCH_COMPLETE":
       return d.benefits ? projectEffect(d.benefits) : "Research is now active across your empire.";
@@ -419,7 +419,7 @@ function description(d: Data) {
     case "PLANET_LOST":
       return "The planet was conquered and its local fleets were destroyed.";
     case "WORMHOLE_CLOSED":
-      return "The wormhole was sealed.";
+      return "The rift was sealed.";
     case "ATTACK_NO_TARGET":
       return "Your fleet found no target and turned back.";
     case "MINE_FAIL":
@@ -630,7 +630,7 @@ export function Report({ d, messageId, tags, createdAt }: { d: Data; messageId: 
       )}
       {wormhole && (
         <Link to={d.wormholeId ? "/wormholes?event=" + d.wormholeId : "/wormholes"}>
-          {d.ended?"Operation report":"View wormholes"} <ArrowRight />
+          {d.ended?"Operation report":"View rifts"} <ArrowRight />
         </Link>
       )}
     </div>

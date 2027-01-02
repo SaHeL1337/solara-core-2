@@ -180,7 +180,7 @@ export function AttackProtection({
         <span className="sr-only"> of attack protection left</span>
       </time>
       <span className="sr-only" id="shield-rules">
-        Blocks probes, player and bot attacks, and wormhole raids until{" "}
+        Blocks probes, player and bot attacks, and rift raids until{" "}
         {new Date(shield).toLocaleString()}. Ends if you attack a commander or reinforce an
         offensive siege.
       </span>

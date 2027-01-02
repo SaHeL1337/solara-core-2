@@ -30,7 +30,7 @@ const keyItems = [
   ["pirate-base", "Pirates · 10–99 Fighters"],
   ["pirate-fortress", "Pirates · 100+ Fighters"],
   ["wreck", "Salvage"],
-  ["wormhole", "Wormhole"],
+  ["wormhole", "Rift"],
   ["black_hole", "Black hole"],
 ];
 

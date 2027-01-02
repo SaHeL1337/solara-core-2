@@ -1,3 +1,4 @@
+import { riftLabel } from "../rifts/labels";
 import { command, type CommandTx } from "../../lib/command";
 import { closeSiege, sendHome, history, notice } from "./siege";
 import { participants } from "../fleet/reports";
@@ -42,7 +43,7 @@ export class ConquestService {
       return {
         id: c.id,
         spaceObjectId: c.spaceObjectId,
-        name: c.spaceObject.name,
+        name: c.spaceObject.wormhole ? riftLabel(c.spaceObject.name) : c.spaceObject.name,
         type: c.spaceObject.type.toLowerCase(),
         x: c.spaceObject.x,
         y: c.spaceObject.y,
@@ -124,7 +125,7 @@ export class ConquestService {
     return {
       id: conquest.id,
       spaceObjectId: conquest.spaceObjectId,
-      name: conquest.spaceObject.name,
+      name: conquest.spaceObject.wormhole ? riftLabel(conquest.spaceObject.name) : conquest.spaceObject.name,
       type: conquest.spaceObject.type.toLowerCase(),
       x: conquest.spaceObject.x,
       y: conquest.spaceObject.y,

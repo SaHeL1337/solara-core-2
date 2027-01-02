@@ -1,3 +1,4 @@
+import { riftLabel } from "../rifts/labels";
 import { Prisma, type Chronicle } from "../../generated/prisma";
 import { prisma } from "../../lib/prisma";
 import { minute } from "../mining/rules";
@@ -56,7 +57,7 @@ export function summary(c: Chronicle) {
   return {
     id,
     kind,
-    name,
+    name: kind === "rift" ? riftLabel(name) : name,
     x,
     y,
     names,

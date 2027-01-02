@@ -101,8 +101,8 @@ export async function reportWithdrawals(tx: Tx, offers: MarketOffer[], reason: s
       ? "The port changed hands. Open offers were cancelled before the transfer."
       : reason === "Siege began"
         ? "The port closed when the siege began. Open offers were cancelled."
-        : reason === "Wormhole raid"
-          ? "Listed resources were released before the wormhole raid and could be looted."
+        : reason === "Rift raid"
+          ? "Listed resources were released before the rift raid and could be looted."
           : "Listed resources were released before the raid and could be looted.";
   await publish(
     tx,

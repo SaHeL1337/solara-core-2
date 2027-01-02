@@ -1,3 +1,4 @@
+import { riftLabel } from "./labels";
 import { closure } from "../chronicle/archive";
 import { protectedOwners, protectionUntil } from "../users/protection";
 import { eligibleOwner } from "../bots/universe";
@@ -190,7 +191,7 @@ async function impact(tx: Tx, raid: RiftRaid, rift: Place, now: Date) {
     let message = `Incoming strength ${raid.strength}. `;
     if (result === "RAIDED") {
       const fraction = 0.1 * (1 - power / raid.strength);
-      await interruptOffers(tx,p.id,"Wormhole raid",true);
+      await interruptOffers(tx,p.id,"Rift raid",true);
       const { spaceObject: s } = await ResourceService.sync(p.id, tx);
       const titanium = Math.floor(s.titanium * fraction),
         silicate = Math.floor(s.silicate * fraction),
@@ -243,6 +244,7 @@ async function tick(tx: Tx, id: string, now: Date, recall?: string) {
   const opened = clock(r);
   const until = Math.min(+now, opened + life);
   if (until < +r.lastTickAt) return false;
+  r.spaceObject.name = riftLabel(r.spaceObject.name);
   const { name } = r.spaceObject;
   // Claims are serialized with normal arrivals by the wormhole lock. A recall
   // between worker passes cannot skip a fight already due.
@@ -359,7 +361,7 @@ async function tick(tx: Tx, id: string, now: Date, recall?: string) {
         tx,
         ownerId,
         "Raid cancelled · " + planet.spaceObject.name,
-        "The wormhole closed before impact. No ships or resources were lost." +
+        "The rift closed before impact. No ships or resources were lost." +
           (returning.has(ownerId) ? " Your fleet is returning home." : ""),
         r.spaceObject,
         { planet: planet.spaceObject, ended: true, outcome: "CANCELLED" },
@@ -372,7 +374,7 @@ async function tick(tx: Tx, id: string, now: Date, recall?: string) {
         tx,
         ownerId,
         name + " · Fleet recalled",
-        "The wormhole closed before your fleet could contribute. Your ships are returning home.",
+        "The rift closed before your fleet could contribute. Your ships are returning home.",
         r.spaceObject,
         { ended: true },
       );
@@ -409,7 +411,7 @@ async function tick(tx: Tx, id: string, now: Date, recall?: string) {
           tx,
           owner,
           name + " · " + rules.name,
-          `Threat ${level}/5. Your colonies within ${rules.radius} ly are in range. ${level === 2 ? "Raids begin at threat level 3." : "Check Wormholes for incoming raids."}`,
+          `Threat ${level}/5. Your colonies within ${rules.radius} ly are in range. ${level === 2 ? "Raids begin at threat level 3." : "Check Rifts for incoming raids."}`,
           r.spaceObject,
         );
       }

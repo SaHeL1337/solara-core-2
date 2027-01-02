@@ -82,7 +82,7 @@ export async function career(key: string, now = new Date()) {
           return ["attack", "captured"].includes(r.outcome) ? attacker : defender;
         return true;
       });
-      return ranks?.length ? [{ id: r.id, name: r.name, ranks }] : [];
+      return ranks?.length ? [{ id: r.id, name: summary(r).name, ranks }] : [];
     })
     .sort(
       (a, b) => Math.min(...a.ranks.map((m) => m.rank)) - Math.min(...b.ranks.map((m) => m.rank)),

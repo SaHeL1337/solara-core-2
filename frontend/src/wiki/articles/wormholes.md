@@ -1,6 +1,6 @@
-# Wormholes
+# Rifts
 
-Wormholes are regional operations. Nearby commanders can seal a rift together for Flux before it starts raiding their planets.
+Rifts are regional operations. Nearby commanders can seal a rift together for Flux before it starts raiding their planets.
 
 ## Threat levels
 
@@ -12,7 +12,7 @@ Most rifts open at level 1. About one in four starts at level 2, and one in twen
 - **Invasion** · 500 Flux · four counterattacks, one every 20%. Raids reach 48 light years.
 - **Cataclysm** · 1,500 Flux · nine counterattacks, one every 10%. Raids reach 60 light years.
 
-These are typical pools. Sealing effort, enemy strength and Flux vary by opening. Check the actual pool and counterattack schedule under **Wormholes**. Cataclysm lasts 48 hours, then the rift fades without a payout. The region gets 48 hours of peace after a closure or expiry.
+These are typical pools. Sealing effort, enemy strength and Flux vary by opening. Check the actual pool and counterattack schedule under **Rifts**. Cataclysm lasts 48 hours, then the rift fades without a payout. The region gets 48 hours of peace after a closure or expiry.
 
 ## Closing a rift
 
@@ -26,7 +26,7 @@ Survivors keep working. If the invaders win, their surviving ships hold the rift
 
 ## Rewards
 
-Wormhole rewards depend on the threat level at closure. Your work still counts if you recall or lose ships.
+Rift rewards depend on the threat level at closure. Your work still counts if you recall or lose ships.
 
 - **60% for sealing** follows the share of progress each commander completed.
 - **30% for combat** rewards successful defenses and clearing garrisons. Defense is weighted by the incoming weapons. Credit per commander is capped at the resistance needed for that battle. Losing a battle earns no combat credit.

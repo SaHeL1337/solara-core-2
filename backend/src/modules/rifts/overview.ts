@@ -1,3 +1,4 @@
+import { riftLabel } from "./labels";
 import { protectionUntil } from "../users/protection";
 import { prisma } from "../../lib/prisma";
 import { distance, eligible, prizes, life, stageLength, strength, defensePower } from "./rules";
@@ -100,6 +101,7 @@ export async function overview(userId: string, planetId?: string) {
           .map((p) => p.spaceObject.name) ?? [];
       return {
         ...w.spaceObject,
+        name: riftLabel(w.spaceObject.name),
         // Called in-process by the bot planner only. JSON omits functions.
         recommend: (available: Counts) =>
           origin ? suggest(ctx, userId, distance(origin, w.spaceObject), +now, available) : null,
