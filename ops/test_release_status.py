@@ -33,6 +33,22 @@ class Status(unittest.TestCase):
         self.target = dict(commit=HEAD, build=33, run=RUN, attempt=1, manual=BASE,
                            layer_bytes=1, ids=ids, refs=ids)
 
+    def test_game_observations_survive_missing_github_metadata(self):
+        directory = self.root / "report"
+        (directory / "deployment.json").write_text(json.dumps({"events": []}))
+        game = dict(at=120, incidents={"worker": "critical"})
+        report.MONITOR.write_text(json.dumps(dict(time=120, checks={}, game=game, alert="private")))
+        with patch.object(report, "command", side_effect=TimeoutError):
+            report.enrich()
+        path = directory / "health.json"
+        self.assertEqual(json.loads(path.read_text()), dict(at=120, checks={}, game=game))
+        game.update(at=180, incidents={})
+        report.MONITOR.write_text(json.dumps(dict(time=180, checks={}, game=game)))
+        with patch.object(report.time, "time", return_value=path.stat().st_mtime + 31), \
+                patch.object(report, "command", return_value="{}"):
+            report.api("compare")
+        self.assertEqual(json.loads(path.read_text())["game"], game)
+
     def test_backend_only_and_retry(self):
         self.latest.return_value = ("tag", RAW)
         self.state["baseline"] = "held"

@@ -1,3 +1,4 @@
+import { completed as recordSuccess, deferred } from "./health";
 import { reportFlags } from "../messages/activity";
 import { fight, reinforce, volley } from "../chronicle/archive";
 import { debris } from "../frontier/pirates";
@@ -100,7 +101,9 @@ export class JobService {
           });
         });
       }
+      recordSuccess("research");
     } catch (error) {
+      deferred("research");
       console.error("Error processing completed research:", error);
     }
   }
@@ -110,6 +113,7 @@ export class JobService {
   }
 
   async processFleetMovements() {
+    let phase: "arrivals" | "returns" = "arrivals";
     try {
       const now = new Date();
       await prisma.fleetMovement.updateMany({
@@ -136,7 +140,9 @@ export class JobService {
         await this.handleFleetArrivalAtTarget(fleet);
       }
 
+      recordSuccess("arrivals");
       // 2. Process RETURNING fleets that have arrived back home
+      phase = "returns";
       await returnEmptyFleets(new Date());
       const returningFleets = await (prisma as any).fleetMovement.findMany({
         where: {
@@ -149,7 +155,9 @@ export class JobService {
       for (const fleet of returningFleets) {
         await this.handleFleetArrivalAtHome(fleet);
       }
+      recordSuccess("returns");
     } catch (error) {
+      deferred(phase);
       console.error("Error processing fleet movements:", error);
     }
   }

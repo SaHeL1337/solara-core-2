@@ -1,3 +1,4 @@
+import { deferred } from "../jobs/health";
 import { command, type CommandTx } from "../../lib/command";
 import { isAdaptivePlan, outpostPrerequisite } from "../templates/basicOutpost";
 import { Prisma } from "../../generated/prisma";
@@ -356,6 +357,7 @@ export async function automate() {
     try {
       await order(userId, ids, { kind: "auto" });
     } catch (e) {
+      deferred("production");
       console.error("Automation deferred", e);
       await prisma.planet.updateMany({
         where: { ownerId: userId, id: { in: ids }, nextAutomation: { lte: new Date() } },

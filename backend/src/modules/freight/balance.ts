@@ -1,3 +1,4 @@
+import { deferred } from "../jobs/health";
 import { workFor, type Work } from "./priorities";
 import { freightTarget, remaining, incomingTrades, incomingFleets } from "../resources/arrivals";
 import {command,type CommandTx} from "../../lib/command";
@@ -385,6 +386,7 @@ export async function balanceDue() {
     try {
       await balance(u.id);
     } catch (e) {
+      deferred("settlement");
       console.error("Freight check deferred", e);
       await prisma.user.updateMany({
         where: { id: u.id, freightCheck: { lte: new Date() } },
