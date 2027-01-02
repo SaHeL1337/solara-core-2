@@ -31,6 +31,7 @@ type Holding = Ore & {
   construction: { type: string; level: number; position: number; finish: number }[];
   yard: string | null;
   yardPosition: number;
+  yardFinish: number | null;
   siege: boolean;
   incoming: number;
   used: number;
@@ -67,6 +68,10 @@ export async function holdings(userId: string, tx: Tx = prisma, ids?: string[], 
       COALESCE((SELECT jsonb_object_agg(a.type,a.n) FROM (SELECT h.type,sum(h.count) n FROM "FleetMovement" f JOIN "FleetShip" h ON h."fleetMovementId"=f.id
         WHERE f."originId"=p.id AND f.status <> 'COMPLETED' AND f."userId"=p."ownerId" GROUP BY h.type) a),'{}') away,
       COALESCE((SELECT jsonb_object_agg(a.type,a.n) FROM (SELECT q."shipType" type,sum(q.quantity-q."completedCount") n FROM "ShipQueue" q WHERE q."planetId"=p.id AND q.status <> 'COMPLETED' GROUP BY q."shipType") a),'{}') pending,
+      (SELECT CASE WHEN bool_or(q."pausedAt" IS NOT NULL) THEN NULL ELSE
+        extract(epoch FROM max(q."startedAt")) * 1000 +
+        sum(q."durationSec"::bigint * (q.quantity - q."completedCount")) * 1000 END
+        FROM "ShipQueue" q WHERE q."planetId"=p.id AND q.status <> 'COMPLETED')::float8 "yardFinish",
       (SELECT q."shipType" FROM "ShipQueue" q WHERE q."planetId"=p.id AND q.status <> 'COMPLETED' ORDER BY q.position LIMIT 1) yard,
       COALESCE((SELECT max(q.position) FROM "ShipQueue" q WHERE q."planetId"=p.id AND q.status <> 'COMPLETED'),-1) "yardPosition",
       COALESCE((SELECT jsonb_agg(jsonb_build_object('type',b."buildingType",'level',b."targetLevel",'finish',extract(epoch FROM b."finishedAt")*1000,'position',b.position) ORDER BY b.position) FROM "BuildingQueue" b WHERE b."planetId"=p.id AND b.status <> 'COMPLETED'),'[]') construction,
