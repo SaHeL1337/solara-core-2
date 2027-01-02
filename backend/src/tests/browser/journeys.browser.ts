@@ -201,10 +201,10 @@ it("mines from a phone, follows dashboard progress and delivers only extracted o
     .locator(".sector-marker")
     .filter({ has: page.getByAltText(/Mixed.*ore/) })
     .tap();
-  const mine = button(page, "Mine (5)");
+  const mine = button(page, "Send 5 miners");
   await mine.waitFor();
   await fits(page);
-  const id = await launch(page, "Mine (5)");
+  const id = await launch(page, "Send 5 miners");
   expect(await inventory("Helios", "MINER")).toBe(0);
   const fleet = await movement(id);
   await advance(new Date(+fleet.arrivalTime + 60000));

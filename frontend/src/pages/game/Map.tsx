@@ -406,6 +406,7 @@ export default function GalaxyMap() {
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [selectedObject, setSelectedObject] = useState<SpaceObject | null>(null);
   const [movements, setMovements] = useState<Movement[]>([]);
+  const [pendingMining, setPendingMining] = useState(new Set<string>());
   const [dispatchVersion, setDispatchVersion] = useState(0);
   const [filter, setFilter] = useState(allFields);
   const activeMiningTargets = new Set(
@@ -688,6 +689,13 @@ export default function GalaxyMap() {
                     (m) => m.targetId === active.id || m.originId === active.id,
                   )}
                   refreshTrigger={refreshTrigger + dispatchVersion}
+                  miningBusy={pendingMining.has(active.id)}
+                  setMiningBusy={(busy) => setPendingMining((prev) => {
+                    const next = new Set(prev);
+                    if (busy) next.add(active.id);
+                    else next.delete(active.id);
+                    return next;
+                  })}
                   onDispatched={() => {
                     setInventory(undefined);
                     setDispatchVersion((v) => v + 1);

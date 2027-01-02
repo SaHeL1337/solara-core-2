@@ -133,3 +133,22 @@ test("uses whole ore, remaining holds and exact arrival at both deadlines", () =
   assert.equal(at(20000).lateReason, "Too late · Expires before arrival");
   assert.equal(at(20001).recommended, 0);
 });
+
+test("warns about redundant holds only for sufficient uncontested capacity without expiry", () => {
+  const site = asteroid(120);
+  site.field = {
+    available: 120,
+    committed: true,
+    demand: [{ start: 60000, rate: 24, room: 120, carry: 0 }],
+  };
+  const estimate = () => forecast(site, home, miner, 4, null, 2, 0).speedOnly;
+  assert.equal(estimate(), true);
+  site.field.contested = true;
+  assert.equal(estimate(), false);
+  site.field.contested = false;
+  site.field.expiresAt = new Date(500000).toISOString();
+  assert.equal(estimate(), false);
+  site.field.expiresAt = null;
+  site.field.demand[0].room = 119;
+  assert.equal(estimate(), false);
+});
