@@ -585,10 +585,10 @@ function ObjectPanel({
                     disabled={!suggested || sending}
                     onClick={sendBasic}
                   >
-                    Scan (basic)
+                    Scan now
                   </button>
                   <button disabled={!suggested || sending} onClick={() => configure(true)}>
-                    Scan (advanced)
+                    Customize scan
                   </button>
                 </>
               ))}
