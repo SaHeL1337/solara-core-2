@@ -28,6 +28,7 @@ type Props = {
   target: Point;
   messageId?: string;
   observed: string;
+  onPlan?: (seconds?: number) => void;
   onSent?: () => void;
 };
 
@@ -48,6 +49,7 @@ function RaidOrder({
   target,
   messageId,
   observed,
+  onPlan,
   onSent,
 }: Props & { origin: { id: string; name: string } }) {
   const { user, refreshUser, switchingPlanet } = useGame();
@@ -62,6 +64,11 @@ function RaidOrder({
     plan?.nightDefense != null &&
     plan.commander !== "SYSTEM" &&
     plan.nightDefense !== isNight(now + (plan.seconds ?? 0) * 1000);
+  const seconds = !sent && !failed && plan?.count && !plan.blocked ? plan.seconds : undefined;
+  useEffect(() => {
+    onPlan?.(seconds);
+    return () => onPlan?.(undefined);
+  }, [onPlan, seconds]);
   const planner = "/fleet?targetX=" + target.x + "&targetY=" + target.y + "&action=ATTACK";
 
   useEffect(() => {
@@ -154,7 +161,7 @@ function RaidOrder({
         <strong>Raid from {origin.name}</strong>
         {plan.seconds != null && <span>{duration(plan.seconds)} one way</span>}
       </div>
-      {plan.seconds != null && plan.commander !== "SYSTEM" && (
+      {!onPlan && plan.seconds != null && plan.commander !== "SYSTEM" && (
         <ImpactTime now={now} seconds={plan.seconds} />
       )}
       {plan.needed != null && (

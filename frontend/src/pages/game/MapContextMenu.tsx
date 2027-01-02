@@ -1,5 +1,5 @@
 import { roster } from "./RiftPlan";
-import { NightClock } from "@/components/game/NightDefense";
+import { PlanetNightDefense } from "@/components/game/NightDefense";
 import { ScanRaid } from "./ScanRaid";
 import { Expedition } from "./Expeditions";
 import { FrontierPanel, type FrontierSite } from "./Frontier";
@@ -124,6 +124,7 @@ function ObjectPanel({
 
   const scannersAvailable = inventory ? (inventory.counts.SCANNER ?? 0) : null;
   const [readingScan, setReadingScan] = useState(false);
+  const [raidSeconds, setRaidSeconds] = useState<number>();
   const [report, setReport] = useState<{
     target: string;
     owner?: string;
@@ -303,7 +304,15 @@ function ObjectPanel({
             )}
           </div>
         )}
-        {isPlanet && object.owner && object.owner !== "SYSTEM" && <NightClock planet />}
+        {isPlanet && object.owner && object.owner !== "SYSTEM" && !mission && (
+          <PlanetNightDefense
+            scheduled={movements
+              .filter(m => m.targetId === object.id && m.status === "EN_ROUTE" &&
+                (m.missionType === "ATTACK" || m.missionType === "CONQUER"))
+              .map(m => Date.parse(m.arrivalTime))}
+            seconds={raidSeconds == null ? [] : [raidSeconds]}
+          />
+        )}
         {userPlanet && hasPlanning(user) && (
           <div className="colony-tags">
             {userPlanet.tags?.map((tag) => (
@@ -422,7 +431,12 @@ function ObjectPanel({
                     : "Full scan report · " + (scanReport.resistance ?? "Unknown") + " resistance"}
                 </summary>
                 {readingScan && !object.protected && !object.conquest?.isActive && (
-                  <ScanRaid target={object} observed={scanReport.createdAt} onSent={onDispatched} />
+                  <ScanRaid
+                    target={object}
+                    observed={scanReport.createdAt}
+                    onPlan={setRaidSeconds}
+                    onSent={onDispatched}
+                  />
                 )}
                 <Intelligence report={scanReport} />
               </details>

@@ -1,4 +1,4 @@
-import { ImpactTime, useUniverseTime } from "@/components/game/NightDefense";
+import { ImpactTime, PlanetNightDefense, useUniverseTime } from "@/components/game/NightDefense";
 import { isNight } from "@/lib/night";
 import { ModelImage } from "@/components/game/ModelImage";
 import { useEffect, useState, type ReactNode } from "react";
@@ -53,6 +53,7 @@ type Props = {
   expedition?: (draft?: Opposition) => ReactNode;
   distance?: number;
   waveSeconds?: number[];
+  mapOrder?: boolean;
   waves?: Counts[];
   children?: (result?: Prediction) => ReactNode;
 };
@@ -521,6 +522,7 @@ export function SiegePlanner({
   expedition,
   waves,
   waveSeconds,
+  mapOrder,
   distance,
   children,
 }: Props) {
@@ -672,11 +674,14 @@ export function SiegePlanner({
         ) : (
           !neutral &&
           (raid || conquer) &&
-          canEstimate &&
-          (period.includes("1") && period.includes("0") ? (
-            <p>Mixed arrivals · Night defense +100% on marked waves.</p>
-          ) : (
-            <ImpactTime now={universeTime} seconds={flightSeconds} />
+          (mapOrder ? (
+            <PlanetNightDefense seconds={canEstimate && !needsEscort ? impactSeconds : []} />
+          ) : canEstimate && (
+            period.includes("1") && period.includes("0") ? (
+              <p>Mixed arrivals · Night defense +100% on marked waves.</p>
+            ) : (
+              <ImpactTime now={universeTime} seconds={flightSeconds} />
+            )
           ))
         )}
         {guard && <p>Defend for 30 minutes from arrival. Survivors return home automatically.</p>}

@@ -1,3 +1,4 @@
+import WikiLink from "@/wiki/WikiLink";
 import { Moon, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -14,7 +15,7 @@ export function useUniverseTime() {
   return time + offset;
 }
 
-export function NightClock({ planet = false }: { planet?: boolean }) {
+export function NightClock() {
   const now = useUniverseTime();
   const active = isNight(now);
   const Icon = active ? Moon : Sun;
@@ -23,21 +24,55 @@ export function NightClock({ planet = false }: { planet?: boolean }) {
   const detail = active ? "Ends at 08:00 UTC" : "Night defense starts at 22:00 UTC";
   return (
     <Link
-      className={planet ? "planet-clock" : "night-clock"}
+      className="night-clock"
       data-active={active}
       to="/wiki/combat#night-defense"
       aria-label={label + ". " + detail + " in " + left}
       title={label + " · " + detail}
     >
       <Icon aria-hidden size={16} />
-      {planet ? (
-        <span>{active ? label + " · Ends 08:00 UTC" : "Night defense +100% from 22:00 UTC"}</span>
-      ) : (
-        <span>
-          <b>{active ? "Night +100%" : "Day"}</b> {left}
-        </span>
-      )}
+      <span>
+        <b>{active ? "Night +100%" : "Day"}</b> {left}
+      </span>
     </Link>
+  );
+}
+
+// Scheduled arrivals stay fixed. A plan moves with the universe clock until launch.
+export function PlanetNightDefense({
+  scheduled = [],
+  seconds = [],
+}: {
+  scheduled?: number[];
+  seconds?: number[];
+}) {
+  const now = useUniverseTime();
+  const active = isNight(now);
+  const arrivals = scheduled.filter(at => at >= now).sort((a, b) => a - b);
+  const times = [
+    ...arrivals.map((at, i) => ({ at, label: arrivals.length > 1 ? "Arrival " + (i + 1) : "" })),
+    ...seconds.map((s, i) => ({
+      at: now + s * 1000,
+      label: seconds.length > 1 ? "Wave " + (i + 1) : arrivals.length ? "Plan" : "",
+    })),
+  ];
+  const affected = times.filter(({ at }) => isNight(at));
+  if (!active && !affected.length) return null;
+  const list = times.filter(({ at }) => active || isNight(at)).map(({ at, label }) => {
+    const clock = new Date(at).toISOString().slice(11, 16) + " UTC";
+    return (label ? label + " · " : "") + clock + (active
+      ? isNight(at) ? " · Bonus at arrival" : " · Ends before arrival"
+      : "");
+  });
+  return (
+    <div className="planet-clock" data-active="true">
+      <Moon size={16} aria-hidden />
+      <div>
+        <strong>{active ? "Night defense +100% · Ends 08:00 UTC" : "Night defense +100% at arrival"}</strong>
+        {list.map((line, i) => <div key={i}>{line}</div>)}
+      </div>
+      <WikiLink topic="combat" section="night-defense" />
+    </div>
   );
 }
 
