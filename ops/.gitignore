@@ -51,3 +51,9 @@
 
 !/bootstrap.py
 !/test_bootstrap.py
+
+!/alerts.py
+!/test_alerts.py
+!/ALERTS.md
+!/systemd/solara-alerts.service
+!/systemd/solara-alerts.timer

@@ -100,6 +100,16 @@ class Status(unittest.TestCase):
         self.assertEqual(links["pulls"], [dict(number=40, issues=[]), dict(number=42, issues=[41]),
                                           dict(number=43, issues=[3, 5])])
 
+    def test_failed_phase_is_allowlisted_and_optional(self):
+        run = dict(head_sha=HEAD, id=RUN, run_attempt=1, run_number=33, status="completed",
+                   conclusion="failure")
+        for job, phase in (("publish", "publish"), ("playtest", "playtest"), ("unknown", "workflow")):
+            jobs = [dict(name=job, conclusion="failure")]
+            with patch.object(report, "api", side_effect=[dict(workflow_runs=[run]), dict(jobs=jobs)]):
+                self.assertEqual(report.workflow()["phase"], phase)
+        with patch.object(report, "api", side_effect=[dict(workflow_runs=[run]), d.Hold("offline")]):
+            self.assertEqual(report.workflow()["phase"], "workflow")
+
     def test_workflow_progress_never_implies_rollout(self):
         run = dict(head_sha=HEAD, id=RUN, run_attempt=1, run_number=33, status="in_progress")
         for job, expected in (("playtest", "testing"), ("publish", "building")):

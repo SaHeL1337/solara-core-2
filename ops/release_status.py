@@ -115,7 +115,18 @@ def workflow():
         # A green run may have skipped publication. Only the host can report a waiting tag.
         if run["conclusion"] not in ("failure", "timed_out", "action_required"):
             return None
-        return dict(candidate, status="failed")
+        # Keep the failure visible even when the jobs API is unavailable.
+        phase = "workflow"
+        try:
+            jobs = api("actions/runs/{run}/attempts/{attempt}/jobs".format(**candidate))["jobs"]
+            for job in jobs:
+                if job["name"] in ("playtest", "publish") and job["conclusion"] in (
+                        "failure", "timed_out", "action_required"):
+                    phase = job["name"]
+                    break
+        except Exception:
+            pass
+        return dict(candidate, status="failed", phase=phase)
     jobs = api("actions/runs/{run}/attempts/{attempt}/jobs".format(**candidate))["jobs"]
     building = any(j["name"] == "publish" and j["status"] == "in_progress" for j in jobs)
     return dict(candidate, status="building" if building else "testing")
