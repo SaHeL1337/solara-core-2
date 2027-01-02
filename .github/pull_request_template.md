@@ -8,6 +8,9 @@
 
 <!-- Include tests run, results and any manual steps for the reviewer. -->
 
+<!-- For visual changes, add one PR comment with reviewed desktop and mobile screenshots.
+     See backend/src/tests/README.md#review-screenshots. Skip for nonvisual changes. -->
+
 ## Rollout
 
 <!-- Note database or deployment steps, or remove this section if none. -->
