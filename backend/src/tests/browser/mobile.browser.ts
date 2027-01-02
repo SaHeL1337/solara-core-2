@@ -95,3 +95,46 @@ it("leaves quick navigation tappable after a successful mobile action", async ()
     (await page.locator(".dock").boundingBox())!.y + 1,
   );
 });
+
+it("shows each target model in a full construction queue across an art milestone", async () => {
+  await colony("Helios", "Aster", 10, {}, { TITANIUM_MINE: 8, SHIPYARD: 4, STORAGE: 2 });
+  await prisma.researchedNode.createMany({
+    data: ["QUEUE_1", "QUEUE_2", "QUEUE_3"].map((nodeId) => ({ userId: "Aster", nodeId })),
+  });
+  const targets = [
+    ["TITANIUM_MINE", 9],
+    ["TITANIUM_MINE", 10],
+    ["STORAGE", 3],
+    ["SHIPYARD", 5],
+  ] as const;
+  await prisma.buildingQueue.createMany({
+    data: targets.map(([buildingType, targetLevel], index) => ({
+      planetId: "Helios",
+      buildingType,
+      targetLevel,
+      status: index === 0 ? "BUILDING" as const : "PENDING" as const,
+      position: index + 1,
+      startedAt: index === 0 ? new Date(Date.now() - 15000) : null,
+      finishedAt: new Date(Date.now() + (index + 1) * 60000 - 15000),
+      durationSec: 60,
+      costTitanium: 0,
+      costSilicate: 0,
+      costIsotope: 0,
+      costFlux: 0,
+    })),
+  });
+  const page = await player("Aster", 1366);
+  await page.goto("/buildings");
+  const images = page.locator(".construction img");
+  await images.nth(3).waitFor();
+  expect((await images.nth(2).boundingBox())!.y).toBe((await images.nth(3).boundingBox())!.y);
+  expect(await images.evaluateAll(nodes => nodes.map(n => n.getAttribute("src")?.split("/").pop()))).toEqual([
+    "titanium_mine-1.webp", "titanium_mine-10.webp", "storage-1.webp", "shipyard-1.webp",
+  ]);
+  expect(await page.locator('.construction img[alt=""]').count()).toBe(4);
+  await fits(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await fits(page);
+  await page.setViewportSize({ width: 320, height: 760 });
+  await fits(page);
+});
