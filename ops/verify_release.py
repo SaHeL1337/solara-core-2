@@ -10,7 +10,7 @@ import tempfile
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from release import COMPONENTS, DIGEST, REPO, ROOT, validate
+from release import BUNDLE, COMPONENTS, DIGEST, MAX_RELEASE, REPO, ROOT, validate
 
 WORKFLOW = ".github/workflows/playtest.yml"
 PACKAGE = REPO.lower() + "/release"
@@ -90,7 +90,7 @@ def latest(etag=None):
     with tarfile.open(fileobj=io.BytesIO(blob), mode="r|*") as archive:
         entry = archive.next()
         require(entry and entry.isfile() and entry.name in ("release.json", "./release.json")
-                and entry.size < 16384, "invalid manifest layer")
+                and entry.size <= MAX_RELEASE, "invalid manifest layer")
         return tag, archive.extractfile(entry).read()
 
 
@@ -162,8 +162,12 @@ def verify(raw, floor):
         info = json.loads(command("docker", "manifest", "inspect", "--verbose", ref))
         for digest, size in arm_layers(info):
             require(layers.setdefault(digest, size) == size, "conflicting image layer sizes")
+    files = release.get("bundle")
+    require(isinstance(files, dict) and set(files) == set(BUNDLE) and
+            all(isinstance(source, str) and source.strip() for source in files.values()),
+            "missing or invalid controller bundle")
     number = run.get("run_number")
-    return dict(commit=sha, manual=release["manual"], run=release["run"], attempt=release["attempt"],
+    return dict(commit=sha, bundle=files, manual=release["manual"], run=release["run"], attempt=release["attempt"],
                 build=number if type(number) is int and number > 0 else None,
                 layer_bytes=sum(layers.values()),
                 refs=dict(refs, worker=refs["backend"], bots=refs["backend"]))

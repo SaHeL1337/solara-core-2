@@ -9,6 +9,7 @@ from unittest.mock import patch
 import uuid
 
 from test_deploy import BASE, OLD, SHA, d
+from test_bootstrap import setup_controller
 
 
 @unittest.skipUnless(os.getenv("SOLARA_TEST_COMPOSE") == "1", "requires ARM64 Docker")
@@ -49,6 +50,14 @@ class Rollout(unittest.TestCase):
         d.compose("up", "-d", "--wait", "--pull", "never")
         sql = ("exec", "-T", "db", "psql", "-U", "postgres", "-Atc")
         d.compose(*sql, "CREATE TABLE sentinel AS SELECT 42 AS n")
+        files = setup_controller(root, "model sentinel {\n n Int\n}")
+        files[d.bootstrap.SCHEMA] = "model sentinel {\n n Int\n arrival DateTime?\n}"
+        initial = (root / "current").resolve()
+        # A conflicting existing column must roll back all earlier additions.
+        with self.assertRaises(d.Hold):
+            d.bootstrap.migrate(d.compose, [("sentinel", "temp", "text"), ("sentinel", "n", "text")])
+        self.assertEqual("1", d.compose(*sql, "SELECT count(*) FROM information_schema.columns "
+                                        "WHERE table_schema='public' AND table_name='sentinel'"))
         db = d.compose("ps", "-q", "db")
         local = dict(commit=OLD, ids=d.running(), refs=dict.fromkeys(d.SERVICES, old), manual=BASE)
         state = dict(live=local, candidate="tag", history=[], baseline=BASE)
@@ -61,7 +70,10 @@ class Rollout(unittest.TestCase):
             if args[:2] != ("docker", "pull"):
                 return real_command(*args, **kwargs)
 
-        with patch.object(d, "verify", return_value=target), patch.object(d, "command", cached):
+        def verified(*_):
+            return dict(target, bundle=files)
+
+        with patch.object(d, "verify", side_effect=verified), patch.object(d, "command", cached):
             latest.side_effect = d.Hold("registry offline")
             with self.assertRaises(d.Hold):
                 d.poll(state, False)
@@ -85,12 +97,19 @@ class Rollout(unittest.TestCase):
             with patch.object(d, "backup", side_effect=d.Hold("backup")), self.assertRaises(d.Hold):
                 d.poll(state, False)
             self.assertEqual(d.running(), local["ids"])
+            self.assertEqual(initial, (root / "current").resolve())
+            self.assertEqual("1", d.compose(*sql, "SELECT count(*) FROM information_schema.columns "
+                                            "WHERE table_schema='public' AND table_name='sentinel'"))
             latest.side_effect = [("two", b"two"), ("two", None), ("two", None)]
             d.poll(state, False)
             d.poll(state, False)
             latest.side_effect = None
             latest.return_value = ("two", None)
         self.assertEqual(d.running(), target["ids"])
+        self.assertEqual(initial, (root / "previous").resolve())
+        self.assertNotEqual(initial, (root / "current").resolve())
+        d.bootstrap.migrate(d.compose, [("sentinel", "arrival", "timestamp(3) without time zone")])
+        self.assertEqual("42", d.compose(*sql, "SELECT n FROM sentinel WHERE arrival IS NULL"))
         d.control(state, "rollback", [])
         self.assertEqual(d.running(), local["ids"])
         self.assertTrue(state["paused"])

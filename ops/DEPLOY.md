@@ -1,6 +1,28 @@
 # Opt-in ARM64 game updates
 
-Merging these files leaves deployment off. Installation and activation are separate operator actions. Only use this procedure on the production-style Linux host after testing recovery on a disposable project. Keep the existing manual procedure until the first dry run succeeds.
+Once installed, merging a reviewed PR is the only approval for routine releases. The existing timer checks the successful protected-main run, the signed release and both image digests. The signed JSON also carries four public Python files and the Prisma schema. The controller stages changed code privately, tests imports and required entry points, then switches one symlink after the game is healthy. An operations-only update advances the processed commit without restarting the game or announcing a game build.
+
+**Trust boundary.** Review changes to `ops/deploy.py`, `monitor.py`, `release_status.py`, `patch_notes.py` and the publishing workflow as root code. Anyone who can subvert the trusted publisher can run code on this host. Signatures establish provenance and do not sandbox Python. Keep the installer, verifier, file list, machine configuration, backup tool, private Discord sender and secrets on the host. A release cannot select extra file paths through the bundle format.
+
+## One-time upgrade from the original controller
+
+The old verifier cannot consume the larger manifest. After merge and publication, use the existing controller to check status, finish any pending switch and Discord delivery, then pause. Stop the deployment, monitor, observer (if installed) and Discord timers and let their services finish. Back up the private state, installed programs, configuration and notifier before replacing anything. Keep the current game running.
+
+Use a clean trusted checkout at the reviewed main commit. Set `REVIEWED_SHA` to that full commit and `SCHEMA_SHA` to the full revision matching the database as actually migrated, usually the live game commit. Check the entire diff since the prior approval. Run these commands on the host only for an authorized installation.
+
+```sh
+install -m600 ops/bootstrap.py ops/verify_release.py .github/release/release.py /opt/solara-deploy/
+python3 -B /opt/solara-deploy/bootstrap.py "$REVIEWED_SHA" "$SCHEMA_SHA"
+ln -sfnT /opt/solara-deploy/current/monitor.py /usr/local/sbin/solara-monitor
+```
+
+The installer reads only the named Git objects and preserves the applied schema for comparison. It keeps existing service and CLI paths working. Install the report mount and connect the notifier once as described below if upgrading from before those features. Preserve any host credential drop-ins. Use the existing authenticated deploy CLI for `status`, `dry-run` and the one-time fingerprint approval after checking the publisher summary. Do not initialize again. Verify dry-run on the approved baseline and test the notifier with a mock sender. Restore the timers and resume through the existing rollout procedure. Check the public endpoints, workers, admin view and first announcement. Routine controller releases then need no host commands.
+
+## Database compatibility
+
+The controller compares the full signed schema with the installed version, including across skipped builds. Automatic changes cover new nullable scalar fields on existing public models with ordinary names and no mappings. Supported types are String, Int, BigInt, Boolean, DateTime, Float and Json. For example, adding `lastSurvey DateTime?` on a separate line is supported. Preserve existing lines and omit annotations. A verified dump precedes the transaction. A short lock timeout, conflicting column or other error leaves the application in place. Retries validate existing columns. Extra nullable columns survive an image rollback.
+
+Required fields, defaults, indexes, relations, new tables, renames, removals and unrecognized changes require manual review. SQL files, resets and data scripts are never executed from a release. For an unsupported change, pause and verify the backup, migration and compatibility with both image sets. After the approved manual migration, repeat the stopped installer step with `SCHEMA_SHA` matching the applied schema. Fingerprint approval alone cannot bypass schema checks.
 
 ## Prepare a fixed host configuration
 
@@ -10,15 +32,16 @@ Merging these files leaves deployment off. Installation and activation are separ
 - Review a trusted revision and install regular root-owned copies. Never symlink to a worktree or refresh the configuration from a downloaded release. Review docker-compose.yml for the existing database, network, proxy and runtime settings. Provision /etc/solara-deploy/.env and backend/.env there separately using host secret management with mode 0600. Keep the existing project name and database settings. Include the required Clerk variables. Never print expanded Compose configuration into logs.
 - The notifier integration expects the existing root-owned solara-discord service, its tick command, and the lock and deploy.json in /root/.config/solara-discord. Confirm its live map contains the four application image IDs plus nginx. Review the drop-in against any local changes before installation.
 
-From the reviewed source directory as the operator, with the timer still disabled, install the following files.
+For a fresh installation only, verify the two commit variables as above and install from the reviewed checkout with timers disabled.
 
 ```sh
 install -d -m700 /opt/solara-deploy /etc/solara-deploy/backend /var/lib/solara-deploy
 install -m600 docker-compose.yml /etc/solara-deploy/
-install -m600 ops/deploy.py ops/verify_release.py ops/release_status.py ops/patch_notes.py ops/monitor.py .github/release/release.py /opt/solara-deploy/
+install -m600 ops/bootstrap.py ops/verify_release.py .github/release/release.py /opt/solara-deploy/
+python3 -B /opt/solara-deploy/bootstrap.py "$REVIEWED_SHA" "$SCHEMA_SHA"
 install -m700 ops/backup /opt/solara-deploy/
 install -m700 ops/cleanup.py /usr/local/sbin/solara-image-cleanup
-install -m700 ops/monitor.py /usr/local/sbin/solara-monitor
+ln -sfnT /opt/solara-deploy/current/monitor.py /usr/local/sbin/solara-monitor
 install -m644 ops/systemd/solara-deploy.* /etc/systemd/system/
 install -D -m644 ops/systemd/discord-deploy.conf /etc/systemd/system/solara-discord.service.d/deploy.conf
 systemctl daemon-reload
@@ -54,7 +77,8 @@ Dry-run reads the public scratch image, verifies its signed file and both OCI su
 
 Use the deploy shell function above. The timer checks roughly every minute. A new complete tag must remain stable for 90 seconds. Failures back off exponentially with longer waits for rate limits. A busy lock skips the check. Retry an interactive command after the current transaction finishes.
 
-- Use `deploy pause` before maintenance. For a fingerprint hold, review the entire change since the approved version, including schema, data scripts, proxy, Compose and operations files. Perform necessary manual work separately, update reviewed host files as needed, and confirm backward compatibility with the rollback images. Keep automation off for incompatible changes. Run `deploy approve "$REVIEWED_FINGERPRINT"`, then `deploy dry-run` and `deploy resume`. Approval only changes the baseline. No migrations, seeds, resets, infrastructure updates or database restores are automated.
+- Use `deploy pause` before maintenance. For a fingerprint hold, review the entire change since the approved version, including schema, data scripts, proxy, Compose and operations files. Perform necessary manual work separately, update reviewed host files as needed, and confirm backward compatibility with the rollback images. Keep automation off for incompatible changes. Run `deploy approve "$REVIEWED_FINGERPRINT"`, then `deploy dry-run` and `deploy resume`. Approval only changes the baseline. Keep firewall, credentials, permissions, Compose, system services and destructive database work manual.
+- A failed candidate check or image switch leaves the existing controller active. After interruption the next tick completes a committed pointer change before checking for further releases. For a controller defect after activation, stop the timers and ensure there is no unfinished switch. From /opt/solara-deploy, check the previous build and use `python3 -B -c 'import bootstrap, os; bootstrap.activate(os.readlink("previous"))'` to restore it. This switches code only. Check status and the applied schema before resuming with a corrected release. Restore the private installation backup for a failed initial setup.
 - Each switch verifies a custom PostgreSQL dump using pg_restore and keeps the newest three in data/backups/deployment. Scheduled and manual archives remain separate. Cleanup shares the image lock, protects active and two prior healthy versions by image ID, and only expires managed release references outside that set. Add a separate keep tag to pin a build. Preview with solara-image-cleanup before applying.
 - On failed health checks the previous images are restored and checked. Deployment pauses and the failed commit stays blocked after resume. Publish a corrected successor. Check `deploy status`, the journal and the monitor alert. An unfinished switch is recovered before polling, even when paused. If recovery fails, the switching marker keeps Discord silent. Repair the underlying problem and rerun `deploy tick` to retry after backoff. Preserve /var/lib/solara-deploy across reboots. Never clear a pending marker by hand.
 - For operator rollback, pause and run `deploy rollback`. This backs up again, restores the prior images and silently resets the notifier baseline under its lock. A different previous fingerprint requires manual compatibility review and explicit approval first. Rollback stays paused and preserves the forward commit boundary. Check status and health before resuming. Avoid plain Compose up or rebuilds outside this controller while automation owns the services.
@@ -68,20 +92,17 @@ Run `python3 -B -m unittest discover -s ops` and the publisher tests in .github/
 
 This is a manual fingerprint change. Review the diff, pause deployments and finish any pending recovery before installation. Back up the private state directory. Keep the existing read-only GitHub identity and ensure it can also read public PRs, closing issue references via GraphQL and Actions jobs. The optional observer never runs in the game or on the deployment path.
 
-From the trusted source tree as root, update the controller and monitor together. Install the optional Compose overlay only after verifying that the new backend and the rollback backend can run with the read-only mount.
+After seeding the controller as above, configure reporting once. Install the optional Compose overlay only after verifying that the new backend and the rollback backend can run with the read-only mount.
 
 ```sh
-install -m600 ops/deploy.py ops/verify_release.py ops/release_status.py ops/patch_notes.py ops/monitor.py .github/release/release.py /opt/solara-deploy/
-install -m700 ops/monitor.py /usr/local/sbin/solara-monitor
 install -d -m755 /var/lib/solara-deploy/report
 install -m600 ops/deployment-status.yml /etc/solara-deploy/
 install -m644 ops/systemd/solara-release-status.* /etc/systemd/system/
 systemctl daemon-reload
-deploy pause
-systemctl enable --now solara-release-status.timer
+systemctl enable solara-release-status.timer
 ```
 
-On a fresh install, run the pause command only after initialization. Keep the parent state directory mode 0700. Mount only its dedicated report subdirectory. Never mount the deployment state, Docker socket, monitor files or credentials. The bind takes effect on the next authorized backend recreation. Follow the normal approval, dry-run, staging and activation steps separately. Removing the overlay and disabling the observer on the next planned recreation leaves deployment and gameplay operational.
+Start the observer timer with the other timers after verification. Keep the parent state directory mode 0700. Mount only its dedicated report subdirectory. Never mount the deployment state, Docker socket, monitor files or credentials. The bind takes effect on the next authorized backend recreation. Follow the normal approval, dry-run, staging and activation steps separately. Removing the overlay and disabling the observer on the next planned recreation leaves deployment and gameplay operational.
 
 The controller saves the latest 20 events alongside the private state, independently of rollback images. Only successful image changes update the live release. Records predating this controller may have a commit but no build or time. The observer refreshes workflow and monitor observations about once a minute, pages the comparison from the last healthy commit and caches numeric PR and issue links. Missing metadata is retried on later ticks. Health data over three minutes old is stale. A green run alone never becomes an awaiting or live release. The controller reports waiting tags during verification and identifies manual holds after verification.
 
