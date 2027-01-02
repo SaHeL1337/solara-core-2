@@ -11,6 +11,7 @@ import sys
 import time
 
 import monitor
+import patch_notes
 import release_status as report
 from release import COMMIT, DIGEST
 from verify_release import Hold, command, latest, require, verify
@@ -169,6 +170,7 @@ def recover(state):
     write(STATE / "alert", "recovering interrupted or failed switch")
     if state.get("failedJob") != job["id"]:
         target = job.get("target", {"commit": job["commit"]})
+        patch_notes.consume(state, job)
         report.record(state, target, "failed")
         state.update(failedJob=job["id"], pending=dict(target, status="failed"))
     state.update(paused=True, failed=job["commit"])
@@ -205,6 +207,8 @@ def rollout(state, target, rollback=False):
             require(latest(state["candidate"])[1] is None, "release superseded during preparation")
         job = dict(id=os.urandom(16).hex(), commit=target["commit"], services=changed,
                    target=report.identity(target), rollback=rollback)
+        if not rollback:
+            patch_notes.bind(DISCORD, state, job)
         write(STATE / "switching", job)
         try:
             switch(target, changed)
@@ -215,6 +219,7 @@ def rollout(state, target, rollback=False):
         state["history"] = ([old] + [v for v in state["history"]
                                      if v["ids"] != target["ids"]])[:2]
         target = dict(target, deployedAt=int(time.time()))
+        patch_notes.confirmed(state, job, target)
         report.record(state, target, "rolled_back" if rollback else "live")
         state["live"] = target
     state.pop("pending", None)

@@ -18,6 +18,7 @@ class Status(unittest.TestCase):
         self.addCleanup(patch.stopall)
         self.root = Path(tmp.name)
         patch.object(d, "STATE", self.root).start()
+        patch.object(d, "DISCORD", self.root).start()
         patch.object(report, "STATE", self.root).start()
         patch.object(report, "MONITOR", self.root / "monitor").start()
         (self.root / "report").mkdir()
